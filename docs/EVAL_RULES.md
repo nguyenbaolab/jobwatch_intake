@@ -1,6 +1,6 @@
 # EVAL_RULES — Luật chấm extractor (v0.1)
 
-Trạng thái: bản thiết kế, chưa có code. Ngày 4 sẽ code runner theo file này.
+Trạng thái: runner đã có code trong domain/scoring.py và lệnh eval. File này vẫn là luật chấm.
 Mọi mục "Đề xuất" cần tôi duyệt: đánh [x] khi đồng ý, sửa nếu không.
 
 ## 1. Đầu vào
