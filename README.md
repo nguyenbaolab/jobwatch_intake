@@ -84,3 +84,7 @@ python .\tools\make_schemas.py
 ## How this was built
 
 I designed the architecture, validation rules and label format. Implementation was done with Cursor and Claude as coding assistants. I reviewed and can explain every file; see docs/ARCHITECTURE.md.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
