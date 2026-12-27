@@ -14,7 +14,6 @@ from jobwatch_intake.composition import (
     make_prepare_review,
     make_review_app,
     make_save_job,
-    use_real_llm,
 )
 
 
@@ -23,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] == ["eval"]:
         return run_eval(args[1:], make_echo_gold)
     if args[:1] == ["demo"]:
-        real = "--real-llm" in args or use_real_llm(False)
+        real = "--real-llm" in args
         examples = repo_examples_dir()
         return run_demo(
             args[1:],

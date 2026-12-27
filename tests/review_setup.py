@@ -9,6 +9,7 @@ from jobwatch_intake.adapters.inbound.draft_reader import read_draft
 from jobwatch_intake.adapters.inbound.dto import JobDraftDTO
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm
+from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
@@ -59,6 +60,7 @@ def make_prepare(data_dir: Path, llm: DemoFakeLlm | None = None) -> PrepareRevie
         checker=StrictClaimChecker(),
         advisor=LlmCvAdvisor(client),
         clock=SystemClock(),
+        audit=JsonAuditLog(data_dir / "audit.jsonl"),
     )
 
 
@@ -76,8 +78,12 @@ def make_app(data_dir: Path):
             applications,
             JsonIdempotencyStore(data_dir / "idempotency.json"),
             clock,
+            jobs=jobs,
+            profiles=profiles,
+            checker=StrictClaimChecker(),
+            audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
-        DisregardReview(reviews, clock),
+        DisregardReview(reviews, clock, applications),
     )
 
 

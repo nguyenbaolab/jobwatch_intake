@@ -21,10 +21,17 @@ from jobwatch_intake.application.review import (
     MarkReviewShown,
     ReviewNotFound,
     ReviewNotShown,
+    ReviewRefused,
     ReviewView,
 )
 from jobwatch_intake.application.tracker import ApplicationNotFound
-from jobwatch_intake.domain.application import IllegalTransition, SubmitRequiresUserApproval
+from jobwatch_intake.domain.application import (
+    APPLICATION_ID_PATTERN,
+    IllegalTransition,
+    SubmitRequiresUserApproval,
+)
+from jobwatch_intake.domain.letter import InvalidLetter
+from jobwatch_intake.domain.profile import InvalidProfile
 
 COOKIE_NAME = "jobwatch_review"
 ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -272,7 +279,12 @@ def create_review_app(
         given = form.get("csrf_token", "")
         if not expected or not given:
             return False
-        return secrets.compare_digest(expected, given)
+        if not expected.isascii() or not given.isascii():
+            return False
+        try:
+            return secrets.compare_digest(expected, given)
+        except (TypeError, ValueError):
+            return False
 
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> Response:
@@ -283,6 +295,12 @@ def create_review_app(
     @app.get("/applications/{application_id}", response_class=HTMLResponse)
     async def show(application_id: str, request: Request) -> Response:
         session_id, token, created = _session(request)
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return _with_cookie(
+                HTMLResponse(_page("Not found", "<p>Review not found.</p>"), status_code=404),
+                session_id,
+                created,
+            )
         try:
             mark_shown.execute(application_id)
             view = load_review.execute(application_id)
@@ -302,6 +320,8 @@ def create_review_app(
 
     @app.post("/applications/{application_id}/submit")
     async def submit(application_id: str, request: Request) -> Response:
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return PlainTextResponse("Review not found", status_code=404)
         form = await _form(request)
         if not _csrf_ok(request, form):
             return PlainTextResponse("CSRF token missing or invalid", status_code=403)
@@ -312,7 +332,13 @@ def create_review_app(
             return PlainTextResponse("Review not found", status_code=404)
         except ReviewNotShown as exc:
             return PlainTextResponse(str(exc), status_code=409)
-        except (ApplicationNotFound, SubmitRequiresUserApproval, IllegalTransition) as exc:
+        except (
+            ApplicationNotFound,
+            SubmitRequiresUserApproval,
+            IllegalTransition,
+            InvalidLetter,
+            InvalidProfile,
+        ) as exc:
             return PlainTextResponse(str(exc), status_code=409)
         except (MissingIdempotencyKey, IdempotencyConflict) as exc:
             return PlainTextResponse(str(exc), status_code=409)
@@ -320,6 +346,8 @@ def create_review_app(
 
     @app.post("/applications/{application_id}/disregard")
     async def disregard_draft(application_id: str, request: Request) -> Response:
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return PlainTextResponse("Review not found", status_code=404)
         form = await _form(request)
         if not _csrf_ok(request, form):
             return PlainTextResponse("CSRF token missing or invalid", status_code=403)
@@ -327,7 +355,7 @@ def create_review_app(
             disregard.execute(application_id)
         except ReviewNotFound:
             return PlainTextResponse("Review not found", status_code=404)
-        except ReviewNotShown as exc:
+        except (ReviewNotShown, ReviewRefused) as exc:
             return PlainTextResponse(str(exc), status_code=409)
         return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
 

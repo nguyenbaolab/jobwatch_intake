@@ -5,7 +5,6 @@ Depends on: application and adapters.outbound.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
@@ -13,6 +12,7 @@ from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default
 from jobwatch_intake.adapters.outbound.echo_gold import EchoGoldExtractor
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
 from jobwatch_intake.adapters.outbound.fit_assessor import ExtractThenScoreAssessor
+from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
@@ -35,9 +35,6 @@ from jobwatch_intake.application.review import (
     MarkReviewShown,
 )
 from jobwatch_intake.application.save_job import SaveJob
-
-ENV_LLM = "JOBWATCH_LLM"
-
 
 def make_save_job(out_dir: Path) -> SaveJob:
     return SaveJob(JsonJobRepository(out_dir), SystemClock())
@@ -75,14 +72,8 @@ def make_fake_llm(reply: str = "fake completion") -> FakeLlm:
     return FakeLlm(reply)
 
 
-def use_real_llm(flag: bool = False) -> bool:
-    if flag:
-        return True
-    return os.environ.get(ENV_LLM, "").strip().lower() in {"real", "openai", "1", "true"}
-
-
 def make_pipeline_llm(real: bool = False, examples_dir: Path | None = None) -> LlmClient:
-    if use_real_llm(real):
+    if real:
         return OpenAiCompatibleLlm.from_env()
     return DemoFakeLlm(examples_dir or default_examples_dir())
 
@@ -106,6 +97,7 @@ def make_prepare_review(
         checker=StrictClaimChecker(),
         advisor=LlmCvAdvisor(llm),
         clock=SystemClock(),
+        audit=JsonAuditLog(data_dir / "audit.jsonl"),
     )
 
 
@@ -124,8 +116,12 @@ def make_review_app(data_dir: Path):
             applications,
             JsonIdempotencyStore(data_dir / "idempotency.json"),
             clock,
+            jobs=jobs,
+            profiles=profiles,
+            checker=StrictClaimChecker(),
+            audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
-        DisregardReview(reviews, clock),
+        DisregardReview(reviews, clock, applications),
     )
 
 

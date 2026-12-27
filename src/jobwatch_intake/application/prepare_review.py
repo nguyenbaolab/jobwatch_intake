@@ -23,7 +23,9 @@ from jobwatch_intake.application.ports import (
 from jobwatch_intake.application.review_packet import ReviewPacket
 from jobwatch_intake.application.save_letter import SaveLetter
 from jobwatch_intake.application.suggest_cv import CvEditSource, SuggestCv
+from jobwatch_intake.application.audit import AuditLog
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
+from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
 from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import Profile
 
@@ -42,6 +44,7 @@ class PrepareReview:
         checker: ClaimChecker,
         advisor: CvEditSource,
         clock: Clock,
+        audit: AuditLog | None = None,
     ):
         self._jobs = jobs
         self._profiles = profiles
@@ -54,11 +57,22 @@ class PrepareReview:
         self._checker = checker
         self._advisor = advisor
         self._clock = clock
+        self._audit = audit
 
     def execute(self, job_id: str) -> ReviewPacket:
         job = self._jobs.get(job_id)
         if job is None:
             raise JobNotFound(f"job {job_id} does not exist")
+        existing = self._applications.get_by_job(job.id)
+        if existing is not None and existing.status != ApplicationStatus.draft:
+            raise InvalidApplication(
+                [
+                    (
+                        "status",
+                        "a submitted application keeps its stored draft; prepare will not overwrite it",
+                    )
+                ]
+            )
         profile: Profile = self._profiles.load()
         summary = self._summarizer.summarize(job)
         extraction = self._extractor.extract(job)
@@ -69,7 +83,9 @@ class PrepareReview:
                 [("letter", "the draft failed the deny-by-default claim checker")]
             )
         edits = SuggestCv(self._advisor).execute(job, profile)
-        opened = OpenApplication(self._applications, self._jobs, self._clock).execute(job.id)
+        opened = OpenApplication(
+            self._applications, self._jobs, self._clock, self._audit
+        ).execute(job.id)
         saved = SaveLetter(self._drafts, self._clock).execute(
             job.id, opened.application_id, drafted.letter
         )

@@ -128,27 +128,27 @@ class IdempotencyStore(Protocol):
 
 class JobExtractor(Protocol):
     def extract(self, job: JobPosting) -> Extraction:
-        """Read one saved posting and return an Extraction. Task 188 implements this."""
+        """Read one saved posting and return an Extraction."""
 
 
 class JobSummarizer(Protocol):
     def summarize(self, job: JobPosting) -> JobSummary:
-        """Return a short summary of one saved posting. Task 188 implements this."""
+        """Return a short summary of one saved posting."""
 
 
 class FitAssessor(Protocol):
     def assess(self, job: JobPosting, profile: Profile) -> FitAssessment:
-        """Score fit and give reasons that quote the posting. Task 188 implements this."""
+        """Score fit and give reasons that quote the posting."""
 
 
 class LetterDrafter(Protocol):
     def draft(self, job: JobPosting, profile: Profile) -> CoverLetter:
-        """Draft a letter whose claims point at CV sections. Task 189 implements this."""
+        """Draft a letter whose claims point at CV sections."""
 
 
 class CvAdvisor(Protocol):
     def suggest(self, job: JobPosting, profile: Profile) -> Sequence[CvSuggestion]:
-        """Suggest CV edits for one posting. Task 189 implements this."""
+        """Suggest CV edits for one posting."""
 
 
 class ClaimChecker(Protocol):

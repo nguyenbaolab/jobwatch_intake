@@ -37,7 +37,7 @@ python -m jobwatch_intake demo
 
 That command saves the example posting, runs summary → extraction → fit score → letter → CV suggestions, writes a review packet, and serves the review screen at `http://127.0.0.1:8765`. Open the printed application URL. Read the posting, the score reasons, and each claim against the CV. After you would have applied yourself, press **Mark as submitted**. That button only records the status. It does not send the letter.
 
-`--prepare-only` runs the same pipeline and exits without serving. `--data DIR` chooses the runtime directory (default `data/demo`). `--port` changes the local port. The bind address is always `127.0.0.1`.
+`--prepare-only` runs the same pipeline and exits without serving. `--data DIR` chooses the runtime directory (default `data/demo`). If `DIR/profile.json` already exists, the demo leaves that file unchanged. `--port` changes the local port. The bind address is always `127.0.0.1`.
 
 To reopen a prepared review later:
 
@@ -47,10 +47,9 @@ python -m jobwatch_intake review --data data/demo
 
 ## Real model
 
-The demo uses the fake LLM unless you ask for a real one.
+The demo uses the fake LLM unless you pass `--real-llm`. Environment variables alone do not switch the demo onto a network model.
 
 ```powershell
-$env:JOBWATCH_LLM = "real"
 $env:JOBWATCH_LLM_BASE_URL = "http://127.0.0.1:8000"
 $env:JOBWATCH_LLM_MODEL = "colibri/qwen4-35b-a3b-colibri"
 # optional:

@@ -40,7 +40,8 @@ def prepare_demo_data(
     data_dir.mkdir(parents=True, exist_ok=True)
     profile_src = examples_dir / "profile.json"
     profile_dst = data_dir / "profile.json"
-    shutil.copyfile(profile_src, profile_dst)
+    if not profile_dst.exists():
+        shutil.copyfile(profile_src, profile_dst)
     draft_path = examples_dir / "junior-data-engineer-helsinki.txt"
     try:
         draft = read_draft(draft_path)

@@ -12,9 +12,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_demo_prepare_only_reaches_a_draft_review(tmp_path: Path):
+def _demo_env() -> dict[str, str]:
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT / "src")
+    env.pop("JOBWATCH_LLM", None)
+    env["JOBWATCH_LLM_BASE_URL"] = "http://127.0.0.1:1"
+    return env
+
+
+def test_demo_prepare_only_reaches_a_draft_review(tmp_path: Path):
+    env = _demo_env()
+    env["JOBWATCH_LLM"] = "real"
     completed = subprocess.run(
         [
             sys.executable,
@@ -45,8 +53,7 @@ def test_demo_prepare_only_reaches_a_draft_review(tmp_path: Path):
 
 
 def test_demo_refuses_a_non_local_bind(tmp_path: Path):
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src")
+    env = _demo_env()
     completed = subprocess.run(
         [
             sys.executable,
@@ -67,3 +74,28 @@ def test_demo_refuses_a_non_local_bind(tmp_path: Path):
     )
     assert completed.returncode == 2
     assert "127.0.0.1" in completed.stderr
+
+
+def test_demo_does_not_overwrite_an_existing_profile(tmp_path: Path):
+    data_dir = tmp_path / "demo"
+    data_dir.mkdir()
+    custom = data_dir / "profile.json"
+    custom.write_text('{"id": "profile-keep-me"}\n', encoding="utf-8")
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "jobwatch_intake",
+            "demo",
+            "--prepare-only",
+            "--data",
+            str(data_dir),
+        ],
+        cwd=ROOT,
+        env=_demo_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert custom.read_text(encoding="utf-8") == '{"id": "profile-keep-me"}\n'
+    assert completed.returncode != 0

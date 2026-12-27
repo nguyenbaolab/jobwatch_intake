@@ -13,7 +13,7 @@ from jobwatch_intake.domain.summary import JobSummary
 
 POSTING_START = "<<<JOB_POSTING>>>"
 POSTING_END = "<<<END_JOB_POSTING>>>"
-_SENTENCE = re.compile(r"[^.!?]+[.!?]")
+_SENTENCE_END = re.compile(r"[.!?]+(?=\s+|$)")
 
 SYSTEM_PROMPT = (
     "You summarize one job posting for a candidate. "
@@ -50,8 +50,14 @@ def parse_summary(text: str) -> str:
         raise InvalidSummaryOutput("summary output must be plain sentences, not JSON")
     if cleaned.startswith("```"):
         raise InvalidSummaryOutput("summary output must be plain sentences, not markdown")
-    sentences = [part.strip() for part in _SENTENCE.findall(cleaned) if part.strip()]
-    leftover = _SENTENCE.sub("", cleaned).strip()
+    sentences: list[str] = []
+    start = 0
+    for match in _SENTENCE_END.finditer(cleaned):
+        piece = cleaned[start : match.end()].strip()
+        if piece:
+            sentences.append(piece)
+        start = match.end()
+    leftover = cleaned[start:].strip()
     if leftover:
         raise InvalidSummaryOutput("summary output must end each sentence with punctuation")
     if not 3 <= len(sentences) <= 5:
@@ -60,7 +66,7 @@ def parse_summary(text: str) -> str:
         )
     if not re.search(r"[A-Za-z]", cleaned):
         raise InvalidSummaryOutput("summary must be written in English")
-    return " ".join(sentences)
+    return cleaned
 
 
 class SummarizeJob:

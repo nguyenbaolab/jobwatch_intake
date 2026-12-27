@@ -5,6 +5,8 @@ Depends on: the standard library, domain, and the extractor port.
 
 from __future__ import annotations
 
+import re
+
 from jobwatch_intake.application.ports import JobExtractor
 from jobwatch_intake.domain.fit import FitAssessment, FitReason
 from jobwatch_intake.domain.gold_label import Level, Requirement, WorkMode
@@ -35,16 +37,38 @@ def _round_points(weight: int, matched: int, total: int) -> int:
     return int(round(weight * matched / total))
 
 
-def _quote(job_text: str, *needles: str) -> str:
-    lowered = job_text.lower()
+def _word_quote(job_text: str, needle: str) -> str | None:
+    pattern = re.compile(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", re.IGNORECASE)
+    match = pattern.search(job_text)
+    if match is None:
+        return None
+    return job_text[match.start() : match.end()]
+
+
+def _first_sentence(job_text: str) -> str:
+    text = job_text.strip()
+    match = re.search(r"[.!?]", text)
+    if match is not None:
+        sentence = text[: match.end()].strip()
+        if sentence:
+            return sentence
+    return text
+
+
+def _quote(job: JobPosting, *needles: str) -> str:
     for needle in needles:
         if not needle:
             continue
-        index = lowered.find(needle.lower())
-        if index >= 0:
-            return job_text[index : index + len(needle)]
-    snippet = job_text.strip()[:40].strip()
-    return snippet if snippet else job_text[:1]
+        found = _word_quote(job.text, needle)
+        if found is not None:
+            return found
+    for fallback in (job.title, job.company, job.location or ""):
+        if fallback and fallback in job.text:
+            return fallback
+        found = _word_quote(job.text, fallback) if fallback else None
+        if found is not None:
+            return found
+    return _first_sentence(job.text)
 
 
 def _profile_languages(profile: Profile) -> dict[str, Level]:
@@ -111,7 +135,7 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
 
     reasons: list[FitReason] = []
     if required_skills:
-        skill_quote = _quote(job.text, *(matched_skills or required_skills), *required_skills)
+        skill_quote = _quote(job, *(matched_skills or required_skills), *required_skills)
         if missing_skills:
             statement = (
                 f"Required skills matched {len(matched_skills)} of {len(required_skills)}; "
@@ -127,12 +151,12 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
         reasons.append(
             FitReason(
                 statement=f"The posting lists no required skills ({skill_points}/{SKILL_WEIGHT}).",
-                quote=_quote(job.text, job.title, job.company),
+                quote=_quote(job, job.title, job.company),
             )
         )
 
     if missing_languages:
-        language_quote = _quote(job.text, *missing_languages, "Finnish", "English", "Swedish")
+        language_quote = _quote(job, *missing_languages, "Finnish", "English", "Swedish")
         reasons.append(
             FitReason(
                 statement=(
@@ -151,52 +175,52 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
                     f"Required languages are present on the profile: {names} "
                     f"({language_points}/{LANGUAGE_WEIGHT})."
                 ),
-                quote=_quote(job.text, * [name for name, _level in required_languages], "English"),
+                quote=_quote(job, * [name for name, _level in required_languages], "English"),
             )
         )
     else:
         reasons.append(
             FitReason(
                 statement=f"The posting names no required language ({language_points}/{LANGUAGE_WEIGHT}).",
-                quote=_quote(job.text, job.title, "English", "Finnish"),
+                quote=_quote(job, job.title, "English", "Finnish"),
             )
         )
 
     if years_needed is None:
         years_statement = f"The posting states no minimum years ({years_points}/{YEARS_WEIGHT})."
-        years_quote = _quote(job.text, "experience", "year", job.title)
+        years_quote = _quote(job, "experience", "year", job.title)
     else:
         years_statement = (
             f"The profile has {profile.years_experience} years; the posting asks for "
             f"{years_needed} ({years_points}/{YEARS_WEIGHT})."
         )
-        years_quote = _quote(job.text, f"{years_needed} year", f"{years_needed} years", "year", "experience")
+        years_quote = _quote(job, f"{years_needed} year", f"{years_needed} years", "year", "experience")
     reasons.append(FitReason(statement=years_statement, quote=years_quote))
 
     if extraction.work_mode == WorkMode.remote:
         location_statement = f"The posting is remote, so location matches ({location_points}/{LOCATION_WEIGHT})."
-        location_quote = _quote(job.text, "remote", city or "", job.location or "", job.title)
+        location_quote = _quote(job, "remote", city or "", job.location or "", job.title)
     elif city is None:
         location_statement = f"The posting names no city ({location_points}/{LOCATION_WEIGHT})."
-        location_quote = _quote(job.text, job.location or "", job.title)
+        location_quote = _quote(job, job.location or "", job.title)
     elif location_match:
         location_statement = (
             f"The profile location matches {city} ({location_points}/{LOCATION_WEIGHT})."
         )
-        location_quote = _quote(job.text, city, job.location or "")
+        location_quote = _quote(job, city, job.location or "")
     else:
         location_statement = (
             f"The profile location {profile.location} does not match {city} "
             f"({location_points}/{LOCATION_WEIGHT})."
         )
-        location_quote = _quote(job.text, city, job.location or "")
+        location_quote = _quote(job, city, job.location or "")
     reasons.append(FitReason(statement=location_statement, quote=location_quote))
 
     verdict = "meets" if score >= FIT_THRESHOLD else "is below"
     reasons.append(
         FitReason(
             statement=f"The fit score is {score}, which {verdict} the threshold of {FIT_THRESHOLD}.",
-            quote=_quote(job.text, job.title, job.company, city or ""),
+            quote=_quote(job, job.title, job.company, city or ""),
         )
     )
     return FitAssessment.create(job.id, job.text, tuple(reasons), score=score)

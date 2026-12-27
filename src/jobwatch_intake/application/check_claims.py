@@ -6,6 +6,7 @@ Depends on: the standard library, domain, and job_posting for template slots.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter, check_claims
@@ -55,9 +56,22 @@ NEUTRAL_VERBS: frozenset[str] = frozenset(
         "held",
     }
 )
+NEGATION_WORDS: frozenset[str] = frozenset(
+    {
+        "not",
+        "no",
+        "never",
+        "without",
+        "nor",
+        "cannot",
+        "cant",
+        "n't",
+    }
+)
+ALLOWED_MARKS: frozenset[str] = frozenset(".,;:!?\"'()/-–—")
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-_TOKEN = re.compile(r"[A-Za-z0-9]+")
+_TOKEN = re.compile(r"\w+", re.UNICODE)
 
 # Greetings, sign-offs, and closing lines with no slots.
 FIXED_NON_CLAIM_SENTENCES: tuple[str, ...] = (
@@ -65,6 +79,10 @@ FIXED_NON_CLAIM_SENTENCES: tuple[str, ...] = (
     "Thank you",
     "Thank you for your consideration",
 )
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFKC", text)
 
 
 def _normalize_sentence(sentence: str) -> str:
@@ -99,7 +117,7 @@ def allowed_non_claim_sentences(job: JobPosting | None) -> frozenset[str]:
 
 
 def _tokens(text: str) -> tuple[str, ...]:
-    return tuple(_TOKEN.findall(text))
+    return tuple(_TOKEN.findall(_fold(text)))
 
 
 def content_words(text: str) -> tuple[str, ...]:
@@ -114,9 +132,79 @@ def content_words(text: str) -> tuple[str, ...]:
     return tuple(kept)
 
 
+def unchecked_marks(text: str, source: str) -> tuple[str, ...]:
+    """Return symbols the checker cannot treat as words, unless the same mark is in the source."""
+    source_marks = set(_fold(source))
+    found: list[str] = []
+    seen: set[str] = set()
+    for char in _fold(text):
+        if char.isspace() or char in ALLOWED_MARKS or char.isalnum() or char == "_":
+            continue
+        if char in source_marks or char in seen:
+            continue
+        found.append(char)
+        seen.add(char)
+    return tuple(found)
+
+
+def _is_negation(token: str) -> bool:
+    key = token.lower()
+    return key in NEGATION_WORDS or key.endswith("n't")
+
+
+def _polarities(word: str, text: str) -> tuple[bool, bool]:
+    tokens = [item.lower() for item in _tokens(text)]
+    target = word.lower()
+    positive = False
+    negative = False
+    for index, token in enumerate(tokens):
+        if token != target:
+            continue
+        window = tokens[max(0, index - 4) : index]
+        if any(_is_negation(item) for item in window):
+            negative = True
+        else:
+            positive = True
+    return positive, negative
+
+
+def polarity_mismatches(text: str, source: str) -> tuple[str, ...]:
+    """Reject a claim that drops or invents a nearby negation from the cited section."""
+    claim_tokens = {item.lower() for item in _tokens(text)}
+    problems: list[str] = []
+    for word in content_words(text):
+        if _is_negation(word):
+            continue
+        claim_positive, claim_negative = _polarities(word, text)
+        source_positive, source_negative = _polarities(word, source)
+        if claim_positive and not source_positive:
+            problems.append(word)
+        elif claim_negative and not source_negative:
+            problems.append(word)
+        elif not claim_negative and source_negative and not source_positive:
+            problems.append(word)
+        elif "not" in claim_tokens and source_negative and word.lower() not in {
+            item.lower() for item in problems
+        }:
+            continue
+    return tuple(problems)
+
+
 def uncovered_content_words(text: str, source: str) -> tuple[str, ...]:
     allowed = {token.lower() for token in _tokens(source)}
-    return tuple(word for word in content_words(text) if word.lower() not in allowed)
+    missing = [word for word in content_words(text) if word.lower() not in allowed]
+    missing.extend(unchecked_marks(text, source))
+    missing.extend(polarity_mismatches(text, source))
+    # Keep order, drop duplicates.
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in missing:
+        key = item.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    return tuple(unique)
 
 
 def assert_text_covered_by_section(text: str, section_text: str, field: str) -> None:

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from jobwatch_intake.application.audit import AuditEntry, AuditLog
 from jobwatch_intake.application.idempotency import replay_or_run
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
@@ -14,6 +15,31 @@ from jobwatch_intake.application.ports import (
     IdempotencyStore,
     JobRepository,
 )
+
+LOCAL_ACTOR = "local-user"
+
+
+def _audit(
+    audit: AuditLog | None,
+    actor: str,
+    at,
+    application_id: str,
+    from_status: str,
+    to_status: str,
+) -> None:
+    if audit is None:
+        return
+    audit.append(
+        AuditEntry(
+            actor=actor,
+            at=at,
+            application_id=application_id,
+            from_status=from_status,
+            to_status=to_status,
+        )
+    )
+
+
 from jobwatch_intake.domain.application import (
     Application,
     ApplicationStatus,
@@ -75,10 +101,12 @@ class OpenApplication:
         applications: ApplicationRepository,
         jobs: JobRepository,
         clock: Clock,
+        audit: AuditLog | None = None,
     ):
         self._applications = applications
         self._jobs = jobs
         self._clock = clock
+        self._audit = audit
 
     def execute(self, job_id: str) -> TrackerResult:
         if self._jobs.get(job_id) is None:
@@ -86,8 +114,10 @@ class OpenApplication:
         existing = self._applications.get_by_job(job_id)
         if existing is not None:
             return _result(existing, replayed=True)
-        application = Application.create(job_id, self._clock.now())
+        now = self._clock.now()
+        application = Application.create(job_id, now)
         self._applications.save(application)
+        _audit(self._audit, LOCAL_ACTOR, now, application.id, "", "draft")
         return _result(application)
 
 
@@ -99,10 +129,12 @@ class UpdateApplication:
         applications: ApplicationRepository,
         idempotency: IdempotencyStore,
         clock: Clock,
+        audit: AuditLog | None = None,
     ):
         self._applications = applications
         self._idempotency = idempotency
         self._clock = clock
+        self._audit = audit
 
     def execute(
         self, application_id: str, new_status: str, idempotency_key: str
@@ -132,8 +164,17 @@ class UpdateApplication:
                 raise SubmitRequiresUserApproval(
                     [("status", "submitted can only be set by the user's approve action")]
                 )
-            updated = application.change_status(status, self._clock.now())
+            now = self._clock.now()
+            updated = application.change_status(status, now)
             self._applications.save(updated)
+            _audit(
+                self._audit,
+                LOCAL_ACTOR,
+                now,
+                updated.id,
+                application.status.value,
+                updated.status.value,
+            )
             return _as_record(_result(updated))
 
         stored = self._idempotency.get(idempotency_key.strip()) if isinstance(idempotency_key, str) else None
@@ -149,10 +190,12 @@ class ApproveSubmit:
         applications: ApplicationRepository,
         idempotency: IdempotencyStore,
         clock: Clock,
+        audit: AuditLog | None = None,
     ):
         self._applications = applications
         self._idempotency = idempotency
         self._clock = clock
+        self._audit = audit
 
     def execute(self, application_id: str, idempotency_key: str) -> TrackerResult:
         payload = {"action": "approve_submit", "application_id": application_id}
@@ -165,6 +208,14 @@ class ApproveSubmit:
             approval = UserApproval(application_id=application.id, approved_at=now)
             updated = application.approve_submit(approval, now)
             self._applications.save(updated)
+            _audit(
+                self._audit,
+                LOCAL_ACTOR,
+                now,
+                updated.id,
+                application.status.value,
+                updated.status.value,
+            )
             return _as_record(_result(updated))
 
         stored = (

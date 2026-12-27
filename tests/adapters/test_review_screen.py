@@ -114,6 +114,24 @@ def test_foreign_host_header_is_rejected(tmp_path: Path):
     assert stored.status == ApplicationStatus.draft
 
 
+def test_non_ascii_csrf_and_bad_application_id_do_not_crash(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    client = _client(tmp_path)
+    page = client.get(f"/applications/{application_id}")
+    token = _csrf(page.text)
+    bad_csrf = client.post(
+        f"/applications/{application_id}/submit",
+        data={"csrf_token": "é", "idempotency_key": "k"},
+    )
+    assert bad_csrf.status_code == 403
+    missing = client.get("/applications/..%5Cprofile")
+    assert missing.status_code == 404
+    stored = JsonApplicationRepository(tmp_path / "applications").get(application_id)
+    assert stored is not None
+    assert stored.status == ApplicationStatus.draft
+    assert token
+
+
 def test_job_and_letter_html_are_escaped(tmp_path: Path):
     job_id = save_example_job(tmp_path)
     jobs = JsonJobRepository(tmp_path / "jobs")

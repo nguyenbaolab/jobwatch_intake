@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from jobwatch_intake.application.audit import AuditLog
+from jobwatch_intake.application.check_claims import StrictClaimChecker
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
+    ClaimChecker,
     Clock,
     IdempotencyStore,
     JobRepository,
@@ -25,8 +28,9 @@ from jobwatch_intake.application.tracker import (
     ApproveSubmit,
     TrackerResult,
 )
-from jobwatch_intake.domain.application import Application
+from jobwatch_intake.domain.application import Application, ApplicationStatus
 from jobwatch_intake.domain.job_posting import JobPosting
+from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import Profile
 
 
@@ -36,6 +40,10 @@ class ReviewNotFound(Exception):
 
 class ReviewNotShown(Exception):
     """The submit button cannot run before the review screen was shown for this application."""
+
+
+class ReviewRefused(Exception):
+    """The review action is not allowed in the current application state."""
 
 
 @dataclass(frozen=True)
@@ -108,9 +116,15 @@ class MarkReviewShown:
 class DisregardReview:
     """Record that the person chose not to use the draft. Status stays draft."""
 
-    def __init__(self, reviews: ReviewRepository, clock: Clock):
+    def __init__(
+        self,
+        reviews: ReviewRepository,
+        clock: Clock,
+        applications: ApplicationRepository | None = None,
+    ):
         self._reviews = reviews
         self._clock = clock
+        self._applications = applications
 
     def execute(self, application_id: str) -> ReviewPacket:
         packet = self._reviews.get(application_id)
@@ -120,6 +134,14 @@ class DisregardReview:
             raise ReviewNotShown(
                 "the review screen must be shown before the draft can be disregarded"
             )
+        if self._applications is not None:
+            application = self._applications.get(application_id)
+            if application is None:
+                raise ReviewNotFound(f"review {application_id} is missing its application")
+            if application.status != ApplicationStatus.draft:
+                raise ReviewRefused(
+                    "a submitted application cannot be disregarded from the review screen"
+                )
         updated = packet.mark_disregarded(self._clock.now())
         self._reviews.save(updated)
         return updated
@@ -134,10 +156,17 @@ class ApproveFromReview:
         applications: ApplicationRepository,
         idempotency: IdempotencyStore,
         clock: Clock,
+        jobs: JobRepository | None = None,
+        profiles: ProfileRepository | None = None,
+        checker: ClaimChecker | None = None,
+        audit: AuditLog | None = None,
     ):
         self._reviews = reviews
         self._applications = applications
-        self._approve = ApproveSubmit(applications, idempotency, clock)
+        self._jobs = jobs
+        self._profiles = profiles
+        self._checker = checker or StrictClaimChecker()
+        self._approve = ApproveSubmit(applications, idempotency, clock, audit)
 
     def execute(self, application_id: str, idempotency_key: str) -> TrackerResult:
         packet = self._reviews.get(application_id)
@@ -154,4 +183,10 @@ class ApproveFromReview:
         application = self._applications.get(application_id)
         if application is None:
             raise ApplicationNotFound(f"application {application_id} does not exist")
+        if self._jobs is not None and self._profiles is not None:
+            job = self._jobs.get(packet.job_id)
+            if job is None:
+                raise ReviewNotFound(f"review {application_id} is missing its job")
+            profile = self._profiles.load()
+            self._checker.check(packet.letter, profile, job)
         return self._approve.execute(application_id, idempotency_key)
