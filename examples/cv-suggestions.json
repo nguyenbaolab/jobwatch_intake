@@ -1,0 +1,10 @@
+{
+  "suggestions": [
+    {
+      "section_id": "cv-skills",
+      "before": "Skills: Python, SQL and Airflow.",
+      "after": "Skills: Python, SQL, Airflow, and retail data pipelines.",
+      "reason": "The posting asks for daily pipeline work already named on the CV."
+    }
+  ]
+}
