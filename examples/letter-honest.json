@@ -1,26 +1,26 @@
 {
   "job_id": "job-a1abfcca01d0",
-  "body": "Dear hiring team,\n\nI am writing to apply for the Junior Data Engineer role. I have Python, SQL and Airflow. I have 2 years of project work. I built retail data pipelines with Python and SQL at Example Labs Oy. I have BSc Information Systems, Example University.\n\nThank you.",
+  "body": "Dear hiring team,\n\nI am writing to apply for the Junior Data Engineer role. Skills: Python, SQL and Airflow. Junior data engineer with 2 years of project work. Experience: built retail data pipelines with Python and SQL at Example Labs Oy. Education: BSc Information Systems, Example University.\n\nThank you.",
   "claims": [
     {
-      "sentence": "I have Python, SQL and Airflow.",
+      "sentence": "Skills: Python, SQL and Airflow.",
       "cv_section_id": "cv-skills",
-      "quote": "Python, SQL and Airflow"
+      "quote": "Skills: Python, SQL and Airflow."
     },
     {
-      "sentence": "I have 2 years of project work.",
+      "sentence": "Junior data engineer with 2 years of project work.",
       "cv_section_id": "cv-summary",
-      "quote": "2 years of project work"
+      "quote": "Junior data engineer with 2 years of project work."
     },
     {
-      "sentence": "I built retail data pipelines with Python and SQL at Example Labs Oy.",
+      "sentence": "Experience: built retail data pipelines with Python and SQL at Example Labs Oy.",
       "cv_section_id": "cv-experience-1",
-      "quote": "built retail data pipelines with Python and SQL at Example Labs Oy"
+      "quote": "Experience: built retail data pipelines with Python and SQL at Example Labs Oy."
     },
     {
-      "sentence": "I have BSc Information Systems, Example University.",
+      "sentence": "Education: BSc Information Systems, Example University.",
       "cv_section_id": "cv-education-1",
-      "quote": "BSc Information Systems, Example University"
+      "quote": "Education: BSc Information Systems, Example University."
     }
   ]
 }

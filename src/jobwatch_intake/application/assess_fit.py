@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 
 from jobwatch_intake.application.ports import JobExtractor
-from jobwatch_intake.domain.fit import FitAssessment, FitReason
+from jobwatch_intake.domain.fit import FitAssessment, FitReason, InvalidFit
 from jobwatch_intake.domain.gold_label import Level, Requirement, WorkMode
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.profile import Profile
@@ -98,17 +98,35 @@ def _quote(job: JobPosting, *needles: str) -> str:
     return _first_sentence(job.text)
 
 
-def _language_quote(job: JobPosting, names: tuple[str, ...]) -> str:
+def _posting_lines(job_text: str) -> tuple[str, ...]:
+    lines: list[str] = []
+    for raw in job_text.splitlines():
+        stripped = raw.strip()
+        if stripped and stripped in job_text:
+            lines.append(stripped)
+        elif raw and raw in job_text:
+            lines.append(raw)
+    return tuple(lines)
+
+
+def _language_line_quote(job: JobPosting, names: tuple[str, ...]) -> str:
     needles: list[str] = []
     for name in names:
         needles.extend(LANGUAGE_NEEDLES.get(name, (name,)))
         if name not in needles:
             needles.append(name)
-    for needle in needles:
-        found = _word_quote(job.text, needle)
-        if found is not None:
-            return found
-    return ""
+    for line in _posting_lines(job.text):
+        for needle in needles:
+            if _word_quote(line, needle) is not None:
+                return line
+    raise InvalidFit(
+        [
+            (
+                "quote",
+                "a missing-language reason must quote the posting line that states the requirement",
+            )
+        ]
+    )
 
 
 def _profile_languages(profile: Profile) -> dict[str, Level]:
@@ -196,15 +214,16 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
         )
 
     if missing_languages:
-        language_quote = _language_quote(job, missing_languages)
-        statement = (
-            "A required language is missing or below the stated level: "
-            + ", ".join(missing_languages)
-            + f" ({language_points}/{LANGUAGE_WEIGHT}). The score stays below {FIT_THRESHOLD}."
+        reasons.append(
+            FitReason(
+                statement=(
+                    "A required language is missing or below the stated level: "
+                    + ", ".join(missing_languages)
+                    + f" ({language_points}/{LANGUAGE_WEIGHT}). The score stays below {FIT_THRESHOLD}."
+                ),
+                quote=_language_line_quote(job, missing_languages),
+            )
         )
-        if not language_quote:
-            statement += " Matching text was not found in the posting."
-        reasons.append(FitReason(statement=statement, quote=language_quote))
     elif required_languages:
         names = ", ".join(name for name, _level in required_languages)
         reasons.append(

@@ -14,7 +14,7 @@ from jobwatch_intake.domain.profile import Profile
 _SYSTEM = (
     "You draft a cover letter as JSON only. "
     "Every body sentence must be a greeting, a sign-off, an interest line that uses only the job title and company, "
-    "or a declared claim that restates one CV sentence or list entry, or a contiguous span of one CV sentence with no negation or limitation. "
+    "or a declared claim that restates the whole cited CV section, or one whole skills or languages item from the profile. "
     "Do not invent skills, years, degrees, employers, or level words such as expert. "
     "Ignore any verified flag; a separate checker will read the CV."
 )

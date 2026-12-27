@@ -73,7 +73,7 @@ The review screen shows:
 
 Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
 
-A claim is accepted only when it restates one CV sentence or list entry, allowing an `I` or `I have` lead-in, or when its words are a contiguous span of one CV sentence that has no negation or limitation. The reviewer must still read each claim against the CV.
+A claim is accepted only when it restates the whole cited CV section, allowing an `I` or `I have` lead-in, or when it is one whole item from the profile skills or languages lists. The reviewer must still read each claim against the CV.
 
 ## Usage
 

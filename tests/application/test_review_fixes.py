@@ -39,7 +39,8 @@ from tests.review_setup import make_prepare, prepared, save_example_job
 
 WHEN = datetime(2026, 11, 22, 16, 58, 6, tzinfo=timezone.utc)
 FINNISH_TEXT = (
-    "Etsimme ohjelmistokehittäjää tiimiimme Tampereelle. "
+    "Etsimme ohjelmistokehittäjää tiimiimme Tampereelle.\n"
+    "Tehtävä edellyttää suomen kielen taitoa.\n"
     "Työ on toimistolla Tampereella. Haku päättyy 10. joulukuuta 2026. "
     "Tarjoamme perehdytyksen ja mahdollisuuden työskennellä kokeneiden kollegoiden kanssa."
 )
@@ -146,7 +147,7 @@ def test_fit_quotes_use_word_boundaries_and_do_not_invent_a_prefix():
     assessment = score_fit(posting, profile(), extraction)
     quotes = [reason.quote for reason in assessment.reasons]
     assert "r" not in quotes
-    assert all((not quote) or quote in posting.text for quote in quotes)
+    assert all(quote in posting.text for quote in quotes)
     assert all(quote != FINNISH_TEXT[:40].strip() for quote in quotes)
     language_reasons = [
         reason
@@ -154,8 +155,7 @@ def test_fit_quotes_use_word_boundaries_and_do_not_invent_a_prefix():
         if "required language is missing" in reason.statement.lower()
     ]
     assert language_reasons
-    assert language_reasons[0].quote == ""
-    assert "not found" in language_reasons[0].statement.lower()
+    assert language_reasons[0].quote == "Tehtävä edellyttää suomen kielen taitoa."
     assert language_reasons[0].quote != "Tampere"
     assert "Tampere" not in language_reasons[0].quote
 

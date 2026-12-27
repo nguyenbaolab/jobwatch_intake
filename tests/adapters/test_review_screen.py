@@ -42,11 +42,11 @@ def test_screen_lists_job_summary_fit_and_letter(tmp_path: Path):
     assert "Required skills" in text
     assert "python" in text
     assert "Fit score and reasons" in text
-    assert "I have Python, SQL and Airflow." in text
+    assert "Skills: Python, SQL and Airflow." in text
     assert "cv-skills" in text
     assert "Python, SQL and Airflow" in text
     assert "Before" in text and "After" in text
-    assert "contiguous span" in text
+    assert "whole cited CV section" in text
     assert "Mark as submitted" in text
     assert "does not send the letter" in text
 

@@ -5,8 +5,10 @@ Depends on: application and domain.
 
 from datetime import date, datetime, timezone
 
+import pytest
+
 from jobwatch_intake.application.assess_fit import FIT_THRESHOLD, AssessFit, score_fit
-from jobwatch_intake.domain.fit import FitAssessment
+from jobwatch_intake.domain.fit import FitAssessment, InvalidFit
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
 from jobwatch_intake.domain.job_posting import JobPosting, Language
 from jobwatch_intake.domain.profile import CvSection, Profile, SectionKind, SpokenLanguage
@@ -136,7 +138,7 @@ def test_helsinki_posting_scores_above_the_threshold_for_ada():
     assert assessment.score == 100
     assert assessment.reasons
     for reason in assessment.reasons:
-        assert (not reason.quote) or reason.quote in job.text
+        assert reason.quote in job.text
 
 
 def test_missing_required_language_stays_below_the_threshold():
@@ -157,16 +159,17 @@ def test_missing_required_language_stays_below_the_threshold():
     statements = " ".join(reason.statement.lower() for reason in assessment.reasons)
     assert "finnish" in statements
     for reason in assessment.reasons:
-        assert (not reason.quote) or reason.quote in job.text
+        assert reason.quote in job.text
     language = next(
         reason
         for reason in assessment.reasons
         if "required language is missing" in reason.statement.lower()
     )
-    assert language.quote.lower() == "finnish"
+    assert language.quote == "- Fluent Finnish, because the team's working language is Finnish"
+    assert "Tampere" not in language.quote
 
 
-def test_missing_language_without_matching_text_gives_no_quote():
+def test_missing_language_without_matching_text_does_not_quote_an_unrelated_line():
     text = (
         "Etsimme ohjelmistokehittäjää tiimiimme Tampereelle. "
         "Työ on toimistolla Tampereella. Haku päättyy 10. joulukuuta 2026. "
@@ -194,20 +197,14 @@ def test_missing_language_without_matching_text_gives_no_quote():
         city="Tampere",
         work_mode=WorkMode.onsite,
     )
-    assessment = score_fit(job, _profile(), extraction)
-    language = next(
-        reason
-        for reason in assessment.reasons
-        if "required language is missing" in reason.statement.lower()
-    )
-    assert language.quote == ""
-    assert "not found" in language.statement.lower()
-    assert "Tampere" not in language.quote
+    with pytest.raises(InvalidFit, match="posting line"):
+        score_fit(job, _profile(), extraction)
 
 
 def test_finnish_posting_language_quote_uses_the_finnish_word():
     text = (
-        "Haemme ohjelmistokehittäjää. Tehtävä edellyttää suomen kielen taitoa. "
+        "Haemme ohjelmistokehittäjää.\n"
+        "Tehtävä edellyttää suomen kielen taitoa.\n"
         "Työpaikka on Tampereella ja haku päättyy joulukuussa. "
         "Tarjoamme perehdytyksen ja mahdollisuuden työskennellä kokeneiden kollegoiden kanssa."
     )
@@ -238,8 +235,9 @@ def test_finnish_posting_language_quote_uses_the_finnish_word():
         for reason in assessment.reasons
         if "required language is missing" in reason.statement.lower()
     )
-    assert language.quote.lower() == "suomen"
+    assert language.quote == "Tehtävä edellyttää suomen kielen taitoa."
     assert language.quote in job.text
+    assert "Tampere" not in language.quote
 
 
 def test_absent_required_language_stays_below_the_threshold():
@@ -295,7 +293,7 @@ def test_assessor_extracts_then_scores_and_quotes_the_posting():
     assert extractor.calls == 1
     assert assessment.score == 100
     for reason in assessment.reasons:
-        assert (not reason.quote) or reason.quote in job.text
+        assert reason.quote in job.text
 
 
 def test_threshold_is_sixty():

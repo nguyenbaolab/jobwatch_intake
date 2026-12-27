@@ -3,8 +3,8 @@
     {
       "section_id": "cv-skills",
       "before": "Skills: Python, SQL and Airflow.",
-      "after": "Python, SQL and Airflow.",
-      "reason": "Lead with the skill names already listed on the CV."
+      "after": "I have Skills: Python, SQL and Airflow.",
+      "reason": "Keep the skill line close to the CV wording."
     }
   ]
 }

@@ -77,7 +77,7 @@ def test_fake_llm_that_invents_a_skill_is_rejected():
 def test_fake_llm_that_invents_years_is_rejected():
     payload = json.loads(_honest_reply())
     payload["body"] = HONEST_BODY.replace(
-        "I have 2 years of project work.", "I have 8 years of project work."
+        "Junior data engineer with 2 years of project work.", "I have 8 years of project work."
     )
     payload["claims"][1]["sentence"] = "I have 8 years of project work."
     use_case, _llm = _use_case(json.dumps(payload))
@@ -88,7 +88,7 @@ def test_fake_llm_that_invents_years_is_rejected():
 def test_fake_llm_that_invents_a_degree_is_rejected():
     payload = json.loads(_honest_reply())
     payload["body"] = HONEST_BODY.replace(
-        "I have BSc Information Systems, Example University.",
+        "Education: BSc Information Systems, Example University.",
         "I hold an MSc Computer Science from Example University.",
     )
     payload["claims"][3]["sentence"] = "I hold an MSc Computer Science from Example University."
@@ -100,7 +100,7 @@ def test_fake_llm_that_invents_a_degree_is_rejected():
 def test_fake_llm_that_invents_a_company_is_rejected():
     payload = json.loads(_honest_reply())
     payload["body"] = HONEST_BODY.replace(
-        "I built retail data pipelines with Python and SQL at Example Labs Oy.",
+        "Experience: built retail data pipelines with Python and SQL at Example Labs Oy.",
         "I built retail data pipelines at Google.",
     )
     payload["claims"][2]["sentence"] = "I built retail data pipelines at Google."
@@ -129,7 +129,7 @@ def test_fake_llm_that_hides_a_fabricated_sentence_from_the_claim_list_is_reject
 def test_fake_llm_paraphrased_invention_is_rejected():
     payload = json.loads(_honest_reply())
     payload["body"] = HONEST_BODY.replace(
-        "I have Python, SQL and Airflow.",
+        "Skills: Python, SQL and Airflow.",
         "I write scalable Python services for cloud platforms.",
     )
     payload["claims"][0]["sentence"] = "I write scalable Python services for cloud platforms."
@@ -171,7 +171,7 @@ def test_fake_llm_skill_outside_any_list_is_rejected():
 def test_fake_llm_expert_python_is_rejected():
     payload = json.loads(_honest_reply())
     payload["body"] = HONEST_BODY.replace(
-        "I have Python, SQL and Airflow.",
+        "Skills: Python, SQL and Airflow.",
         "I am an expert Python developer.",
     )
     payload["claims"][0]["sentence"] = "I am an expert Python developer."

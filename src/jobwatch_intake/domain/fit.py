@@ -31,8 +31,8 @@ class FitReason:
         errors: list[tuple[str, str]] = []
         if not isinstance(statement, str) or statement == "":
             errors.append(("statement", "statement must not be empty"))
-        if not isinstance(quote, str):
-            errors.append(("quote", "quote must be a string"))
+        if not isinstance(quote, str) or quote == "":
+            errors.append(("quote", "a reason must include a quote from the posting"))
         if errors:
             raise InvalidFit(errors)
 
@@ -78,7 +78,7 @@ class FitAssessment:
             errors.append(("job_text", "job_text must be a string"))
         else:
             for index, reason in enumerate(assessment.reasons):
-                if reason.quote and reason.quote not in job_text:
+                if reason.quote not in job_text:
                     errors.append(
                         (f"reasons[{index}].quote", "quote must be a verbatim substring of the job text")
                     )

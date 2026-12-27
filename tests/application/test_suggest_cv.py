@@ -21,8 +21,8 @@ def _honest_reply() -> str:
                 {
                     "section_id": "cv-skills",
                     "before": "Skills: Python, SQL and Airflow.",
-                    "after": "Python, SQL and Airflow.",
-                    "reason": "Lead with the skill names already listed on the CV.",
+                    "after": "I have Skills: Python, SQL and Airflow.",
+                    "reason": "Keep the skill line close to the CV wording.",
                 }
             ]
         }
@@ -37,7 +37,7 @@ def test_suggest_cv_returns_before_and_after_without_changing_the_profile():
     assert len(result) == 1
     assert result[0].section_id == "cv-skills"
     assert result[0].before == "Skills: Python, SQL and Airflow."
-    assert result[0].after == "Python, SQL and Airflow."
+    assert result[0].after == "I have Skills: Python, SQL and Airflow."
     assert "Before:" in result[0].advice
     assert "After:" in result[0].advice
     assert original.cv_text == snapshot
@@ -74,5 +74,69 @@ def test_suggestion_after_text_cannot_add_a_skill_missing_from_the_section():
     payload = json.loads(_honest_reply())
     payload["suggestions"][0]["after"] = "Python, SQL, Airflow and Kubernetes."
     llm = FakeLlm(reply=json.dumps(payload))
-    with pytest.raises(InvalidLetter, match="Kubernetes"):
+    with pytest.raises(InvalidLetter, match="after"):
         SuggestCv(LlmCvAdvisor(llm)).execute(job(), profile())
+
+
+def test_suggestion_after_text_cannot_drop_a_negation():
+    from jobwatch_intake.domain.gold_label import Level
+    from jobwatch_intake.domain.profile import CvSection, Profile, SectionKind, SpokenLanguage
+
+    negated = Profile(
+        id="profile-fake-ada",
+        display_name="Ada Example",
+        skills=("python", "sql", "airflow"),
+        languages=(SpokenLanguage(name="english", level=Level.good),),
+        years_experience=2,
+        location="Helsinki",
+        sections=(
+            CvSection(
+                id="cv-skills",
+                kind=SectionKind.skill,
+                title="Skills",
+                text="I have not used Kubernetes in production.",
+            ),
+        ),
+        cv_text=(
+            "Ada Example, Helsinki. I have not used Kubernetes in production. "
+            "This fictional CV is long enough to pass the profile length rule."
+        ),
+    )
+    payload = {
+        "suggestions": [
+            {
+                "section_id": "cv-skills",
+                "before": "I have not used Kubernetes in production.",
+                "after": "I have used Kubernetes in production.",
+                "reason": "Drop the negation.",
+            }
+        ]
+    }
+    llm = FakeLlm(reply=json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="after"):
+        SuggestCv(LlmCvAdvisor(llm)).execute(job(), negated)
+    payload["suggestions"][0]["before"] = "I haven't used Kubernetes in production."
+    payload["suggestions"][0]["after"] = "I have used Kubernetes in production."
+    negated_contraction = Profile(
+        id="profile-fake-ada",
+        display_name="Ada Example",
+        skills=("python", "sql", "airflow"),
+        languages=(SpokenLanguage(name="english", level=Level.good),),
+        years_experience=2,
+        location="Helsinki",
+        sections=(
+            CvSection(
+                id="cv-skills",
+                kind=SectionKind.skill,
+                title="Skills",
+                text="I haven't used Kubernetes in production.",
+            ),
+        ),
+        cv_text=(
+            "Ada Example, Helsinki. I haven't used Kubernetes in production. "
+            "This fictional CV is long enough to pass the profile length rule."
+        ),
+    )
+    llm = FakeLlm(reply=json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="after"):
+        SuggestCv(LlmCvAdvisor(llm)).execute(job(), negated_contraction)

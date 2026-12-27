@@ -1,5 +1,5 @@
 """Layer: application.
-Role: Deny-by-default letter checker. A claim must restate a CV unit or a clean contiguous span.
+Role: Deny-by-default letter checker. A claim must restate a whole CV section or one structured profile item.
 Depends on: the standard library, domain, and job_posting for template slots.
 """
 
@@ -12,70 +12,9 @@ from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter, check_claims
 from jobwatch_intake.domain.profile import InvalidProfile, Profile
 
-# Small fixed lists. CV-suggestion after-text still uses lexical coverage.
-FUNCTION_WORDS: frozenset[str] = frozenset(
-    {
-        "a",
-        "an",
-        "the",
-        "and",
-        "or",
-        "of",
-        "to",
-        "for",
-        "with",
-        "at",
-        "from",
-        "in",
-        "on",
-        "by",
-        "as",
-        "i",
-        "my",
-        "me",
-    }
-)
-NEUTRAL_VERBS: frozenset[str] = frozenset(
-    {
-        "have",
-        "has",
-        "had",
-        "am",
-        "is",
-        "are",
-        "was",
-        "were",
-        "be",
-        "been",
-        "being",
-        "used",
-        "use",
-        "using",
-        "hold",
-        "holds",
-        "held",
-    }
-)
-LIMITATION_WORDS: frozenset[str] = frozenset(
-    {
-        "not",
-        "never",
-        "no",
-        "without",
-        "nor",
-        "cannot",
-        "lack",
-        "only",
-        "basic",
-        "learning",
-    }
-)
 ALLOWED_MARKS: frozenset[str] = frozenset(".,;:!?\"'()/-–—’")
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-_TOKEN = re.compile(r"\w+(?:['’]\w+)*", re.UNICODE)
-_CONTRACTION = re.compile(r"\w+['’]\w+", re.UNICODE)
-_LIST_PREFIX = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 _LEAD_IN = re.compile(r"^(?:i have|i)\b[\s,]*", re.IGNORECASE)
 
 # Greetings, sign-offs, and closing lines with no slots.
@@ -90,9 +29,12 @@ def _fold(text: str) -> str:
     return unicodedata.normalize("NFKC", text)
 
 
+def _normalize_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", _fold(text).strip())
+
+
 def _normalize_sentence(sentence: str) -> str:
-    text = re.sub(r"\s+", " ", sentence.strip())
-    return text.rstrip(".!?,").lower()
+    return _normalize_ws(sentence).rstrip(".!?,").lower()
 
 
 def split_letter_sentences(body: str) -> tuple[str, ...]:
@@ -121,22 +63,6 @@ def allowed_non_claim_sentences(job: JobPosting | None) -> frozenset[str]:
     return frozenset(allowed)
 
 
-def _tokens(text: str) -> tuple[str, ...]:
-    return tuple(_TOKEN.findall(_fold(text)))
-
-
-def content_words(text: str) -> tuple[str, ...]:
-    kept: list[str] = []
-    seen: set[str] = set()
-    for token in _tokens(text):
-        key = token.lower()
-        if key in FUNCTION_WORDS or key in NEUTRAL_VERBS or key in seen:
-            continue
-        kept.append(token)
-        seen.add(key)
-    return tuple(kept)
-
-
 def unchecked_marks(text: str, source: str) -> tuple[str, ...]:
     """Return symbols the checker cannot treat as words, unless the same mark is in the source."""
     source_marks = set(_fold(source))
@@ -152,107 +78,64 @@ def unchecked_marks(text: str, source: str) -> tuple[str, ...]:
     return tuple(found)
 
 
-def uncovered_content_words(text: str, source: str) -> tuple[str, ...]:
-    """Lexical coverage used by CV suggestions. Letter claims use the structural checker."""
-    allowed = {token.lower() for token in _tokens(source)}
-    missing = [word for word in content_words(text) if word.lower() not in allowed]
-    missing.extend(unchecked_marks(text, source))
+def _claim_forms(text: str) -> tuple[str, str]:
+    whole = _normalize_ws(text).lower()
+    core = _LEAD_IN.sub("", whole).strip()
+    return whole, core
+
+
+def _same_wording(left: str, right: str) -> bool:
+    if not left or not right:
+        return False
+    return left == right or left.rstrip(".!?,") == right.rstrip(".!?,")
+
+
+def restates_whole_section(text: str, section_text: str) -> bool:
+    """True when text is the whole cited section, aside from whitespace and an I / I have lead-in."""
+    whole, core = _claim_forms(text)
+    section = _normalize_ws(section_text).lower()
+    return _same_wording(whole, section) or _same_wording(core, section)
+
+
+def structured_list_items(profile: Profile) -> tuple[str, ...]:
+    items: list[str] = []
     seen: set[str] = set()
-    unique: list[str] = []
-    for item in missing:
-        key = item.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(item)
-    return tuple(unique)
-
-
-def _strip_list_prefix(text: str) -> str:
-    return _LIST_PREFIX.sub("", text).strip()
-
-
-def cv_units(section_text: str) -> tuple[str, ...]:
-    """Return CV sentences and list entries that a claim may restate or span."""
-    found: list[str] = []
-    seen: set[str] = set()
-    for raw_line in section_text.replace("\r\n", "\n").split("\n"):
-        line = _strip_list_prefix(raw_line)
-        if not line:
-            continue
-        pieces = [line]
-        pieces.extend(part.strip() for part in _SENTENCE_SPLIT.split(line) if part.strip())
-        for piece in pieces:
-            cleaned = _strip_list_prefix(piece)
-            key = _normalize_sentence(cleaned)
-            if not key or key in seen:
-                continue
+    for skill in profile.skills:
+        key = _normalize_ws(skill).lower()
+        if key and key not in seen:
             seen.add(key)
-            found.append(cleaned)
-    return tuple(found)
+            items.append(key)
+    for language in profile.languages:
+        name = _normalize_ws(language.name).lower()
+        level = language.level.value.lower()
+        for item in (name, f"{name} {level}".strip()):
+            if item and item not in seen:
+                seen.add(item)
+                items.append(item)
+    return tuple(items)
 
 
-def _claim_core(sentence: str) -> str:
-    text = _normalize_sentence(_fold(sentence))
-    return _LEAD_IN.sub("", text).strip()
+def _item_in_section(item: str, section_text: str) -> bool:
+    pattern = re.compile(r"(?<!\w)" + re.escape(item) + r"(?!\w)", re.IGNORECASE)
+    return pattern.search(_normalize_ws(section_text)) is not None
 
 
-def restates_cv_unit(sentence: str, unit: str) -> bool:
-    """True when the claim equals one CV sentence or list entry, aside from I / I have."""
-    core = _claim_core(sentence)
-    target = _normalize_sentence(_fold(unit))
-    if not core or not target:
-        return False
-    return core == target or _normalize_sentence(_fold(sentence)) == target
-
-
-def unit_has_negation_or_limitation(unit: str) -> bool:
-    """A span may be taken only from a unit that carries no negation or limitation."""
-    folded = _fold(unit)
-    if _CONTRACTION.search(folded):
-        return True
-    tokens = [item.lower() for item in _tokens(folded)]
-    if any(token in LIMITATION_WORDS for token in tokens):
-        return True
-    return any(
-        tokens[index] == "want" and tokens[index + 1] == "to" for index in range(len(tokens) - 1)
-    )
-
-
-def _is_contiguous_span(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
-    if not needle or len(needle) > len(haystack):
-        return False
-    last = len(haystack) - len(needle) + 1
-    lowered_needle = tuple(item.lower() for item in needle)
-    lowered_hay = tuple(item.lower() for item in haystack)
-    return any(
-        lowered_hay[index : index + len(needle)] == lowered_needle for index in range(last)
-    )
-
-
-def claim_is_contiguous_span(sentence: str, unit: str) -> bool:
-    if unit_has_negation_or_limitation(unit):
-        return False
-    core_tokens = _tokens(_claim_core(sentence) or sentence)
-    return _is_contiguous_span(core_tokens, _tokens(unit))
-
-
-def claim_matches_section(sentence: str, section_text: str) -> bool:
-    """Accept a restatement of one CV unit, or a contiguous span of a clean unit."""
-    for unit in cv_units(section_text):
-        if restates_cv_unit(sentence, unit):
-            return True
-        if claim_is_contiguous_span(sentence, unit):
+def matches_structured_item(text: str, profile: Profile, section_text: str) -> bool:
+    """True when text is one whole skills or languages item that also appears in the cited section."""
+    whole, core = _claim_forms(text)
+    for item in structured_list_items(profile):
+        if not _item_in_section(item, section_text):
+            continue
+        if _same_wording(whole, item) or _same_wording(core, item):
             return True
     return False
 
 
-def assert_text_covered_by_section(text: str, section_text: str, field: str) -> None:
-    missing = uncovered_content_words(text, section_text)
-    if missing:
-        raise InvalidLetter(
-            [(field, f"{', '.join(missing)} is not covered by the cited CV section")]
-        )
+def text_matches_cv(text: str, section_text: str, profile: Profile) -> bool:
+    """Accept only a whole-section restatement or one structured profile list item."""
+    if restates_whole_section(text, section_text):
+        return True
+    return matches_structured_item(text, profile, section_text)
 
 
 class StrictClaimChecker:
@@ -284,13 +167,13 @@ class StrictClaimChecker:
                     )
                 )
                 continue
-            if not claim_matches_section(claim.sentence, section.text):
+            if not text_matches_cv(claim.sentence, section.text, profile):
                 errors.append(
                     (
                         f"claims[{index}].sentence",
                         (
-                            f"{claim.sentence} is not a restatement or contiguous span of "
-                            f"section {claim.cv_section_id}"
+                            f"{claim.sentence} is not the whole cited CV section or one "
+                            f"structured profile item from section {claim.cv_section_id}"
                         ),
                     )
                 )

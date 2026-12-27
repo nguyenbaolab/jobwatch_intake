@@ -101,7 +101,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
     reasons = "".join(
         "<tr>"
         f"<td>{escape(reason.statement)}</td>"
-        f"<td><blockquote>{escape(reason.quote) if reason.quote else '(not found in the posting)'}</blockquote></td>"
+        f"<td><blockquote>{escape(reason.quote)}</blockquote></td>"
         "</tr>"
         for reason in packet.fit.reasons
     )
@@ -199,7 +199,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <section>
 <h2>Fit score and reasons</h2>
-<p>Score: <strong>{escape(packet.fit.score)}</strong> / 100. Each reason quotes the saved posting when matching text is found.</p>
+<p>Score: <strong>{escape(packet.fit.score)}</strong> / 100. Each reason quotes the saved posting.</p>
 <table><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead><tbody>{reasons}</tbody></table>
 </section>
 <section>

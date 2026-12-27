@@ -18,9 +18,9 @@ from jobwatch_intake.domain.summary import JobSummary
 
 
 CLAIM_CHECK_LIMITATION = (
-    "A claim is accepted only when it restates one CV sentence or list entry, "
-    "allowing an I or I have lead-in, or when its words are a contiguous span of one "
-    "CV sentence that has no negation or limitation. "
+    "A claim is accepted only when it restates the whole cited CV section, "
+    "allowing an I or I have lead-in, or when it is one whole item from the profile "
+    "skills or languages lists. "
     "The reviewer must still read each claim against the CV."
 )
 

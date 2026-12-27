@@ -6,7 +6,7 @@ Depends on: application, domain, and example files.
 import json
 from pathlib import Path
 
-from jobwatch_intake.application.check_claims import StrictClaimChecker, uncovered_content_words
+from jobwatch_intake.application.check_claims import StrictClaimChecker, text_matches_cv
 from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
 from tests.application.letter_fixtures import job, profile
 
@@ -38,4 +38,4 @@ def test_example_cv_suggestion_before_matches_the_current_section():
     section = profile().section(suggestion["section_id"])
     assert suggestion["before"] == section.text
     assert suggestion["after"] != suggestion["before"]
-    assert uncovered_content_words(suggestion["after"], section.text) == ()
+    assert text_matches_cv(suggestion["after"], section.text, profile()) is True

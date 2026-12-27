@@ -20,7 +20,7 @@ def test_letter_drafter_reads_json_wrapped_in_a_markdown_fence():
     fenced = "```json\n" + _honest_reply() + "\n```"
     letter = LlmLetterDrafter(FakeLlm(reply=fenced)).draft(job(), profile())
     assert letter.body == HONEST_BODY
-    assert letter.claims[0].quote == "Python, SQL and Airflow"
+    assert letter.claims[0].quote == "Skills: Python, SQL and Airflow."
 
 
 def test_letter_drafter_rejects_invalid_json():
@@ -32,7 +32,7 @@ def test_cv_advisor_returns_port_suggestions_with_before_and_after_in_advice():
     suggestions = LlmCvAdvisor(FakeLlm(reply=_honest_cv_reply())).suggest(job(), profile())
     assert suggestions[0].section_id == "cv-skills"
     assert "Before: Skills: Python, SQL and Airflow." in suggestions[0].advice
-    assert "After: Python, SQL and Airflow." in suggestions[0].advice
+    assert "After: I have Skills: Python, SQL and Airflow." in suggestions[0].advice
 
 
 def test_letter_drafter_ignores_a_verified_flag_from_the_model():
