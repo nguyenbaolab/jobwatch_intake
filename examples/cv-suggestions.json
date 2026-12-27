@@ -1,0 +1,10 @@
+{
+  "suggestions": [
+    {
+      "section_id": "cv-skills",
+      "before": "Skills: Python, SQL and Airflow.",
+      "after": "Python, SQL and Airflow.",
+      "reason": "Lead with the skill names already listed on the CV."
+    }
+  ]
+}
