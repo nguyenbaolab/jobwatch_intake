@@ -136,7 +136,7 @@ def test_helsinki_posting_scores_above_the_threshold_for_ada():
     assert assessment.score == 100
     assert assessment.reasons
     for reason in assessment.reasons:
-        assert reason.quote in job.text
+        assert (not reason.quote) or reason.quote in job.text
 
 
 def test_missing_required_language_stays_below_the_threshold():
@@ -157,7 +157,89 @@ def test_missing_required_language_stays_below_the_threshold():
     statements = " ".join(reason.statement.lower() for reason in assessment.reasons)
     assert "finnish" in statements
     for reason in assessment.reasons:
-        assert reason.quote in job.text
+        assert (not reason.quote) or reason.quote in job.text
+    language = next(
+        reason
+        for reason in assessment.reasons
+        if "required language is missing" in reason.statement.lower()
+    )
+    assert language.quote.lower() == "finnish"
+
+
+def test_missing_language_without_matching_text_gives_no_quote():
+    text = (
+        "Etsimme ohjelmistokehittäjää tiimiimme Tampereelle. "
+        "Työ on toimistolla Tampereella. Haku päättyy 10. joulukuuta 2026. "
+        "Tarjoamme perehdytyksen ja mahdollisuuden työskennellä kokeneiden kollegoiden kanssa."
+    )
+    job = JobPosting(
+        id="job-aaaaaaaaaaaa",
+        source="example-board",
+        url="https://example.invalid/jobs/fi",
+        language=Language.fi,
+        title="Ohjelmistokehittäjä",
+        company="Example Oy",
+        location="Tampere",
+        published_at=date(2026, 11, 16),
+        deadline=date(2026, 12, 10),
+        text=text,
+        captured_at=WHEN,
+    )
+    extraction = Extraction(
+        job_id=job.id,
+        skills_required=("python",),
+        finnish=LanguageNeed(Requirement.required, Level.fluent),
+        english=LanguageNeed(Requirement.not_mentioned, Level.unspecified),
+        experience_years_min=1,
+        city="Tampere",
+        work_mode=WorkMode.onsite,
+    )
+    assessment = score_fit(job, _profile(), extraction)
+    language = next(
+        reason
+        for reason in assessment.reasons
+        if "required language is missing" in reason.statement.lower()
+    )
+    assert language.quote == ""
+    assert "not found" in language.statement.lower()
+    assert "Tampere" not in language.quote
+
+
+def test_finnish_posting_language_quote_uses_the_finnish_word():
+    text = (
+        "Haemme ohjelmistokehittäjää. Tehtävä edellyttää suomen kielen taitoa. "
+        "Työpaikka on Tampereella ja haku päättyy joulukuussa. "
+        "Tarjoamme perehdytyksen ja mahdollisuuden työskennellä kokeneiden kollegoiden kanssa."
+    )
+    job = JobPosting(
+        id="job-bbbbbbbbbbbb",
+        source="example-board",
+        url="https://example.invalid/jobs/fi2",
+        language=Language.fi,
+        title="Ohjelmistokehittäjä",
+        company="Example Oy",
+        location="Tampere",
+        published_at=date(2026, 11, 16),
+        deadline=date(2026, 12, 10),
+        text=text,
+        captured_at=WHEN,
+    )
+    extraction = Extraction(
+        job_id=job.id,
+        skills_required=("python",),
+        finnish=LanguageNeed(Requirement.required, Level.fluent),
+        experience_years_min=1,
+        city="Tampere",
+        work_mode=WorkMode.onsite,
+    )
+    assessment = score_fit(job, _profile(languages=(SpokenLanguage(name="english", level=Level.good),)), extraction)
+    language = next(
+        reason
+        for reason in assessment.reasons
+        if "required language is missing" in reason.statement.lower()
+    )
+    assert language.quote.lower() == "suomen"
+    assert language.quote in job.text
 
 
 def test_absent_required_language_stays_below_the_threshold():
@@ -213,7 +295,7 @@ def test_assessor_extracts_then_scores_and_quotes_the_posting():
     assert extractor.calls == 1
     assert assessment.score == 100
     for reason in assessment.reasons:
-        assert reason.quote in job.text
+        assert (not reason.quote) or reason.quote in job.text
 
 
 def test_threshold_is_sixty():

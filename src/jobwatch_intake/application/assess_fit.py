@@ -29,6 +29,33 @@ LEVEL_RANK = {
     Level.native: 4,
 }
 LANGUAGE_FIELDS = ("finnish", "swedish", "english")
+LANGUAGE_NEEDLES = {
+    "finnish": (
+        "finnish",
+        "suomi",
+        "suomen",
+        "suomea",
+        "suomeksi",
+        "suomenkielinen",
+        "suomenkielistä",
+        "suomenkielista",
+    ),
+    "swedish": (
+        "swedish",
+        "svenska",
+        "ruotsi",
+        "ruotsin",
+        "ruotsia",
+        "ruotsiksi",
+    ),
+    "english": (
+        "english",
+        "englanti",
+        "englannin",
+        "englanniksi",
+        "engelska",
+    ),
+}
 
 
 def _round_points(weight: int, matched: int, total: int) -> int:
@@ -69,6 +96,19 @@ def _quote(job: JobPosting, *needles: str) -> str:
         if found is not None:
             return found
     return _first_sentence(job.text)
+
+
+def _language_quote(job: JobPosting, names: tuple[str, ...]) -> str:
+    needles: list[str] = []
+    for name in names:
+        needles.extend(LANGUAGE_NEEDLES.get(name, (name,)))
+        if name not in needles:
+            needles.append(name)
+    for needle in needles:
+        found = _word_quote(job.text, needle)
+        if found is not None:
+            return found
+    return ""
 
 
 def _profile_languages(profile: Profile) -> dict[str, Level]:
@@ -156,17 +196,15 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
         )
 
     if missing_languages:
-        language_quote = _quote(job, *missing_languages, "Finnish", "English", "Swedish")
-        reasons.append(
-            FitReason(
-                statement=(
-                    "A required language is missing or below the stated level: "
-                    + ", ".join(missing_languages)
-                    + f" ({language_points}/{LANGUAGE_WEIGHT}). The score stays below {FIT_THRESHOLD}."
-                ),
-                quote=language_quote,
-            )
+        language_quote = _language_quote(job, missing_languages)
+        statement = (
+            "A required language is missing or below the stated level: "
+            + ", ".join(missing_languages)
+            + f" ({language_points}/{LANGUAGE_WEIGHT}). The score stays below {FIT_THRESHOLD}."
         )
+        if not language_quote:
+            statement += " Matching text was not found in the posting."
+        reasons.append(FitReason(statement=statement, quote=language_quote))
     elif required_languages:
         names = ", ".join(name for name, _level in required_languages)
         reasons.append(

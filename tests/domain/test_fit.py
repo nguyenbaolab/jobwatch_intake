@@ -20,9 +20,14 @@ def test_reason_quote_is_a_verbatim_substring_of_the_job_text():
     assert assessment.reasons[0].quote in TEXT
 
 
-def test_reason_without_a_quote_is_rejected():
-    with pytest.raises(InvalidFit, match="quote"):
-        FitReason(statement="Looks like a match.", quote="  ")
+def test_reason_without_a_quote_is_allowed_when_matching_text_was_not_found():
+    reason = FitReason(
+        statement="Matching text was not found in the posting.",
+        quote="  ",
+    )
+    assert reason.quote == ""
+    assessment = FitAssessment.create(JOB_ID, TEXT, (reason,))
+    assert assessment.reasons[0].quote == ""
 
 
 def test_quote_missing_from_the_job_text_is_rejected():

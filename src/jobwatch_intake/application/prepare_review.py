@@ -65,14 +65,17 @@ class PrepareReview:
             raise JobNotFound(f"job {job_id} does not exist")
         existing = self._applications.get_by_job(job.id)
         if existing is not None and existing.status != ApplicationStatus.draft:
-            raise InvalidApplication(
-                [
-                    (
-                        "status",
-                        "a submitted application keeps its stored draft; prepare will not overwrite it",
-                    )
-                ]
-            )
+            packet = self._reviews.get(existing.id)
+            if packet is None:
+                raise InvalidApplication(
+                    [
+                        (
+                            "status",
+                            "a submitted application keeps its stored draft; prepare will not overwrite it",
+                        )
+                    ]
+                )
+            return packet
         profile: Profile = self._profiles.load()
         summary = self._summarizer.summarize(job)
         extraction = self._extractor.extract(job)

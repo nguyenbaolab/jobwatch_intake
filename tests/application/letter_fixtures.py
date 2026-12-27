@@ -30,10 +30,10 @@ JOB_TEXT = (
 HONEST_BODY = (
     "Dear hiring team,\n\n"
     "I am writing to apply for the Junior Data Engineer role. "
-    "I have used Python, SQL and Airflow. "
+    "I have Python, SQL and Airflow. "
     "I have 2 years of project work. "
-    "I built retail data pipelines at Example Labs Oy. "
-    "I hold a BSc Information Systems from Example University.\n\n"
+    "I built retail data pipelines with Python and SQL at Example Labs Oy. "
+    "I have BSc Information Systems, Example University.\n\n"
     "Thank you."
 )
 
@@ -104,7 +104,7 @@ def job() -> JobPosting:
 def honest_claims() -> tuple[LetterClaim, ...]:
     return (
         LetterClaim(
-            sentence="I have used Python, SQL and Airflow.",
+            sentence="I have Python, SQL and Airflow.",
             cv_section_id="cv-skills",
             quote="Python, SQL and Airflow",
         ),
@@ -114,12 +114,12 @@ def honest_claims() -> tuple[LetterClaim, ...]:
             quote="2 years of project work",
         ),
         LetterClaim(
-            sentence="I built retail data pipelines at Example Labs Oy.",
+            sentence="I built retail data pipelines with Python and SQL at Example Labs Oy.",
             cv_section_id="cv-experience-1",
             quote="built retail data pipelines with Python and SQL at Example Labs Oy",
         ),
         LetterClaim(
-            sentence="I hold a BSc Information Systems from Example University.",
+            sentence="I have BSc Information Systems, Example University.",
             cv_section_id="cv-education-1",
             quote="BSc Information Systems, Example University",
         ),

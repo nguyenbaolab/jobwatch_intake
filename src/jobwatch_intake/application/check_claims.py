@@ -1,5 +1,5 @@
 """Layer: application.
-Role: Deny-by-default letter checker. Every sentence is a fixed template or a CV-backed claim.
+Role: Deny-by-default letter checker. A claim must restate a CV unit or a clean contiguous span.
 Depends on: the standard library, domain, and job_posting for template slots.
 """
 
@@ -12,7 +12,7 @@ from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter, check_claims
 from jobwatch_intake.domain.profile import InvalidProfile, Profile
 
-# Small fixed lists. Anything else is a content word and must appear in the cited CV section.
+# Small fixed lists. CV-suggestion after-text still uses lexical coverage.
 FUNCTION_WORDS: frozenset[str] = frozenset(
     {
         "a",
@@ -56,22 +56,27 @@ NEUTRAL_VERBS: frozenset[str] = frozenset(
         "held",
     }
 )
-NEGATION_WORDS: frozenset[str] = frozenset(
+LIMITATION_WORDS: frozenset[str] = frozenset(
     {
         "not",
-        "no",
         "never",
+        "no",
         "without",
         "nor",
         "cannot",
-        "cant",
-        "n't",
+        "lack",
+        "only",
+        "basic",
+        "learning",
     }
 )
-ALLOWED_MARKS: frozenset[str] = frozenset(".,;:!?\"'()/-–—")
+ALLOWED_MARKS: frozenset[str] = frozenset(".,;:!?\"'()/-–—’")
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-_TOKEN = re.compile(r"\w+", re.UNICODE)
+_TOKEN = re.compile(r"\w+(?:['’]\w+)*", re.UNICODE)
+_CONTRACTION = re.compile(r"\w+['’]\w+", re.UNICODE)
+_LIST_PREFIX = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+_LEAD_IN = re.compile(r"^(?:i have|i)\b[\s,]*", re.IGNORECASE)
 
 # Greetings, sign-offs, and closing lines with no slots.
 FIXED_NON_CLAIM_SENTENCES: tuple[str, ...] = (
@@ -147,55 +152,11 @@ def unchecked_marks(text: str, source: str) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _is_negation(token: str) -> bool:
-    key = token.lower()
-    return key in NEGATION_WORDS or key.endswith("n't")
-
-
-def _polarities(word: str, text: str) -> tuple[bool, bool]:
-    tokens = [item.lower() for item in _tokens(text)]
-    target = word.lower()
-    positive = False
-    negative = False
-    for index, token in enumerate(tokens):
-        if token != target:
-            continue
-        window = tokens[max(0, index - 4) : index]
-        if any(_is_negation(item) for item in window):
-            negative = True
-        else:
-            positive = True
-    return positive, negative
-
-
-def polarity_mismatches(text: str, source: str) -> tuple[str, ...]:
-    """Reject a claim that drops or invents a nearby negation from the cited section."""
-    claim_tokens = {item.lower() for item in _tokens(text)}
-    problems: list[str] = []
-    for word in content_words(text):
-        if _is_negation(word):
-            continue
-        claim_positive, claim_negative = _polarities(word, text)
-        source_positive, source_negative = _polarities(word, source)
-        if claim_positive and not source_positive:
-            problems.append(word)
-        elif claim_negative and not source_negative:
-            problems.append(word)
-        elif not claim_negative and source_negative and not source_positive:
-            problems.append(word)
-        elif "not" in claim_tokens and source_negative and word.lower() not in {
-            item.lower() for item in problems
-        }:
-            continue
-    return tuple(problems)
-
-
 def uncovered_content_words(text: str, source: str) -> tuple[str, ...]:
+    """Lexical coverage used by CV suggestions. Letter claims use the structural checker."""
     allowed = {token.lower() for token in _tokens(source)}
     missing = [word for word in content_words(text) if word.lower() not in allowed]
     missing.extend(unchecked_marks(text, source))
-    missing.extend(polarity_mismatches(text, source))
-    # Keep order, drop duplicates.
     seen: set[str] = set()
     unique: list[str] = []
     for item in missing:
@@ -205,6 +166,85 @@ def uncovered_content_words(text: str, source: str) -> tuple[str, ...]:
         seen.add(key)
         unique.append(item)
     return tuple(unique)
+
+
+def _strip_list_prefix(text: str) -> str:
+    return _LIST_PREFIX.sub("", text).strip()
+
+
+def cv_units(section_text: str) -> tuple[str, ...]:
+    """Return CV sentences and list entries that a claim may restate or span."""
+    found: list[str] = []
+    seen: set[str] = set()
+    for raw_line in section_text.replace("\r\n", "\n").split("\n"):
+        line = _strip_list_prefix(raw_line)
+        if not line:
+            continue
+        pieces = [line]
+        pieces.extend(part.strip() for part in _SENTENCE_SPLIT.split(line) if part.strip())
+        for piece in pieces:
+            cleaned = _strip_list_prefix(piece)
+            key = _normalize_sentence(cleaned)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            found.append(cleaned)
+    return tuple(found)
+
+
+def _claim_core(sentence: str) -> str:
+    text = _normalize_sentence(_fold(sentence))
+    return _LEAD_IN.sub("", text).strip()
+
+
+def restates_cv_unit(sentence: str, unit: str) -> bool:
+    """True when the claim equals one CV sentence or list entry, aside from I / I have."""
+    core = _claim_core(sentence)
+    target = _normalize_sentence(_fold(unit))
+    if not core or not target:
+        return False
+    return core == target or _normalize_sentence(_fold(sentence)) == target
+
+
+def unit_has_negation_or_limitation(unit: str) -> bool:
+    """A span may be taken only from a unit that carries no negation or limitation."""
+    folded = _fold(unit)
+    if _CONTRACTION.search(folded):
+        return True
+    tokens = [item.lower() for item in _tokens(folded)]
+    if any(token in LIMITATION_WORDS for token in tokens):
+        return True
+    return any(
+        tokens[index] == "want" and tokens[index + 1] == "to" for index in range(len(tokens) - 1)
+    )
+
+
+def _is_contiguous_span(needle: tuple[str, ...], haystack: tuple[str, ...]) -> bool:
+    if not needle or len(needle) > len(haystack):
+        return False
+    last = len(haystack) - len(needle) + 1
+    lowered_needle = tuple(item.lower() for item in needle)
+    lowered_hay = tuple(item.lower() for item in haystack)
+    return any(
+        lowered_hay[index : index + len(needle)] == lowered_needle for index in range(last)
+    )
+
+
+def claim_is_contiguous_span(sentence: str, unit: str) -> bool:
+    if unit_has_negation_or_limitation(unit):
+        return False
+    core_tokens = _tokens(_claim_core(sentence) or sentence)
+    return _is_contiguous_span(core_tokens, _tokens(unit))
+
+
+def claim_matches_section(sentence: str, section_text: str) -> bool:
+    """Accept a restatement of one CV unit, or a contiguous span of a clean unit."""
+    for unit in cv_units(section_text):
+        if restates_cv_unit(sentence, unit):
+            return True
+        if claim_is_contiguous_span(sentence, unit):
+            return True
+    return False
 
 
 def assert_text_covered_by_section(text: str, section_text: str, field: str) -> None:
@@ -235,12 +275,23 @@ class StrictClaimChecker:
                 section = profile.section(claim.cv_section_id)
             except InvalidProfile:
                 continue
-            missing = uncovered_content_words(claim.sentence, section.text)
-            if missing:
+            marks = unchecked_marks(claim.sentence, section.text)
+            if marks:
                 errors.append(
                     (
                         f"claims[{index}].sentence",
-                        f"{', '.join(missing)} is not covered by section {claim.cv_section_id}",
+                        f"{', '.join(marks)} is not covered by section {claim.cv_section_id}",
+                    )
+                )
+                continue
+            if not claim_matches_section(claim.sentence, section.text):
+                errors.append(
+                    (
+                        f"claims[{index}].sentence",
+                        (
+                            f"{claim.sentence} is not a restatement or contiguous span of "
+                            f"section {claim.cv_section_id}"
+                        ),
                     )
                 )
 
@@ -250,7 +301,6 @@ class StrictClaimChecker:
                 continue
             if sentence in declared or sentence.rstrip(".!?") in declared:
                 continue
-            # A declared claim may omit the final period; compare normalised forms too.
             normalised = _normalize_sentence(sentence)
             if any(_normalize_sentence(item) == normalised for item in declared):
                 continue

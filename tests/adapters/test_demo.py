@@ -99,3 +99,76 @@ def test_demo_does_not_overwrite_an_existing_profile(tmp_path: Path):
     )
     assert custom.read_text(encoding="utf-8") == '{"id": "profile-keep-me"}\n'
     assert completed.returncode != 0
+
+
+def test_demo_rerun_after_submit_keeps_the_submitted_application(tmp_path: Path):
+    from fastapi.testclient import TestClient
+
+    from jobwatch_intake.adapters.outbound.json_application_repository import (
+        JsonApplicationRepository,
+    )
+    from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
+    from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
+    from tests.review_setup import make_app
+
+    data_dir = tmp_path / "demo"
+    first = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "jobwatch_intake",
+            "demo",
+            "--prepare-only",
+            "--data",
+            str(data_dir),
+        ],
+        cwd=ROOT,
+        env=_demo_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert first.returncode == 0, first.stderr
+    applications = list((data_dir / "applications").glob("app-*.json"))
+    application_id = applications[0].stem
+    client = TestClient(make_app(data_dir), base_url="http://127.0.0.1")
+    page = client.get(f"/applications/{application_id}")
+    marker = "name='csrf_token' value='"
+    start = page.text.index(marker) + len(marker)
+    token = page.text[start : page.text.index("'", start)]
+    submitted = client.post(
+        f"/applications/{application_id}/submit",
+        data={"csrf_token": token, "idempotency_key": f"submit-{application_id}"},
+        follow_redirects=True,
+    )
+    assert submitted.status_code == 200
+    draft_before = JsonDraftRepository(data_dir / "drafts").get("draft-" + application_id[4:])
+    packet_before = JsonReviewRepository(data_dir / "reviews").get(application_id)
+    assert draft_before is not None and packet_before is not None
+    second = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "jobwatch_intake",
+            "demo",
+            "--prepare-only",
+            "--data",
+            str(data_dir),
+        ],
+        cwd=ROOT,
+        env=_demo_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert second.returncode == 0, second.stderr
+    assert application_id in second.stdout
+    stored = JsonApplicationRepository(data_dir / "applications").get(application_id)
+    draft_after = JsonDraftRepository(data_dir / "drafts").get(draft_before.id)
+    packet_after = JsonReviewRepository(data_dir / "reviews").get(application_id)
+    assert stored is not None
+    assert stored.status.value == "submitted"
+    assert draft_after is not None and packet_after is not None
+    assert draft_after.saved_at == draft_before.saved_at
+    assert packet_after.prepared_at == packet_before.prepared_at
+    assert packet_after.letter.body == packet_before.letter.body

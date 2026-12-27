@@ -18,10 +18,10 @@ from jobwatch_intake.domain.summary import JobSummary
 
 
 CLAIM_CHECK_LIMITATION = (
-    "Claim checking is lexical. It compares content words with the cited CV section, "
-    "rejects unchecked characters, and rejects a dropped nearby negation. "
-    "A false recombination of words that all appear in the same CV section can still pass. "
-    "The reviewer must read each claim against the CV."
+    "A claim is accepted only when it restates one CV sentence or list entry, "
+    "allowing an I or I have lead-in, or when its words are a contiguous span of one "
+    "CV sentence that has no negation or limitation. "
+    "The reviewer must still read each claim against the CV."
 )
 
 INTENDED_ACTION = (

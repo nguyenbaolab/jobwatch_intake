@@ -101,7 +101,7 @@ def test_dropped_negation_is_rejected():
             ),
         ),
     )
-    with pytest.raises(InvalidLetter, match="Kubernetes"):
+    with pytest.raises(InvalidLetter):
         StrictClaimChecker().check(letter, negated, job())
 
 
@@ -146,8 +146,18 @@ def test_fit_quotes_use_word_boundaries_and_do_not_invent_a_prefix():
     assessment = score_fit(posting, profile(), extraction)
     quotes = [reason.quote for reason in assessment.reasons]
     assert "r" not in quotes
-    assert all(quote in posting.text for quote in quotes)
+    assert all((not quote) or quote in posting.text for quote in quotes)
     assert all(quote != FINNISH_TEXT[:40].strip() for quote in quotes)
+    language_reasons = [
+        reason
+        for reason in assessment.reasons
+        if "required language is missing" in reason.statement.lower()
+    ]
+    assert language_reasons
+    assert language_reasons[0].quote == ""
+    assert "not found" in language_reasons[0].statement.lower()
+    assert language_reasons[0].quote != "Tampere"
+    assert "Tampere" not in language_reasons[0].quote
 
 
 def test_prepare_does_not_overwrite_a_submitted_draft(tmp_path: Path):
@@ -166,13 +176,16 @@ def test_prepare_does_not_overwrite_a_submitted_draft(tmp_path: Path):
     draft_before = JsonDraftRepository(tmp_path / "drafts").get("draft-" + application_id[4:])
     packet_before = reviews.get(application_id)
     assert draft_before is not None and packet_before is not None
-    with pytest.raises(InvalidApplication, match="will not overwrite"):
-        make_prepare(tmp_path).execute(packet_before.job_id)
+    reused = make_prepare(tmp_path).execute(packet_before.job_id)
     draft_after = JsonDraftRepository(tmp_path / "drafts").get(draft_before.id)
     packet_after = reviews.get(application_id)
-    assert draft_after is not None and packet_after is not None
+    stored = JsonApplicationRepository(tmp_path / "applications").get(application_id)
+    assert reused.application_id == application_id
+    assert draft_after is not None and packet_after is not None and stored is not None
+    assert stored.status == ApplicationStatus.submitted
     assert draft_after.saved_at == draft_before.saved_at
     assert packet_after.prepared_at == packet_before.prepared_at
+    assert packet_after.letter.body == packet_before.letter.body
 
 
 def test_approve_reruns_the_claim_checker(tmp_path: Path):

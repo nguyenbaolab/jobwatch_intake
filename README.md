@@ -37,7 +37,7 @@ python -m jobwatch_intake demo
 
 That command saves the example posting, runs summary → extraction → fit score → letter → CV suggestions, writes a review packet, and serves the review screen at `http://127.0.0.1:8765`. Open the printed application URL. Read the posting, the score reasons, and each claim against the CV. After you would have applied yourself, press **Mark as submitted**. That button only records the status. It does not send the letter.
 
-`--prepare-only` runs the same pipeline and exits without serving. `--data DIR` chooses the runtime directory (default `data/demo`). If `DIR/profile.json` already exists, the demo leaves that file unchanged. `--port` changes the local port. The bind address is always `127.0.0.1`.
+`--prepare-only` runs the same pipeline and exits without serving. `--data DIR` chooses the runtime directory (default `data/demo`). If `DIR/profile.json` already exists, the demo leaves that file unchanged. If the demo application is already submitted, a later run with the same `--data` leaves that record unchanged and still opens the review screen. `--port` changes the local port. The bind address is always `127.0.0.1`.
 
 To reopen a prepared review later:
 
@@ -73,7 +73,7 @@ The review screen shows:
 
 Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
 
-Claim checking is lexical. It compares content words with the cited CV section. A false recombination of words that all appear in the same CV section can still pass. The reviewer must read each claim against the CV.
+A claim is accepted only when it restates one CV sentence or list entry, allowing an `I` or `I have` lead-in, or when its words are a contiguous span of one CV sentence that has no negation or limitation. The reviewer must still read each claim against the CV.
 
 ## Usage
 
