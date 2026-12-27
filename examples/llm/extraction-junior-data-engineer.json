@@ -1,0 +1,11 @@
+{
+  "skills_required": ["python", "sql", "airflow"],
+  "skills_preferred": ["azure"],
+  "finnish": {"requirement": "preferred", "level": "unspecified"},
+  "swedish": {"requirement": "not_mentioned", "level": "unspecified"},
+  "english": {"requirement": "required", "level": "good"},
+  "experience_years_min": 1,
+  "city": "Helsinki",
+  "work_mode": "hybrid",
+  "deadline": "2026-12-15"
+}

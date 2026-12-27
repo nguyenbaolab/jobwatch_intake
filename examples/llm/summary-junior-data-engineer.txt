@@ -1,0 +1,1 @@
+Example Analytics Oy is hiring a junior data engineer in Helsinki. The role builds retail data pipelines with Python, SQL and Airflow. The team works in a hybrid setup with office days in Helsinki. English is required, and Finnish is useful but not required.
