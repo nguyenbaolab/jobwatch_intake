@@ -7,18 +7,22 @@ import pytest
 
 from jobwatch_intake.application.check_claims import StrictClaimChecker, letter_is_approvable
 from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter, LetterClaim
-from tests.application.letter_fixtures import HONEST_BODY, JOB_ID, honest_letter, profile
+from tests.application.letter_fixtures import HONEST_BODY, JOB_ID, honest_letter, job, profile
+
+
+def _check(letter: CoverLetter) -> None:
+    StrictClaimChecker().check(letter, profile(), job())
 
 
 def test_honest_claims_that_quote_the_named_section_are_accepted():
-    StrictClaimChecker().check(honest_letter(), profile())
-    assert letter_is_approvable(honest_letter(), profile()) is True
+    _check(honest_letter())
+    assert letter_is_approvable(honest_letter(), profile(), job()) is True
 
 
 def test_letter_is_not_checked_without_a_cv():
     with pytest.raises(InvalidLetter, match="without a CV"):
-        StrictClaimChecker().check(honest_letter(), None)
-    assert letter_is_approvable(honest_letter(), None) is False
+        StrictClaimChecker().check(honest_letter(), None, job())
+    assert letter_is_approvable(honest_letter(), None, job()) is False
 
 
 def test_fabricated_skill_is_rejected_even_when_the_quote_is_real():
@@ -35,8 +39,8 @@ def test_fabricated_skill_is_rejected_even_when_the_quote_is_real():
         ),
     )
     with pytest.raises(InvalidLetter, match="Kubernetes"):
-        StrictClaimChecker().check(letter, profile())
-    assert letter_is_approvable(letter, profile()) is False
+        _check(letter)
+    assert letter_is_approvable(letter, profile(), job()) is False
 
 
 def test_fabricated_years_are_rejected():
@@ -55,7 +59,7 @@ def test_fabricated_years_are_rejected():
         ),
     )
     with pytest.raises(InvalidLetter, match="8"):
-        StrictClaimChecker().check(letter, profile())
+        _check(letter)
 
 
 def test_fabricated_degree_is_rejected():
@@ -77,7 +81,7 @@ def test_fabricated_degree_is_rejected():
         ),
     )
     with pytest.raises(InvalidLetter, match="MSc"):
-        StrictClaimChecker().check(letter, profile())
+        _check(letter)
 
 
 def test_fabricated_company_is_rejected():
@@ -99,7 +103,7 @@ def test_fabricated_company_is_rejected():
         ),
     )
     with pytest.raises(InvalidLetter, match="Google"):
-        StrictClaimChecker().check(letter, profile())
+        _check(letter)
 
 
 def test_quote_pointing_at_the_wrong_section_id_is_rejected():
@@ -118,7 +122,7 @@ def test_quote_pointing_at_the_wrong_section_id_is_rejected():
         ),
     )
     with pytest.raises(InvalidLetter, match="named CV section"):
-        StrictClaimChecker().check(letter, profile())
+        _check(letter)
 
 
 def test_fabricated_sentence_missing_from_the_claim_list_is_rejected():
@@ -127,9 +131,9 @@ def test_fabricated_sentence_missing_from_the_claim_list_is_rejected():
         body=HONEST_BODY + " I led a team of 12 engineers at Amazon.",
         claims=honest_letter().claims,
     )
-    with pytest.raises(InvalidLetter, match="not listed"):
-        StrictClaimChecker().check(letter, profile())
-    assert letter_is_approvable(letter, profile()) is False
+    with pytest.raises(InvalidLetter, match="not a permitted template or declared claim"):
+        _check(letter)
+    assert letter_is_approvable(letter, profile(), job()) is False
 
 
 def test_llm_self_report_does_not_make_a_fabricated_letter_approvable():
@@ -139,4 +143,82 @@ def test_llm_self_report_does_not_make_a_fabricated_letter_approvable():
         claims=honest_letter().claims,
     )
     # The checker never reads a model field such as verified=true.
-    assert letter_is_approvable(letter, profile()) is False
+    assert letter_is_approvable(letter, profile(), job()) is False
+
+
+def test_paraphrased_invention_is_rejected():
+    letter = CoverLetter(
+        job_id=JOB_ID,
+        body=HONEST_BODY.replace(
+            "I have used Python, SQL and Airflow.",
+            "I write scalable Python services for cloud platforms.",
+        ),
+        claims=tuple(
+            LetterClaim(
+                sentence="I write scalable Python services for cloud platforms.",
+                cv_section_id="cv-skills",
+                quote="Python, SQL and Airflow",
+            )
+            if claim.cv_section_id == "cv-skills"
+            else claim
+            for claim in honest_letter().claims
+        ),
+    )
+    with pytest.raises(InvalidLetter, match="scalable"):
+        _check(letter)
+
+
+def test_third_person_claim_is_rejected():
+    letter = CoverLetter(
+        job_id=JOB_ID,
+        body=HONEST_BODY + " The candidate has used Python, SQL and Airflow.",
+        claims=honest_letter().claims
+        + (
+            LetterClaim(
+                sentence="The candidate has used Python, SQL and Airflow.",
+                cv_section_id="cv-skills",
+                quote="Python, SQL and Airflow",
+            ),
+        ),
+    )
+    with pytest.raises(InvalidLetter, match="candidate"):
+        _check(letter)
+
+
+def test_skill_outside_any_list_is_rejected():
+    letter = CoverLetter(
+        job_id=JOB_ID,
+        body=HONEST_BODY + " I have used Elixir.",
+        claims=honest_letter().claims
+        + (
+            LetterClaim(
+                sentence="I have used Elixir.",
+                cv_section_id="cv-skills",
+                quote="Python, SQL and Airflow",
+            ),
+        ),
+    )
+    with pytest.raises(InvalidLetter, match="Elixir"):
+        _check(letter)
+
+
+def test_expert_python_level_exaggeration_is_rejected():
+    letter = CoverLetter(
+        job_id=JOB_ID,
+        body=HONEST_BODY.replace(
+            "I have used Python, SQL and Airflow.",
+            "I am an expert Python developer.",
+        ),
+        claims=tuple(
+            LetterClaim(
+                sentence="I am an expert Python developer.",
+                cv_section_id="cv-skills",
+                quote="Python, SQL and Airflow",
+            )
+            if claim.cv_section_id == "cv-skills"
+            else claim
+            for claim in honest_letter().claims
+        ),
+    )
+    with pytest.raises(InvalidLetter, match="expert"):
+        _check(letter)

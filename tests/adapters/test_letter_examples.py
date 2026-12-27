@@ -6,9 +6,9 @@ Depends on: application, domain, and example files.
 import json
 from pathlib import Path
 
-from jobwatch_intake.application.check_claims import StrictClaimChecker
+from jobwatch_intake.application.check_claims import StrictClaimChecker, uncovered_content_words
 from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
-from tests.application.letter_fixtures import profile
+from tests.application.letter_fixtures import job, profile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -27,7 +27,7 @@ def test_example_letter_claims_trace_to_the_example_cv():
             for item in payload["claims"]
         ),
     )
-    StrictClaimChecker().check(letter, profile())
+    StrictClaimChecker().check(letter, profile(), job())
     for claim in letter.claims:
         assert claim.quote in profile().section(claim.cv_section_id).text
 
@@ -38,3 +38,4 @@ def test_example_cv_suggestion_before_matches_the_current_section():
     section = profile().section(suggestion["section_id"])
     assert suggestion["before"] == section.text
     assert suggestion["after"] != suggestion["before"]
+    assert uncovered_content_words(suggestion["after"], section.text) == ()

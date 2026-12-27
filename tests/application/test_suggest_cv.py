@@ -21,8 +21,8 @@ def _honest_reply() -> str:
                 {
                     "section_id": "cv-skills",
                     "before": "Skills: Python, SQL and Airflow.",
-                    "after": "Skills: Python, SQL, Airflow, and retail data pipelines.",
-                    "reason": "The posting asks for daily pipeline work already named on the CV.",
+                    "after": "Python, SQL and Airflow.",
+                    "reason": "Lead with the skill names already listed on the CV.",
                 }
             ]
         }
@@ -37,7 +37,7 @@ def test_suggest_cv_returns_before_and_after_without_changing_the_profile():
     assert len(result) == 1
     assert result[0].section_id == "cv-skills"
     assert result[0].before == "Skills: Python, SQL and Airflow."
-    assert result[0].after == "Skills: Python, SQL, Airflow, and retail data pipelines."
+    assert result[0].after == "Python, SQL and Airflow."
     assert "Before:" in result[0].advice
     assert "After:" in result[0].advice
     assert original.cv_text == snapshot
@@ -67,4 +67,12 @@ def test_suggestion_for_an_unknown_section_is_rejected():
     payload["suggestions"][0]["section_id"] = "cv-missing"
     llm = FakeLlm(reply=json.dumps(payload))
     with pytest.raises(InvalidLetter, match="cv-missing"):
+        SuggestCv(LlmCvAdvisor(llm)).execute(job(), profile())
+
+
+def test_suggestion_after_text_cannot_add_a_skill_missing_from_the_section():
+    payload = json.loads(_honest_reply())
+    payload["suggestions"][0]["after"] = "Python, SQL, Airflow and Kubernetes."
+    llm = FakeLlm(reply=json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="Kubernetes"):
         SuggestCv(LlmCvAdvisor(llm)).execute(job(), profile())

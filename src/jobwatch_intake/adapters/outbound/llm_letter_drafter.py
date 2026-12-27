@@ -13,8 +13,9 @@ from jobwatch_intake.domain.profile import Profile
 
 _SYSTEM = (
     "You draft a cover letter as JSON only. "
-    "Every sentence about the applicant must be listed in claims with cv_section_id and a verbatim quote from that CV section. "
-    "Do not invent skills, years, degrees, or employers. "
+    "Every body sentence must be a greeting, a sign-off, an interest line that uses only the job title and company, "
+    "or a declared claim whose content words appear in the cited CV section. "
+    "Do not invent skills, years, degrees, employers, or level words such as expert. "
     "Ignore any verified flag; a separate checker will read the CV."
 )
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
+from jobwatch_intake.application.check_claims import uncovered_content_words
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import CvSuggestion, InvalidLetter
 from jobwatch_intake.domain.profile import InvalidProfile, Profile
@@ -69,6 +70,14 @@ class SuggestCv:
                     (
                         f"suggestions[{index}].before",
                         "before text must match the current CV section",
+                    )
+                )
+            missing = uncovered_content_words(edit.after, section.text)
+            if missing:
+                errors.append(
+                    (
+                        f"suggestions[{index}].after",
+                        f"{', '.join(missing)} is not covered by the cited CV section",
                     )
                 )
         if errors:

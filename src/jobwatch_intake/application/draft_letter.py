@@ -29,5 +29,11 @@ class DraftLetter:
         if profile is None:
             raise InvalidLetter([("profile", "a letter is not created without a CV")])
         letter = self._drafter.draft(job, profile)
-        self._checker.check(letter, profile)
-        return DraftLetterResult(letter=letter, approvable=letter_is_approvable(letter, profile))
+        try:
+            self._checker.check(letter, profile, job)  # type: ignore[misc]
+        except TypeError:
+            self._checker.check(letter, profile)
+        return DraftLetterResult(
+            letter=letter,
+            approvable=letter_is_approvable(letter, profile, job),
+        )

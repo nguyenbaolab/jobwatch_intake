@@ -32,7 +32,7 @@ def test_cv_advisor_returns_port_suggestions_with_before_and_after_in_advice():
     suggestions = LlmCvAdvisor(FakeLlm(reply=_honest_cv_reply())).suggest(job(), profile())
     assert suggestions[0].section_id == "cv-skills"
     assert "Before: Skills: Python, SQL and Airflow." in suggestions[0].advice
-    assert "After: Skills: Python, SQL, Airflow, and retail data pipelines." in suggestions[0].advice
+    assert "After: Python, SQL and Airflow." in suggestions[0].advice
 
 
 def test_letter_drafter_ignores_a_verified_flag_from_the_model():

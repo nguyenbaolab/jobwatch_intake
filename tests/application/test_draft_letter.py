@@ -63,7 +63,7 @@ def test_draft_letter_calls_the_llm_port_and_returns_an_approvable_draft():
     assert "cv-skills" in prompt
     assert "Python, SQL and Airflow" in prompt
     assert job().text in prompt
-    assert letter_is_approvable(result.letter, profile()) is True
+    assert letter_is_approvable(result.letter, profile(), job()) is True
 
 
 def test_draft_letter_is_not_created_without_a_cv():
@@ -136,5 +136,59 @@ def test_fake_llm_that_hides_a_fabricated_sentence_from_the_claim_list_is_reject
     payload["body"] = HONEST_BODY + " I led a team of 12 engineers at Amazon."
     payload["verified"] = True
     use_case, _llm = _use_case(json.dumps(payload))
-    with pytest.raises(InvalidLetter, match="not listed"):
+    with pytest.raises(InvalidLetter, match="not a permitted template or declared claim"):
+        use_case.execute(job(), profile())
+
+
+def test_fake_llm_paraphrased_invention_is_rejected():
+    payload = json.loads(_honest_reply())
+    payload["body"] = HONEST_BODY.replace(
+        "I have used Python, SQL and Airflow.",
+        "I write scalable Python services for cloud platforms.",
+    )
+    payload["claims"][0]["sentence"] = "I write scalable Python services for cloud platforms."
+    use_case, _llm = _use_case(json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="scalable"):
+        use_case.execute(job(), profile())
+
+
+def test_fake_llm_third_person_claim_is_rejected():
+    payload = json.loads(_honest_reply())
+    payload["body"] = HONEST_BODY + " The candidate has used Python, SQL and Airflow."
+    payload["claims"].append(
+        {
+            "sentence": "The candidate has used Python, SQL and Airflow.",
+            "cv_section_id": "cv-skills",
+            "quote": "Python, SQL and Airflow",
+        }
+    )
+    use_case, _llm = _use_case(json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="candidate"):
+        use_case.execute(job(), profile())
+
+
+def test_fake_llm_skill_outside_any_list_is_rejected():
+    payload = json.loads(_honest_reply())
+    payload["body"] = HONEST_BODY + " I have used Elixir."
+    payload["claims"].append(
+        {
+            "sentence": "I have used Elixir.",
+            "cv_section_id": "cv-skills",
+            "quote": "Python, SQL and Airflow",
+        }
+    )
+    use_case, _llm = _use_case(json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="Elixir"):
+        use_case.execute(job(), profile())
+
+
+def test_fake_llm_expert_python_is_rejected():
+    payload = json.loads(_honest_reply())
+    payload["body"] = HONEST_BODY.replace(
+        "I have used Python, SQL and Airflow.",
+        "I am an expert Python developer.",
+    )
+    payload["claims"][0]["sentence"] = "I am an expert Python developer."
+    use_case, _llm = _use_case(json.dumps(payload))
+    with pytest.raises(InvalidLetter, match="expert"):
         use_case.execute(job(), profile())
