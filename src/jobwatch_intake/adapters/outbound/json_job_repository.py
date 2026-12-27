@@ -29,6 +29,13 @@ class JsonJobRepository:
     def locate(self, job_id: str) -> str:
         return str(self._target(job_id))
 
+    def get(self, job_id: str) -> JobPosting | None:
+        target = self._target(job_id)
+        if not target.exists():
+            return None
+        data = json.loads(target.read_text(encoding="utf-8"))
+        return StoredJobDTO.model_validate(data).to_job()
+
     def save(self, job: JobPosting) -> str:
         self._out_dir.mkdir(parents=True, exist_ok=True)
         target = self._target(job.id)

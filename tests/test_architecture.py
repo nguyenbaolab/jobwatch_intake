@@ -73,6 +73,18 @@ def test_inbound_and_outbound_do_not_import_each_other():
             assert not module.startswith("jobwatch_intake.adapters.inbound"), (path, module)
 
 
+LLM_SDKS = {"openai", "httpx", "anthropic", "litellm", "langchain"}
+
+
+def test_domain_and_application_do_not_import_an_llm_sdk():
+    for folder in (PACKAGE / "domain", PACKAGE / "application"):
+        for path in _python_files(folder):
+            for module in _imported(path):
+                top = module.split(".", 1)[0]
+                assert top not in LLM_SDKS, (path, module)
+                assert top != "urllib", (path, module)
+
+
 def test_only_main_imports_composition():
     offenders: list[tuple[Path, str]] = []
     for folder in (PACKAGE, ROOT / "tests", ROOT / "tools"):

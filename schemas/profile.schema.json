@@ -1,0 +1,49 @@
+{
+  "title": "Profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "display_name",
+    "skills",
+    "languages",
+    "years_experience",
+    "location",
+    "sections",
+    "cv_text"
+  ],
+  "properties": {
+    "id": {"type": "string"},
+    "display_name": {"type": "string"},
+    "skills": {"type": "array", "items": {"type": "string"}},
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "level"],
+        "properties": {
+          "name": {"type": "string"},
+          "level": {"enum": ["basic", "good", "fluent", "native"]}
+        }
+      }
+    },
+    "years_experience": {"type": "integer", "minimum": 0, "maximum": 30},
+    "location": {"type": "string"},
+    "cv_text": {"type": "string"},
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "title", "text"],
+        "properties": {
+          "id": {"type": "string"},
+          "kind": {"enum": ["summary", "skill", "language", "experience", "education"]},
+          "title": {"type": "string"},
+          "text": {"type": "string"}
+        }
+      }
+    }
+  }
+}
