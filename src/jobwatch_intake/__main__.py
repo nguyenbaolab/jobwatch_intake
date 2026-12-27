@@ -8,14 +8,52 @@ from __future__ import annotations
 import sys
 
 from jobwatch_intake.adapters.inbound.cli import run, run_eval
-from jobwatch_intake.composition import make_echo_gold, make_save_job
+from jobwatch_intake.adapters.inbound.demo import repo_examples_dir, run_demo, serve_local
+from jobwatch_intake.composition import (
+    make_echo_gold,
+    make_prepare_review,
+    make_review_app,
+    make_save_job,
+    use_real_llm,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["eval"]:
         return run_eval(args[1:], make_echo_gold)
+    if args[:1] == ["demo"]:
+        real = "--real-llm" in args or use_real_llm(False)
+        examples = repo_examples_dir()
+        return run_demo(
+            args[1:],
+            examples_dir=examples,
+            make_save_job=make_save_job,
+            make_prepare=lambda data_dir: make_prepare_review(
+                data_dir, real_llm=real, examples_dir=examples
+            ),
+            make_app=make_review_app,
+            serve=serve_local,
+        )
+    if args[:1] == ["review"]:
+        return _run_review(args[1:])
     return run(args, make_save_job)
+
+
+def _run_review(argv: list[str]) -> int:
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="Serve the local review screen.")
+    parser.add_argument("--data", type=Path, default=Path("data/demo"))
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="127.0.0.1")
+    parsed = parser.parse_args(argv)
+    if parsed.host != "127.0.0.1":
+        print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
+        return 2
+    serve_local(make_review_app(parsed.data), "127.0.0.1", parsed.port)
+    return 0
 
 
 if __name__ == "__main__":

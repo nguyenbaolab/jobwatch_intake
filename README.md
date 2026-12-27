@@ -1,7 +1,7 @@
 # jobwatch_intake
 
 Intake step of Jobwatch. It reads a job-posting draft, validates it, and stores one JSON file per posting.
-It also defines a gold-label format so an extractor can be scored later. There is no extractor in this repository.
+Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-letter draft, CV suggestions, and a review screen. The system never submits an application and never opens an employer page.
 
 ## Quickstart
 
@@ -27,6 +27,55 @@ python -m jobwatch_intake examples/junior-data-engineer-helsinki.txt --out data/
 python -m pytest -q
 ```
 
+## One-command demo
+
+The demo uses the fictional posting, the fictional CV, and a scripted fake LLM. No model server is required.
+
+```powershell
+python -m jobwatch_intake demo
+```
+
+That command saves the example posting, runs summary → extraction → fit score → letter → CV suggestions, writes a review packet, and serves the review screen at `http://127.0.0.1:8765`. Open the printed application URL. Read the posting, the score reasons, and each claim against the CV. After you would have applied yourself, press **Mark as submitted**. That button only records the status. It does not send the letter.
+
+`--prepare-only` runs the same pipeline and exits without serving. `--data DIR` chooses the runtime directory (default `data/demo`). `--port` changes the local port. The bind address is always `127.0.0.1`.
+
+To reopen a prepared review later:
+
+```powershell
+python -m jobwatch_intake review --data data/demo
+```
+
+## Real model
+
+The demo uses the fake LLM unless you ask for a real one.
+
+```powershell
+$env:JOBWATCH_LLM = "real"
+$env:JOBWATCH_LLM_BASE_URL = "http://127.0.0.1:8000"
+$env:JOBWATCH_LLM_MODEL = "colibri/qwen4-35b-a3b-colibri"
+# optional:
+# $env:JOBWATCH_LLM_API_KEY = "..."
+python -m jobwatch_intake demo --real-llm
+```
+
+`JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. A real model can still fail the deny-by-default claim checker; the checker is not loosened for the demo.
+
+## Review screen
+
+The review screen shows:
+
+- what the system intends to do
+- the saved posting, summary, and extracted requirements
+- the fit score and each reason, with a quote from the posting
+- the draft letter
+- each claim, the cited CV section, the quote, and the section text
+- CV suggestions with before and after text
+- the known claim-check limitation
+
+Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
+
+Claim checking is lexical. It compares content words with the cited CV section. A false recombination of words that all appear in the same CV section can still pass. The reviewer must read each claim against the CV.
+
 ## Usage
 
 A draft is a few `key: value` lines, then one line that is only `---`, then the posting text. A line that starts with `#` is ignored. The first `---` separates the header from the text; a later `---` stays in the text. An empty value means the field is absent.
@@ -45,13 +94,17 @@ Keys: `source`, `url`, `language` (`fi`, `en`, or `sv`), `title`, `company`, `lo
 | 1 | The posting content is invalid. stderr shows `Invalid job posting (N errors):` and one `  - field: reason` line per error. Shape errors (missing field, wrong type, bad date, bad language, unknown field) are printed first. If the shape is valid and a business rule fails, every error from that pass is printed. |
 | 2 | The draft could not be read or has the wrong shape (missing file, bad UTF-8, no `---` line, or a header line with no `:`). |
 
+Eval of gold labels is unchanged: `python -m jobwatch_intake eval --labels examples/labels --fake gold`.
+
 ## Architecture
 
-Dependencies point inward. Domain holds the business rules and uses only the standard library. Application holds the `SaveJob` use case and talks to the outside through `Protocol` ports. Adapters read the draft, print the CLI, and write JSON. `composition.py` is the only module that builds the concrete adapters. `__main__.py` is the only module that imports it.
+Dependencies point inward. Domain holds the business rules and uses only the standard library. Application holds the use cases and talks to the outside through `Protocol` ports. Adapters read drafts, serve the review screen, call the LLM port, and write JSON. `composition.py` is the only module that builds the concrete adapters. `__main__.py` is the only module that imports it.
 
-Details, diagrams, and the per-file table: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Label rules: [docs/LABELING.md](docs/LABELING.md).
+
+Article 14 draft, pending human review: [docs/EU_AI_ACT_ARTICLE_14_DRAFT.md](docs/EU_AI_ACT_ARTICLE_14_DRAFT.md). That note does not claim compliance.
 
 ## Project layout
 
@@ -60,10 +113,9 @@ pyproject.toml          project metadata
 src/jobwatch_intake/    library: domain, application, adapters, composition
 tools/                  generate JSON Schema from the DTOs
 schemas/                generated schema for a saved posting and a label
-examples/               two draft postings and their labels
-data/jobs/              saved postings (JSON is gitignored)
-data/labels/            real labels, kept apart from the postings
-docs/                   architecture and labeling rules
+examples/               fictional drafts, labels, CV, and LLM fixtures
+data/                   runtime JSON (gitignored)
+docs/                   architecture, labeling rules, Article 14 draft
 tests/                  domain, application, adapter, and architecture tests
 ```
 

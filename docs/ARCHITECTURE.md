@@ -70,7 +70,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | `src/jobwatch_intake/__init__.py` | package | Marks the Python package | nothing | the installer |
 | `src/jobwatch_intake/__main__.py` | composition | Calls the CLI with the wired use case | cli, composition | `python -m jobwatch_intake` |
-| `src/jobwatch_intake/composition.py` | composition | Builds the JSON store and the system clock, and passes them to SaveJob | application, adapters.outbound | `__main__.py` |
+| `src/jobwatch_intake/composition.py` | composition | Wires stores, the LLM port, the pipeline, and the review screen | application, adapters | `__main__.py` |
 | `src/jobwatch_intake/domain/__init__.py` | domain | Marks the package | nothing | |
 | `src/jobwatch_intake/domain/job_posting.py` | domain | JobPosting, Language, make_job_id, posting rules | standard library | application, adapters, tests |
 | `src/jobwatch_intake/domain/gold_label.py` | domain | GoldLabel, LanguageNeed, the enums, label rules | standard library, job_posting | label DTO, tests |
@@ -82,6 +82,9 @@ sequenceDiagram
 | `src/jobwatch_intake/adapters/inbound/draft_reader.py` | adapters.inbound | Reads a draft file into a dict | standard library | cli |
 | `src/jobwatch_intake/adapters/inbound/dto.py` | adapters.inbound | JobDraftDTO and GoldLabelFileDTO | pydantic, domain, application | cli, make_schemas, tests |
 | `src/jobwatch_intake/adapters/inbound/cli.py` | adapters.inbound | argparse, messages, exit codes 0, 1, and 2 | draft_reader, dto, application, domain | `__main__.py` |
+| `src/jobwatch_intake/adapters/inbound/review_app.py` | adapters.inbound | Local review screen on 127.0.0.1; only POST with CSRF may mark submitted | application, FastAPI | composition |
+| `src/jobwatch_intake/adapters/inbound/demo.py` | adapters.inbound | One-command demo with the fictional posting and fake LLM | inbound, application | `__main__.py` |
+| `src/jobwatch_intake/application/prepare_review.py` | application | Runs summary, extraction, fit, letter, and CV suggestions, then stores a review packet | domain, ports | composition |
 | `src/jobwatch_intake/adapters/outbound/__init__.py` | adapters.outbound | Marks the package | nothing | |
 | `src/jobwatch_intake/adapters/outbound/json_job_repository.py` | adapters.outbound | Writes `data/jobs/<id>.json` through a temp file, then os.replace | domain, stored_job_dto | composition |
 | `src/jobwatch_intake/adapters/outbound/stored_job_dto.py` | adapters.outbound | JSON shape of a saved posting | pydantic, domain | JSON store, make_schemas |

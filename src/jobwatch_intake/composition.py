@@ -5,18 +5,38 @@ Depends on: application and adapters.outbound.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from jobwatch_intake.adapters.inbound.review_app import create_review_app
+from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.echo_gold import EchoGoldExtractor
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
+from jobwatch_intake.adapters.outbound.fit_assessor import ExtractThenScoreAssessor
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
 from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
+from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
+from jobwatch_intake.adapters.outbound.llm_cv_advisor import LlmCvAdvisor
+from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
+from jobwatch_intake.adapters.outbound.llm_letter_drafter import LlmLetterDrafter
+from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
 from jobwatch_intake.adapters.outbound.openai_llm import OpenAiCompatibleLlm
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
+from jobwatch_intake.application.check_claims import StrictClaimChecker
+from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.prepare_review import PrepareReview
+from jobwatch_intake.application.review import (
+    ApproveFromReview,
+    DisregardReview,
+    LoadReview,
+    MarkReviewShown,
+)
 from jobwatch_intake.application.save_job import SaveJob
+
+ENV_LLM = "JOBWATCH_LLM"
 
 
 def make_save_job(out_dir: Path) -> SaveJob:
@@ -53,3 +73,61 @@ def make_llm() -> OpenAiCompatibleLlm:
 
 def make_fake_llm(reply: str = "fake completion") -> FakeLlm:
     return FakeLlm(reply)
+
+
+def use_real_llm(flag: bool = False) -> bool:
+    if flag:
+        return True
+    return os.environ.get(ENV_LLM, "").strip().lower() in {"real", "openai", "1", "true"}
+
+
+def make_pipeline_llm(real: bool = False, examples_dir: Path | None = None) -> LlmClient:
+    if use_real_llm(real):
+        return OpenAiCompatibleLlm.from_env()
+    return DemoFakeLlm(examples_dir or default_examples_dir())
+
+
+def make_prepare_review(
+    data_dir: Path,
+    *,
+    real_llm: bool = False,
+    examples_dir: Path | None = None,
+) -> PrepareReview:
+    llm = make_pipeline_llm(real_llm, examples_dir)
+    return PrepareReview(
+        jobs=JsonJobRepository(data_dir / "jobs"),
+        profiles=JsonProfileRepository(data_dir / "profile.json"),
+        applications=JsonApplicationRepository(data_dir / "applications"),
+        drafts=JsonDraftRepository(data_dir / "drafts"),
+        reviews=JsonReviewRepository(data_dir / "reviews"),
+        summarizer=LlmJobSummarizer(llm),
+        extractor=LlmJobExtractor(llm),
+        drafter=LlmLetterDrafter(llm),
+        checker=StrictClaimChecker(),
+        advisor=LlmCvAdvisor(llm),
+        clock=SystemClock(),
+    )
+
+
+def make_review_app(data_dir: Path):
+    reviews = JsonReviewRepository(data_dir / "reviews")
+    jobs = JsonJobRepository(data_dir / "jobs")
+    profiles = JsonProfileRepository(data_dir / "profile.json")
+    applications = JsonApplicationRepository(data_dir / "applications")
+    clock = SystemClock()
+    load_review = LoadReview(reviews, jobs, profiles, applications)
+    return create_review_app(
+        load_review,
+        MarkReviewShown(reviews, clock),
+        ApproveFromReview(
+            reviews,
+            applications,
+            JsonIdempotencyStore(data_dir / "idempotency.json"),
+            clock,
+        ),
+        DisregardReview(reviews, clock),
+    )
+
+
+def make_fit_assessor(real_llm: bool = False) -> ExtractThenScoreAssessor:
+    return ExtractThenScoreAssessor(LlmJobExtractor(make_pipeline_llm(real_llm)))

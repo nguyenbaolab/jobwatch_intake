@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Protocol, Sequence
 
 from jobwatch_intake.application.llm import LlmClient, LlmCompletion, LlmMessage
+from jobwatch_intake.application.review_packet import ReviewPacket
 from jobwatch_intake.domain.application import Application
 from jobwatch_intake.domain.fit import FitAssessment
 from jobwatch_intake.domain.gold_label import GoldLabel
@@ -39,6 +40,8 @@ __all__ = [
     "LlmMessage",
     "PredictionSource",
     "ProfileRepository",
+    "ReviewPacket",
+    "ReviewRepository",
 ]
 
 
@@ -149,5 +152,21 @@ class CvAdvisor(Protocol):
 
 
 class ClaimChecker(Protocol):
-    def check(self, letter: CoverLetter, profile: Profile) -> None:
-        """Raise when a claim cannot be traced to the CV. Task 189 implements this."""
+    def check(
+        self,
+        letter: CoverLetter,
+        profile: Profile,
+        job: JobPosting | None = None,
+    ) -> None:
+        """Raise when a claim cannot be traced to the CV. job supplies allowed templates."""
+
+
+class ReviewRepository(Protocol):
+    def get(self, application_id: str) -> ReviewPacket | None:
+        """Return the stored review packet, or None when it is missing."""
+
+    def save(self, packet: ReviewPacket) -> str:
+        """Write the review packet. This does not change application status."""
+
+    def list_all(self) -> Sequence[ReviewPacket]:
+        """Every stored review packet, for the review index."""

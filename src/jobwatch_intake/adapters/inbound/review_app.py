@@ -1,0 +1,334 @@
+"""Layer: adapters.inbound.
+Role: Local review screen. Bind is 127.0.0.1. Only POST with CSRF may mark submitted.
+Depends on: the standard library, application, and FastAPI.
+"""
+
+from __future__ import annotations
+
+import html
+import secrets
+from typing import Callable
+from urllib.parse import parse_qs
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+
+from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
+from jobwatch_intake.application.review import (
+    ApproveFromReview,
+    DisregardReview,
+    LoadReview,
+    MarkReviewShown,
+    ReviewNotFound,
+    ReviewNotShown,
+    ReviewView,
+)
+from jobwatch_intake.application.tracker import ApplicationNotFound
+from jobwatch_intake.domain.application import IllegalTransition, SubmitRequiresUserApproval
+
+COOKIE_NAME = "jobwatch_review"
+ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def hostname_of(host_header: str) -> str:
+    host = host_header.strip().lower()
+    if host.startswith("["):
+        end = host.find("]")
+        if end == -1:
+            return host
+        return host[1:end]
+    if host.count(":") == 1:
+        return host.split(":", 1)[0]
+    return host
+
+
+def escape(value: object) -> str:
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def _page(title: str, body: str) -> str:
+    return (
+        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        f"<title>{escape(title)}</title>"
+        "<style>"
+        "body{font-family:Georgia,serif;max-width:960px;margin:2rem auto;padding:0 1rem;line-height:1.45;}"
+        "pre,blockquote{white-space:pre-wrap;background:#f6f4ef;padding:0.75rem;border:1px solid #ddd;}"
+        "table{border-collapse:collapse;width:100%;margin:0.5rem 0 1.25rem;}"
+        "th,td{border:1px solid #ccc;padding:0.4rem 0.5rem;vertical-align:top;text-align:left;}"
+        ".warn{background:#fff4d6;border:1px solid #e0c36a;padding:0.75rem;}"
+        ".muted{color:#444;}"
+        "button{font-size:1rem;padding:0.4rem 0.8rem;margin-right:0.5rem;}"
+        "</style></head><body>"
+        f"{body}</body></html>"
+    )
+
+
+def render_index(views: tuple[ReviewView, ...]) -> str:
+    rows = []
+    for view in views:
+        rows.append(
+            "<tr>"
+            f"<td><a href='/applications/{escape(view.application.id)}'>{escape(view.job.title)}</a></td>"
+            f"<td>{escape(view.job.company)}</td>"
+            f"<td>{escape(view.application.status.value)}</td>"
+            f"<td>{escape(view.packet.fit.score)}</td>"
+            "</tr>"
+        )
+    listing = (
+        "<table><thead><tr><th>Posting</th><th>Company</th><th>Status</th><th>Fit</th></tr></thead>"
+        f"<tbody>{''.join(rows) or '<tr><td colspan=4>No review packets yet.</td></tr>'}</tbody></table>"
+    )
+    body = (
+        "<h1>Jobwatch review</h1>"
+        "<p>This local screen is the only place a person can mark an application as submitted. "
+        "The system never sends a letter and never opens an employer page.</p>"
+        f"{listing}"
+    )
+    return _page("Jobwatch review", body)
+
+
+def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
+    job = view.job
+    packet = view.packet
+    extraction = packet.extraction
+    reasons = "".join(
+        "<tr>"
+        f"<td>{escape(reason.statement)}</td>"
+        f"<td><blockquote>{escape(reason.quote)}</blockquote></td>"
+        "</tr>"
+        for reason in packet.fit.reasons
+    )
+    claims = []
+    for claim in packet.letter.claims:
+        try:
+            section = view.profile.section(claim.cv_section_id)
+            section_text = section.text
+            section_title = section.title
+        except Exception:
+            section_text = "(section missing)"
+            section_title = claim.cv_section_id
+        claims.append(
+            "<tr>"
+            f"<td>{escape(claim.sentence)}</td>"
+            f"<td>{escape(claim.cv_section_id)} — {escape(section_title)}</td>"
+            f"<td><blockquote>{escape(claim.quote)}</blockquote></td>"
+            f"<td><pre>{escape(section_text)}</pre></td>"
+            "</tr>"
+        )
+    edits = "".join(
+        "<tr>"
+        f"<td>{escape(edit.section_id)}</td>"
+        f"<td><pre>{escape(edit.before)}</pre></td>"
+        f"<td><pre>{escape(edit.after)}</pre></td>"
+        f"<td>{escape(edit.reason)}</td>"
+        "</tr>"
+        for edit in packet.cv_edits
+    )
+    skills_required = ", ".join(extraction.skills_required) or "(none)"
+    skills_preferred = ", ".join(extraction.skills_preferred) or "(none)"
+    status = view.application.status.value
+    actions = ""
+    if view.can_submit:
+        actions = (
+            "<form method='post' action='/applications/"
+            f"{escape(view.application.id)}/submit'>"
+            f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
+            f"<input type='hidden' name='idempotency_key' value='{escape(idempotency_key)}'>"
+            "<p>Apply yourself on the employer site first. This button only records that you marked "
+            "the application as submitted. It does not send the letter.</p>"
+            "<button type='submit'>Mark as submitted</button>"
+            "</form>"
+            "<form method='post' action='/applications/"
+            f"{escape(view.application.id)}/disregard'>"
+            f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
+            "<button type='submit'>Stop: do not use this draft</button>"
+            "</form>"
+        )
+    elif status == "submitted":
+        actions = "<p><strong>Status: submitted.</strong> This record was set by the review button.</p>"
+    elif packet.disregarded_at is not None:
+        actions = (
+            "<p><strong>Draft disregarded.</strong> Status stays draft. "
+            "The system did not submit anything.</p>"
+        )
+    else:
+        actions = "<p>The submit button is available only after this review screen is shown.</p>"
+
+    body = f"""
+<h1>Review before any submit mark</h1>
+<p class='muted'>Application {escape(view.application.id)} · status {escape(status)}</p>
+<section>
+<h2>What this system intends to do</h2>
+<p>{escape(view.intended_action)}</p>
+</section>
+<section class='warn'>
+<h2>Known limitation</h2>
+<p>{escape(view.limitation)}</p>
+<p>Read the posting, the CV, and every claim yourself. Do not rely on the score or the letter alone.</p>
+</section>
+<section>
+<h2>Saved posting</h2>
+<p><strong>{escape(job.title)}</strong> · {escape(job.company)} · {escape(job.location or '')}</p>
+<p>Original link (shown only, never opened by this system): {escape(job.url or '(none)')}</p>
+<pre>{escape(job.text)}</pre>
+</section>
+<section>
+<h2>Summary</h2>
+<p>{escape(packet.summary.text)}</p>
+</section>
+<section>
+<h2>Extracted requirements</h2>
+<table>
+<tr><th>Required skills</th><td>{escape(skills_required)}</td></tr>
+<tr><th>Preferred skills</th><td>{escape(skills_preferred)}</td></tr>
+<tr><th>English</th><td>{escape(extraction.english.requirement.value)} / {escape(extraction.english.level.value)}</td></tr>
+<tr><th>Finnish</th><td>{escape(extraction.finnish.requirement.value)} / {escape(extraction.finnish.level.value)}</td></tr>
+<tr><th>Swedish</th><td>{escape(extraction.swedish.requirement.value)} / {escape(extraction.swedish.level.value)}</td></tr>
+<tr><th>Minimum years</th><td>{escape(extraction.experience_years_min)}</td></tr>
+<tr><th>City</th><td>{escape(extraction.city)}</td></tr>
+<tr><th>Work mode</th><td>{escape(extraction.work_mode.value)}</td></tr>
+<tr><th>Deadline</th><td>{escape(extraction.deadline)}</td></tr>
+</table>
+</section>
+<section>
+<h2>Fit score and reasons</h2>
+<p>Score: <strong>{escape(packet.fit.score)}</strong> / 100. Each reason quotes the saved posting.</p>
+<table><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead><tbody>{reasons}</tbody></table>
+</section>
+<section>
+<h2>Draft letter</h2>
+<pre>{escape(packet.letter.body)}</pre>
+</section>
+<section>
+<h2>Each claim and its CV source</h2>
+<table>
+<thead><tr><th>Claim</th><th>CV section</th><th>Quote</th><th>Section text</th></tr></thead>
+<tbody>{''.join(claims)}</tbody>
+</table>
+</section>
+<section>
+<h2>CV suggestions (before / after)</h2>
+<p>Suggestions are shown only. The stored CV is not changed.</p>
+<table>
+<thead><tr><th>Section</th><th>Before</th><th>After</th><th>Reason</th></tr></thead>
+<tbody>{edits}</tbody>
+</table>
+</section>
+<section>
+<h2>Human decision</h2>
+{actions}
+</section>
+<p><a href='/'>Back to the list</a></p>
+"""
+    return _page(f"Review {job.title}", body)
+
+
+def create_review_app(
+    load_review: LoadReview,
+    mark_shown: MarkReviewShown,
+    approve: ApproveFromReview,
+    disregard: DisregardReview,
+    csrf_tokens: dict[str, str] | None = None,
+) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    tokens = csrf_tokens if csrf_tokens is not None else {}
+
+    @app.middleware("http")
+    async def check_host(request: Request, call_next: Callable) -> Response:
+        host = hostname_of(request.headers.get("host", ""))
+        if host not in ALLOWED_HOSTS:
+            return PlainTextResponse("Invalid Host header", status_code=400)
+        return await call_next(request)
+
+    def _session(request: Request) -> tuple[str, str, bool]:
+        session_id = request.cookies.get(COOKIE_NAME)
+        created = False
+        if not session_id or session_id not in tokens:
+            session_id = secrets.token_urlsafe(24)
+            tokens[session_id] = secrets.token_urlsafe(32)
+            created = True
+        return session_id, tokens[session_id], created
+
+    def _with_cookie(response: Response, session_id: str, created: bool) -> Response:
+        if created:
+            response.set_cookie(
+                COOKIE_NAME,
+                session_id,
+                httponly=True,
+                samesite="strict",
+                secure=False,
+                path="/",
+            )
+        return response
+
+    async def _form(request: Request) -> dict[str, str]:
+        raw = (await request.body()).decode("utf-8")
+        parsed = parse_qs(raw, keep_blank_values=True)
+        return {key: values[0] if values else "" for key, values in parsed.items()}
+
+    def _csrf_ok(request: Request, form: dict[str, str]) -> bool:
+        session_id = request.cookies.get(COOKIE_NAME)
+        expected = tokens.get(session_id or "")
+        given = form.get("csrf_token", "")
+        if not expected or not given:
+            return False
+        return secrets.compare_digest(expected, given)
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index(request: Request) -> Response:
+        session_id, _token, created = _session(request)
+        html_page = render_index(load_review.list_all())
+        return _with_cookie(HTMLResponse(html_page), session_id, created)
+
+    @app.get("/applications/{application_id}", response_class=HTMLResponse)
+    async def show(application_id: str, request: Request) -> Response:
+        session_id, token, created = _session(request)
+        try:
+            mark_shown.execute(application_id)
+            view = load_review.execute(application_id)
+        except ReviewNotFound:
+            return _with_cookie(
+                HTMLResponse(_page("Not found", "<p>Review not found.</p>"), status_code=404),
+                session_id,
+                created,
+            )
+        key = f"submit-{application_id}"
+        html_page = render_review(view, token, key)
+        return _with_cookie(HTMLResponse(html_page), session_id, created)
+
+    @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
+    async def submit_not_post(application_id: str) -> Response:
+        return PlainTextResponse("submitted can only be set by POST from the review form", status_code=405)
+
+    @app.post("/applications/{application_id}/submit")
+    async def submit(application_id: str, request: Request) -> Response:
+        form = await _form(request)
+        if not _csrf_ok(request, form):
+            return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+        key = form.get("idempotency_key") or f"submit-{application_id}"
+        try:
+            approve.execute(application_id, key)
+        except ReviewNotFound:
+            return PlainTextResponse("Review not found", status_code=404)
+        except ReviewNotShown as exc:
+            return PlainTextResponse(str(exc), status_code=409)
+        except (ApplicationNotFound, SubmitRequiresUserApproval, IllegalTransition) as exc:
+            return PlainTextResponse(str(exc), status_code=409)
+        except (MissingIdempotencyKey, IdempotencyConflict) as exc:
+            return PlainTextResponse(str(exc), status_code=409)
+        return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
+
+    @app.post("/applications/{application_id}/disregard")
+    async def disregard_draft(application_id: str, request: Request) -> Response:
+        form = await _form(request)
+        if not _csrf_ok(request, form):
+            return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+        try:
+            disregard.execute(application_id)
+        except ReviewNotFound:
+            return PlainTextResponse("Review not found", status_code=404)
+        except ReviewNotShown as exc:
+            return PlainTextResponse(str(exc), status_code=409)
+        return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
+
+    return app
