@@ -27,10 +27,13 @@ flowchart TB
 - Only `application/tracker.py` builds a `UserApproval`, the proof needed to set `submitted`.
 - `application` holds no prompt text.
 - Only the `mcp_*` adapters import the MCP SDK.
+- The chat modules import no use case that reads or writes data: they reach it only by calling tools over MCP.
 
 ## Where the language model is
 
-It does two things: summarize a posting and extract its requirements. Both ports (`JobSummarizer`, `JobExtractor`) are implemented in `adapters/outbound`, which holds the prompts and the reply parsing. The model never sees the CV, and it writes no sentence about the person: the letter and the CV suggestions are pure functions in `domain`, and so is the score. The suggestions and score reasons do carry skill and city names the model extracted, in quotation marks; `llm_extractor.py` refuses a name that is long or reads like a sentence.
+In the pipeline it does two things: summarize a posting and extract its requirements. Both ports (`JobSummarizer`, `JobExtractor`) are implemented in `adapters/outbound`, which holds the prompts and the reply parsing. The pipeline's model never sees the CV, and it writes no sentence about the person in the letter: the letter and the CV suggestions are pure functions in `domain`, and so is the score. The suggestions and score reasons do carry skill and city names the model extracted, in quotation marks; `llm_extractor.py` refuses a name that is long or reads like a sentence.
+
+The chat is the second place. There the model chooses tools and words its reply, so it can say anything, and the page says so. An external chat model is not offered `jobwatch_get_profile`, and therefore no CV section, unless the person passes `--share-profile`.
 
 ## Preparing a review
 
@@ -120,6 +123,44 @@ sequenceDiagram
 - The requirements in `jobwatch_get_job` come from the stored review, and only while the posting still matches its fingerprint. Read tools call no model and write nothing.
 - There is no login. Any local process can call the tools.
 
+## Chat
+
+`adapters/inbound/chat_web.py` serves `/chat`. `application/chat.py` holds the turn and its limits, and three ports: `ChatModel`, `ToolGateway`, and `ChatLog`. `composition.add_chat` gives it the fake or the OpenAI-style model, an MCP client pointed at this server's own `/mcp`, and the JSON log.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Page as chat_web
+  participant Chat as application/chat
+  participant Model as ChatModel
+  participant Gate as mcp_tool_gateway
+  participant Server as /mcp
+
+  User->>Page: POST /chat with CSRF token
+  Page->>Chat: RunChatTurn
+  Chat->>Gate: list_tools
+  loop at most 5 model calls and 6 tool calls
+    Chat->>Model: messages and tools, without idempotency_key
+    Model-->>Chat: reply, maybe tool requests
+    alt the tool is read-only
+      Chat->>Gate: call
+      Gate->>Server: tools/call
+    else any other tool
+      Chat-->>Page: proposal with a key made by the app, turn ends
+    end
+  end
+  User->>Page: POST /chat/confirm
+  Page->>Chat: ConfirmToolCall
+  Chat->>Gate: the same name, arguments, and key
+  Gate->>Server: tools/call
+```
+
+- The chat handlers are plain functions, so a turn runs in a worker thread and its MCP requests are served by the same process.
+- A write is fail-closed: anything the server does not mark read-only waits for Confirm. One proposal waits at a time, and a new message is refused until it is confirmed or cancelled.
+- The list of called tools on the page is made from `ToolOutcome` objects, not from the model's text.
+- The OpenAI-style adapter wraps every tool result in data markers that the result itself cannot spell.
+- Every chat page sends `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'` and escapes all text.
+
 ## Eval
 
 `EvaluateExtractor` joins gold labels and predictions by `job_id` and calls `domain.scoring`. A `PredictionSource` is given job ids only, never a label. The three sources are the fake extractors, a directory of prediction files, and `ExtractorPredictions`, which runs the `JobExtractor` port over saved postings. The rules are in [EVAL_RULES.md](EVAL_RULES.md).
@@ -190,21 +231,27 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `application/tracker.py` | Open an application, change status, approve submit |
 | `application/idempotency.py`, `audit.py` | Replay a repeated write; one row per tracker write |
 | `application/evaluate_extractor.py` | Eval, and running an extractor over saved postings |
+| `application/chat.py` | The chat turn, Confirm and Cancel, their limits and ports |
 | `adapters/inbound/cli.py` | Save, `eval`, `labels check`, `prepare`: arguments, messages, exit codes |
 | `adapters/inbound/demo.py` | The one-command demo and the local server |
 | `adapters/inbound/review_app.py` | The review screen (127.0.0.1, CSRF, Host check, no framing) |
+| `adapters/inbound/chat_web.py` | The chat screen |
+| `adapters/inbound/web_common.py` | Page frame, escaping, session cookie and CSRF token of both screens |
 | `adapters/inbound/mcp_server.py` | The five MCP tools, their limits, and `/mcp` |
 | `adapters/inbound/draft_reader.py`, `dto.py`, `gold_reader.py` | Read drafts and label files |
 | `adapters/outbound/openai_llm.py` | OpenAI-style chat completions over `urllib` |
 | `adapters/outbound/llm_prompt.py`, `llm_json.py` | Data markers, one retry, JSON parsing |
 | `adapters/outbound/llm_summarizer.py`, `llm_extractor.py` | The two model steps |
 | `adapters/outbound/demo_fake_llm.py`, `fake_llm.py` | Fake models for the demo and tests |
+| `adapters/outbound/mcp_tool_gateway.py` | The chat's MCP client, with a timeout |
+| `adapters/outbound/demo_chat_model.py`, `openai_chat_model.py` | The fake chat model; the OpenAI-style one and its prompt |
+| `adapters/outbound/json_chat_log.py` | Latency, token, and cost lines |
 | `adapters/outbound/fake_extractors.py`, `json_predictions.py` | Eval prediction sources |
 | `adapters/outbound/json_*_repository.py`, `json_idempotency_store.py`, `json_audit_log.py` | JSON files |
 | `adapters/outbound/stored_*_dto.py` | The stored JSON shapes |
 | `adapters/outbound/atomic_json.py`, `system_clock.py` | Atomic write; UTC clock |
 
-Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tools/make_schemas.py` writes two of the files in `schemas/`.
+Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tools/make_schemas.py` writes two of the files in `schemas/`, and `tools/measure_demo.py` measures the demo.
 
 ## Data directory
 
@@ -217,6 +264,7 @@ Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tool
   reviews/            review packets (format 5)
   idempotency.json    repeated-write records
   audit.jsonl         tracker writes (actor, action, statuses), without CV, letter, or draft text
+  chat_log.jsonl      seconds, counts, tokens, and cost of chat steps, without any chat text
 ```
 
 A review packet written in an older format is listed as one that cannot be shown; prepare it again.
