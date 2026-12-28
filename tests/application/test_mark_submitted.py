@@ -9,6 +9,8 @@ import pytest
 
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
+from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
+from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.review import ApproveFromReview, MarkReviewShown, ReviewNotShown
@@ -31,6 +33,8 @@ def test_submitted_requires_the_review_screen(tmp_path: Path):
         JsonApplicationRepository(tmp_path / "applications"),
         JsonIdempotencyStore(tmp_path / "idempotency.json"),
         SystemClock(),
+        jobs=JsonJobRepository(tmp_path / "jobs"),
+        profiles=JsonProfileRepository(tmp_path / "profile.json"),
     )
     with pytest.raises(ReviewNotShown):
         approve.execute(application_id, "key-submit")
@@ -48,6 +52,8 @@ def test_button_sets_submitted_after_the_screen_was_shown(tmp_path: Path):
         JsonApplicationRepository(tmp_path / "applications"),
         JsonIdempotencyStore(tmp_path / "idempotency.json"),
         SystemClock(),
+        jobs=JsonJobRepository(tmp_path / "jobs"),
+        profiles=JsonProfileRepository(tmp_path / "profile.json"),
     ).execute(application_id, "key-submit")
     assert result.status == "submitted"
 

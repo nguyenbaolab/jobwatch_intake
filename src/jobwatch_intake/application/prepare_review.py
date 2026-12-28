@@ -1,32 +1,29 @@
 """Layer: application.
 Role: Run posting -> summary -> extraction -> fit -> letter -> CV suggestions, then store a review packet.
+The letter and the suggestions are assembled by code from the CV.
 Depends on: domain and the ports. Scoring stays a pure function.
 """
 
 from __future__ import annotations
 
 from jobwatch_intake.application.assess_fit import score_fit
-from jobwatch_intake.application.check_claims import letter_is_approvable
 from jobwatch_intake.application.draft_letter import DraftLetter
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
-    ClaimChecker,
     Clock,
     DraftRepository,
     JobExtractor,
     JobRepository,
     JobSummarizer,
-    LetterDrafter,
     ProfileRepository,
     ReviewRepository,
 )
-from jobwatch_intake.application.review_packet import ReviewPacket
+from jobwatch_intake.application.review_packet import ReviewPacket, UnreadableReview
 from jobwatch_intake.application.save_letter import SaveLetter
-from jobwatch_intake.application.suggest_cv import CvEditSource, SuggestCv
+from jobwatch_intake.application.suggest_cv import SuggestCv
 from jobwatch_intake.application.audit import AuditLog
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
-from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import Profile
 
 
@@ -40,9 +37,6 @@ class PrepareReview:
         reviews: ReviewRepository,
         summarizer: JobSummarizer,
         extractor: JobExtractor,
-        drafter: LetterDrafter,
-        checker: ClaimChecker,
-        advisor: CvEditSource,
         clock: Clock,
         audit: AuditLog | None = None,
     ):
@@ -53,9 +47,6 @@ class PrepareReview:
         self._reviews = reviews
         self._summarizer = summarizer
         self._extractor = extractor
-        self._drafter = drafter
-        self._checker = checker
-        self._advisor = advisor
         self._clock = clock
         self._audit = audit
 
@@ -65,7 +56,18 @@ class PrepareReview:
             raise JobNotFound(f"job {job_id} does not exist")
         existing = self._applications.get_by_job(job.id)
         if existing is not None and existing.status != ApplicationStatus.draft:
-            packet = self._reviews.get(existing.id)
+            try:
+                packet = self._reviews.get(existing.id)
+            except UnreadableReview as exc:
+                raise InvalidApplication(
+                    [
+                        (
+                            "status",
+                            f"{exc}. The application is already {existing.status.value}, "
+                            "so it is left unchanged",
+                        )
+                    ]
+                ) from exc
             if packet is None:
                 raise InvalidApplication(
                     [
@@ -80,17 +82,13 @@ class PrepareReview:
         summary = self._summarizer.summarize(job)
         extraction = self._extractor.extract(job)
         fit = score_fit(job, profile, extraction)
-        drafted = DraftLetter(self._drafter, self._checker).execute(job, profile)
-        if not drafted.approvable or not letter_is_approvable(drafted.letter, profile, job):
-            raise InvalidLetter(
-                [("letter", "the draft failed the deny-by-default claim checker")]
-            )
-        edits = SuggestCv(self._advisor).execute(job, profile)
+        letter = DraftLetter().execute(job, profile, extraction)
+        suggestions = SuggestCv().execute(profile, extraction)
         opened = OpenApplication(
             self._applications, self._jobs, self._clock, self._audit
         ).execute(job.id)
         saved = SaveLetter(self._drafts, self._clock).execute(
-            job.id, opened.application_id, drafted.letter
+            job.id, opened.application_id, letter
         )
         packet = ReviewPacket(
             application_id=opened.application_id,
@@ -98,8 +96,8 @@ class PrepareReview:
             summary=summary,
             extraction=extraction,
             fit=fit,
-            letter=drafted.letter,
-            cv_edits=edits,
+            letter=letter,
+            cv_suggestions=suggestions,
             draft_id=saved.id,
             prepared_at=self._clock.now(),
         )

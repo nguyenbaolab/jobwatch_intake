@@ -1,41 +1,46 @@
 """Layer: test.
-Role: Check that the fictional letter and CV-suggestion examples stay consistent with the CV.
-Depends on: application, domain, and example files.
+Role: The example letter and suggestions are what the code produces from the example data.
+Depends on: domain, inbound draft reading, and example files.
 """
 
 import json
-from pathlib import Path
 
-from jobwatch_intake.application.check_claims import StrictClaimChecker, text_matches_cv
-from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
-from tests.application.letter_fixtures import job, profile
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_example_letter_claims_trace_to_the_example_cv():
-    payload = json.loads((ROOT / "examples" / "letter-honest.json").read_text(encoding="utf-8"))
-    letter = CoverLetter(
-        job_id=payload["job_id"],
-        body=payload["body"],
-        claims=tuple(
-            LetterClaim(
-                sentence=item["sentence"],
-                cv_section_id=item["cv_section_id"],
-                quote=item["quote"],
-            )
-            for item in payload["claims"]
-        ),
-    )
-    StrictClaimChecker().check(letter, profile(), job())
-    for claim in letter.claims:
-        assert claim.quote in profile().section(claim.cv_section_id).text
+from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
+from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm
+from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
+from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
+from jobwatch_intake.domain.cv_advice import suggest_cv_changes
+from jobwatch_intake.domain.letter import compose_letter
+from tests.review_setup import EXAMPLES, save_example_job
 
 
-def test_example_cv_suggestion_before_matches_the_current_section():
-    payload = json.loads((ROOT / "examples" / "cv-suggestions.json").read_text(encoding="utf-8"))
-    suggestion = payload["suggestions"][0]
-    section = profile().section(suggestion["section_id"])
-    assert suggestion["before"] == section.text
-    assert suggestion["after"] != suggestion["before"]
-    assert text_matches_cv(suggestion["after"], section.text, profile()) is True
+def _example_inputs(tmp_path):
+    job_id = save_example_job(tmp_path)
+    job = JsonJobRepository(tmp_path / "jobs").get(job_id)
+    profile = JsonProfileRepository(tmp_path / "profile.json").load()
+    extraction = LlmJobExtractor(DemoFakeLlm(EXAMPLES)).extract(job)
+    return job, profile, extraction
+
+
+def test_example_letter_is_the_composed_letter(tmp_path):
+    job, profile, extraction = _example_inputs(tmp_path)
+    expected = json.loads((EXAMPLES / "letter-honest.json").read_text(encoding="utf-8"))
+    letter = compose_letter(job, profile, extraction)
+    assert letter.job_id == expected["job_id"]
+    assert letter.body == expected["body"]
+    assert list(letter.section_ids) == expected["section_ids"]
+
+
+def test_example_cv_suggestions_are_the_composed_suggestions(tmp_path):
+    _job, profile, extraction = _example_inputs(tmp_path)
+    expected = json.loads((EXAMPLES / "cv-suggestions.json").read_text(encoding="utf-8"))
+    found = [
+        {
+            "kind": item.kind.value,
+            "advice": item.advice,
+            "section_id": item.section_id,
+            "skill": item.skill,
+        }
+        for item in suggest_cv_changes(profile, extraction)
+    ]
+    assert found == expected["suggestions"]

@@ -1,14 +1,29 @@
 """Layer: domain.
-Role: A cover-letter draft whose claims point at CV sections and quote the CV.
-Depends on: the standard library, domain.job_posting, and domain.profile.
+Role: Assemble a cover letter from fixed sentences, the posting title and company, and whole CV sections.
+Depends on: the standard library, domain.job_posting, domain.profile, and domain.scoring.
+
+No language model writes any part of the letter, so there is no claim to check afterwards.
+The same posting, profile, and requirements always give the same letter.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN
-from jobwatch_intake.domain.profile import SECTION_ID_PATTERN, InvalidProfile, Profile
+from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN, JobPosting
+from jobwatch_intake.domain.profile import SECTION_ID_PATTERN, CvSection, Profile, SectionKind
+from jobwatch_intake.domain.scoring import Extraction
+
+GREETING = "Dear hiring team,"
+INTRO = "I am writing to apply for the {title} position at {company}."
+SKILLS_LINE = "Relevant skills from my CV: {skills}."
+SECTIONS_HEADING = "From my CV:"
+SECTION_BULLET = "- "
+CLOSING = "Thank you."
+
+# Used when no section mentions a skill the posting asks for.
+BACKGROUND_KINDS = (SectionKind.summary, SectionKind.experience)
 
 
 class InvalidLetter(Exception):
@@ -20,101 +35,116 @@ class InvalidLetter(Exception):
 
 
 @dataclass(frozen=True)
-class LetterClaim:
-    sentence: str
-    cv_section_id: str
-    quote: str
-
-    def __post_init__(self) -> None:
-        sentence = self.sentence.strip() if isinstance(self.sentence, str) else self.sentence
-        quote = self.quote.strip() if isinstance(self.quote, str) else self.quote
-        object.__setattr__(self, "sentence", sentence)
-        object.__setattr__(self, "quote", quote)
-        errors: list[tuple[str, str]] = []
-        if not isinstance(sentence, str) or sentence == "":
-            errors.append(("sentence", "sentence must not be empty"))
-        if not isinstance(self.cv_section_id, str) or SECTION_ID_PATTERN.fullmatch(self.cv_section_id) is None:
-            errors.append(("cv_section_id", "cv_section_id must match ^cv-[a-z0-9-]{2,40}$"))
-        if not isinstance(quote, str) or quote == "":
-            errors.append(("quote", "a claim must include a quote from the CV"))
-        if errors:
-            raise InvalidLetter(errors)
-
-
-@dataclass(frozen=True)
 class CoverLetter:
+    """A letter and the ids of the CV sections copied into it, in letter order."""
+
     job_id: str
     body: str
-    claims: tuple[LetterClaim, ...]
+    section_ids: tuple[str, ...]
 
     def __post_init__(self) -> None:
         body = self.body.replace("\r\n", "\n").strip() if isinstance(self.body, str) else self.body
-        claims = tuple(self.claims)
+        section_ids = tuple(self.section_ids)
         object.__setattr__(self, "body", body)
-        object.__setattr__(self, "claims", claims)
+        object.__setattr__(self, "section_ids", section_ids)
         errors: list[tuple[str, str]] = []
         if not isinstance(self.job_id, str) or JOB_ID_PATTERN.fullmatch(self.job_id) is None:
             errors.append(("job_id", "job_id must match ^job-[0-9a-f]{12}$"))
         if not isinstance(body, str) or body == "":
             errors.append(("body", "letter body must not be empty"))
-        if not claims:
-            errors.append(("claims", "at least one claim is required"))
-        for index, claim in enumerate(claims):
-            if not isinstance(claim, LetterClaim):
-                errors.append((f"claims[{index}]", "each claim must be a LetterClaim"))
-        if errors:
-            raise InvalidLetter(errors)
-
-    @classmethod
-    def create(
-        cls,
-        job_id: str,
-        body: str,
-        claims: tuple[LetterClaim, ...],
-        profile: Profile | None,
-    ) -> CoverLetter:
-        if profile is None:
-            raise InvalidLetter([("profile", "a letter is not created without a CV")])
-        letter = cls(job_id=job_id, body=body, claims=claims)
-        check_claims(letter, profile)
-        return letter
-
-
-@dataclass(frozen=True)
-class CvSuggestion:
-    section_id: str
-    advice: str
-
-    def __post_init__(self) -> None:
-        advice = self.advice.strip() if isinstance(self.advice, str) else self.advice
-        object.__setattr__(self, "advice", advice)
-        errors: list[tuple[str, str]] = []
-        if not isinstance(self.section_id, str) or SECTION_ID_PATTERN.fullmatch(self.section_id) is None:
-            errors.append(("section_id", "section_id must match ^cv-[a-z0-9-]{2,40}$"))
-        if not isinstance(advice, str) or advice == "":
-            errors.append(("advice", "advice must not be empty"))
+        if not section_ids:
+            errors.append(("section_ids", "a letter must copy at least one CV section"))
+        for index, section_id in enumerate(section_ids):
+            if not isinstance(section_id, str) or SECTION_ID_PATTERN.fullmatch(section_id) is None:
+                errors.append((f"section_ids[{index}]", "section id must match ^cv-[a-z0-9-]{2,40}$"))
         if errors:
             raise InvalidLetter(errors)
 
 
-def check_claims(letter: CoverLetter, profile: Profile | None) -> None:
-    """Reject a letter whose claims cannot be traced to the CV."""
-    if profile is None:
-        raise InvalidLetter([("profile", "a letter is not created without a CV")])
-    errors: list[tuple[str, str]] = []
-    for index, claim in enumerate(letter.claims):
-        try:
-            section = profile.section(claim.cv_section_id)
-        except InvalidProfile:
-            errors.append((f"claims[{index}].cv_section_id", f"section {claim.cv_section_id} does not exist"))
-            continue
-        if claim.quote not in profile.cv_text:
-            errors.append((f"claims[{index}].quote", "quote must be a verbatim substring of the CV"))
-        elif claim.quote not in section.text:
-            errors.append(
-                (f"claims[{index}].quote", "quote must be a verbatim substring of the named CV section")
-            )
-        if claim.sentence not in letter.body:
-            errors.append((f"claims[{index}].sentence", "claim sentence must appear in the letter body"))
-    if errors:
-        raise InvalidLetter(errors)
+def wanted_skills(extraction: Extraction) -> tuple[str, ...]:
+    """Skills the posting names: required first, then preferred, each once, lowercase."""
+    named = (*extraction.skills_required, *extraction.skills_preferred)
+    return tuple(dict.fromkeys(skill.strip().lower() for skill in named if skill.strip()))
+
+
+def find_skill(skill: str, text: str) -> str | None:
+    """The skill as it is written in text, matched as a whole word, or None.
+
+    "java" does not match "JavaScript" and "c" does not match "C++" or "C#".
+    Different spellings ("Postgres", "PostgreSQL") are different skills.
+    """
+    words = skill.split()
+    if not words:
+        return None
+    pattern = r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w|\+\+|#)"
+    match = re.search(pattern, text, re.IGNORECASE)
+    return None if match is None else match.group(0)
+
+
+def skills_in(section: CvSection, skills: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(skill for skill in skills if find_skill(skill, section.text) is not None)
+
+
+def declared_wanted_skills(profile: Profile, extraction: Extraction) -> tuple[str, ...]:
+    """Skills the posting names that the person also listed on the profile.
+
+    A skill that only appears in CV prose does not count: "I have not used X" mentions X too.
+    """
+    declared = set(profile.skills)
+    return tuple(skill for skill in wanted_skills(extraction) if skill in declared)
+
+
+def _skills_as_written(profile: Profile, skills: tuple[str, ...]) -> tuple[str, ...]:
+    """The wording of each skill in the first CV section that mentions it."""
+    found: list[str] = []
+    for skill in skills:
+        for section in profile.sections:
+            written = find_skill(skill, section.text)
+            if written is not None:
+                found.append(" ".join(written.split()))
+                break
+    return tuple(found)
+
+
+def select_sections(profile: Profile, skills: tuple[str, ...]) -> tuple[CvSection, ...]:
+    """Sections that mention a wanted skill, most skills first, then summary and experience.
+
+    Never empty: a profile with neither kind and no match gives all of its sections.
+    """
+    matching = sorted(
+        (section for section in profile.sections if skills_in(section, skills)),
+        key=lambda section: -len(skills_in(section, skills)),
+    )
+    background = [
+        section
+        for section in profile.sections
+        if section.kind in BACKGROUND_KINDS and not skills_in(section, skills)
+    ]
+    return tuple(matching + background) or profile.sections
+
+
+def _one_line(value: str) -> str:
+    # A posting title with line breaks must not add lines to the letter.
+    return " ".join(value.split())
+
+
+def compose_letter(job: JobPosting, profile: Profile, extraction: Extraction) -> CoverLetter:
+    skills = declared_wanted_skills(profile, extraction)
+    sections = select_sections(profile, skills)
+    lines = [
+        GREETING,
+        "",
+        INTRO.format(title=_one_line(job.title), company=_one_line(job.company)),
+        "",
+    ]
+    written = _skills_as_written(profile, skills)
+    if written:
+        lines += [SKILLS_LINE.format(skills=", ".join(written)), ""]
+    lines.append(SECTIONS_HEADING)
+    lines += [SECTION_BULLET + section.text for section in sections]
+    lines += ["", CLOSING]
+    return CoverLetter(
+        job_id=job.id,
+        body="\n".join(lines),
+        section_ids=tuple(section.id for section in sections),
+    )

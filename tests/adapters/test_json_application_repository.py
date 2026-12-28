@@ -11,7 +11,7 @@ from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRep
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
 from jobwatch_intake.application.ports import IdempotencyRecord, LetterDraft
 from jobwatch_intake.domain.application import Application
-from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
+from jobwatch_intake.domain.letter import CoverLetter
 
 WHEN = datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
 JOB_ID = "job-a1abfcca01d0"
@@ -34,14 +34,8 @@ def test_application_round_trip_and_lookup_by_job(tmp_path: Path):
 def test_draft_round_trip_does_not_leave_a_temp_file(tmp_path: Path):
     letter = CoverLetter(
         job_id=JOB_ID,
-        body="Hello. I have used Python, SQL and Airflow. Thank you.",
-        claims=(
-            LetterClaim(
-                sentence="I have used Python, SQL and Airflow.",
-                cv_section_id="cv-skills",
-                quote="Python, SQL and Airflow",
-            ),
-        ),
+        body="Dear hiring team,\n\n- Skills: Python, SQL and Airflow.\n\nThank you.",
+        section_ids=("cv-skills",),
     )
     draft = LetterDraft(
         id="draft-1",
@@ -54,7 +48,7 @@ def test_draft_round_trip_does_not_leave_a_temp_file(tmp_path: Path):
     repository.save(draft)
     loaded = repository.get("draft-1")
     assert loaded is not None
-    assert loaded.letter.body == letter.body
+    assert loaded.letter == letter
     assert loaded.status == "draft"
     assert list(tmp_path.glob("*.tmp")) == []
 

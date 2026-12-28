@@ -1,26 +1,5 @@
 {
   "job_id": "job-a1abfcca01d0",
-  "body": "Dear hiring team,\n\nI am writing to apply for the Junior Data Engineer role. Skills: Python, SQL and Airflow. Junior data engineer with 2 years of project work. Experience: built retail data pipelines with Python and SQL at Example Labs Oy. Education: BSc Information Systems, Example University.\n\nThank you.",
-  "claims": [
-    {
-      "sentence": "Skills: Python, SQL and Airflow.",
-      "cv_section_id": "cv-skills",
-      "quote": "Skills: Python, SQL and Airflow."
-    },
-    {
-      "sentence": "Junior data engineer with 2 years of project work.",
-      "cv_section_id": "cv-summary",
-      "quote": "Junior data engineer with 2 years of project work."
-    },
-    {
-      "sentence": "Experience: built retail data pipelines with Python and SQL at Example Labs Oy.",
-      "cv_section_id": "cv-experience-1",
-      "quote": "Experience: built retail data pipelines with Python and SQL at Example Labs Oy."
-    },
-    {
-      "sentence": "Education: BSc Information Systems, Example University.",
-      "cv_section_id": "cv-education-1",
-      "quote": "Education: BSc Information Systems, Example University."
-    }
-  ]
+  "body": "Dear hiring team,\n\nI am writing to apply for the Junior Data Engineer position at Example Analytics Oy.\n\nRelevant skills from my CV: Python, SQL, Airflow.\n\nFrom my CV:\n- Skills: Python, SQL and Airflow.\n- Experience: built retail data pipelines with Python and SQL at Example Labs Oy.\n- Junior data engineer with 2 years of project work.\n\nThank you.",
+  "section_ids": ["cv-skills", "cv-experience-1", "cv-summary"]
 }

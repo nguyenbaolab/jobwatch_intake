@@ -48,7 +48,7 @@ def test_demo_prepare_only_reaches_a_draft_review(tmp_path: Path):
     application = json.loads(applications[0].read_text(encoding="utf-8"))
     packet = json.loads(reviews[0].read_text(encoding="utf-8"))
     assert application["status"] == "draft"
-    assert packet["letter"]["claims"]
+    assert packet["letter"]["section_ids"]
     assert packet["shown_at"] is None
 
 

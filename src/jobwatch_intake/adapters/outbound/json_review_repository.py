@@ -9,13 +9,31 @@ from datetime import date, datetime
 from pathlib import Path
 
 from jobwatch_intake.adapters.outbound.atomic_json import read_json, write_json
-from jobwatch_intake.application.review_packet import ReviewPacket
-from jobwatch_intake.application.suggest_cv import CvEdit
-from jobwatch_intake.domain.fit import FitAssessment, FitReason
+from jobwatch_intake.application.review_packet import (
+    InvalidReviewPacket,
+    ReviewPacket,
+    UnreadableReview,
+)
+from jobwatch_intake.domain.application import APPLICATION_ID_PATTERN
+from jobwatch_intake.domain.cv_advice import CvSuggestion, SuggestionKind
+from jobwatch_intake.domain.fit import FitAssessment, FitReason, InvalidFit
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
-from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
+from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter
 from jobwatch_intake.domain.scoring import Extraction
-from jobwatch_intake.domain.summary import JobSummary
+from jobwatch_intake.domain.summary import InvalidSummary, JobSummary
+
+# Raise it when the stored shape changes; older files are then reported, not misread.
+PACKET_FORMAT = 2
+_DAMAGED = (
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+    InvalidFit,
+    InvalidLetter,
+    InvalidReviewPacket,
+    InvalidSummary,
+)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -45,6 +63,7 @@ def _parse_language(raw: object) -> LanguageNeed:
 def packet_to_dict(packet: ReviewPacket) -> dict[str, object]:
     extraction = packet.extraction
     return {
+        "format": PACKET_FORMAT,
         "application_id": packet.application_id,
         "job_id": packet.job_id,
         "draft_id": packet.draft_id,
@@ -75,23 +94,16 @@ def packet_to_dict(packet: ReviewPacket) -> dict[str, object]:
         "letter": {
             "job_id": packet.letter.job_id,
             "body": packet.letter.body,
-            "claims": [
-                {
-                    "sentence": claim.sentence,
-                    "cv_section_id": claim.cv_section_id,
-                    "quote": claim.quote,
-                }
-                for claim in packet.letter.claims
-            ],
+            "section_ids": list(packet.letter.section_ids),
         },
-        "cv_edits": [
+        "cv_suggestions": [
             {
-                "section_id": edit.section_id,
-                "before": edit.before,
-                "after": edit.after,
-                "reason": edit.reason,
+                "kind": suggestion.kind.value,
+                "advice": suggestion.advice,
+                "section_id": suggestion.section_id,
+                "skill": suggestion.skill,
             }
-            for edit in packet.cv_edits
+            for suggestion in packet.cv_suggestions
         ],
     }
 
@@ -101,19 +113,19 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
     extraction_raw = data["extraction"]
     fit_raw = data["fit"]
     letter_raw = data["letter"]
-    edits_raw = data["cv_edits"]
+    suggestions_raw = data["cv_suggestions"]
     if not isinstance(summary_raw, dict) or not isinstance(extraction_raw, dict):
         raise ValueError("review packet is missing summary or extraction")
     if not isinstance(fit_raw, dict) or not isinstance(letter_raw, dict):
         raise ValueError("review packet is missing fit or letter")
-    if not isinstance(edits_raw, list):
-        raise ValueError("review packet is missing cv_edits")
+    if not isinstance(suggestions_raw, list):
+        raise ValueError("review packet is missing cv_suggestions")
     deadline_raw = extraction_raw.get("deadline")
     deadline = date.fromisoformat(deadline_raw) if isinstance(deadline_raw, str) else None
     reasons_raw = fit_raw.get("reasons")
-    claims_raw = letter_raw.get("claims")
-    if not isinstance(reasons_raw, list) or not isinstance(claims_raw, list):
-        raise ValueError("review packet is missing reasons or claims")
+    sections_raw = letter_raw.get("section_ids")
+    if not isinstance(reasons_raw, list) or not isinstance(sections_raw, list):
+        raise ValueError("review packet is missing reasons or letter sections")
     prepared = _parse_dt(data["prepared_at"])
     if prepared is None:
         raise ValueError("prepared_at is required")
@@ -145,25 +157,16 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
         letter=CoverLetter(
             job_id=str(letter_raw["job_id"]),
             body=str(letter_raw["body"]),
-            claims=tuple(
-                LetterClaim(
-                    sentence=str(item["sentence"]),
-                    cv_section_id=str(item["cv_section_id"]),
-                    quote=str(item["quote"]),
-                )
-                for item in claims_raw
-                if isinstance(item, dict)
-            ),
+            section_ids=tuple(str(item) for item in sections_raw),
         ),
-        cv_edits=tuple(
-            CvEdit(
-                section_id=str(item["section_id"]),
-                before=str(item["before"]),
-                after=str(item["after"]),
-                reason=str(item["reason"]),
+        cv_suggestions=tuple(
+            CvSuggestion(
+                kind=SuggestionKind(item["kind"]),
+                advice=str(item["advice"]),
+                section_id=None if item.get("section_id") is None else str(item["section_id"]),
+                skill=None if item.get("skill") is None else str(item["skill"]),
             )
-            for item in edits_raw
-            if isinstance(item, dict)
+            for item in suggestions_raw
         ),
         draft_id=str(data["draft_id"]),
         prepared_at=prepared,
@@ -179,24 +182,40 @@ class JsonReviewRepository:
     def _target(self, application_id: str) -> Path:
         return self._directory / f"{application_id}.json"
 
+    def _load(self, target: Path, application_id: str) -> ReviewPacket:
+        try:
+            data = read_json(target)
+            if not isinstance(data, dict) or data.get("format") != PACKET_FORMAT:
+                raise UnreadableReview(application_id)
+            return packet_from_dict(data)
+        except _DAMAGED as exc:
+            raise UnreadableReview(application_id) from exc
+
     def get(self, application_id: str) -> ReviewPacket | None:
         target = self._target(application_id)
         if not target.exists():
             return None
-        data = read_json(target)
-        if not isinstance(data, dict):
-            return None
-        return packet_from_dict(data)
+        return self._load(target, application_id)
 
     def save(self, packet: ReviewPacket) -> str:
         return write_json(self._target(packet.application_id), packet_to_dict(packet))
 
-    def list_all(self) -> tuple[ReviewPacket, ...]:
+    def _scan(self) -> tuple[list[ReviewPacket], list[str]]:
+        readable: list[ReviewPacket] = []
+        unreadable: list[str] = []
         if not self._directory.exists():
-            return ()
-        found: list[ReviewPacket] = []
+            return readable, unreadable
         for path in sorted(self._directory.glob("app-*.json")):
-            data = read_json(path)
-            if isinstance(data, dict):
-                found.append(packet_from_dict(data))
-        return tuple(found)
+            if APPLICATION_ID_PATTERN.fullmatch(path.stem) is None:
+                continue
+            try:
+                readable.append(self._load(path, path.stem))
+            except UnreadableReview:
+                unreadable.append(path.stem)
+        return readable, unreadable
+
+    def list_all(self) -> tuple[ReviewPacket, ...]:
+        return tuple(self._scan()[0])
+
+    def list_unreadable(self) -> tuple[str, ...]:
+        return tuple(self._scan()[1])

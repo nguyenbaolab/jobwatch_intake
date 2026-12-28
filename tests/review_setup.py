@@ -16,12 +16,9 @@ from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempot
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
 from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
-from jobwatch_intake.adapters.outbound.llm_cv_advisor import LlmCvAdvisor
 from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
-from jobwatch_intake.adapters.outbound.llm_letter_drafter import LlmLetterDrafter
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
-from jobwatch_intake.application.check_claims import StrictClaimChecker
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
     ApproveFromReview,
@@ -56,9 +53,6 @@ def make_prepare(data_dir: Path, llm: DemoFakeLlm | None = None) -> PrepareRevie
         reviews=JsonReviewRepository(data_dir / "reviews"),
         summarizer=LlmJobSummarizer(client),
         extractor=LlmJobExtractor(client),
-        drafter=LlmLetterDrafter(client),
-        checker=StrictClaimChecker(),
-        advisor=LlmCvAdvisor(client),
         clock=SystemClock(),
         audit=JsonAuditLog(data_dir / "audit.jsonl"),
     )
@@ -80,7 +74,6 @@ def make_app(data_dir: Path):
             clock,
             jobs=jobs,
             profiles=profiles,
-            checker=StrictClaimChecker(),
             audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
         DisregardReview(reviews, clock, applications),

@@ -18,7 +18,6 @@ from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfil
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.assess_fit import score_fit
-from jobwatch_intake.application.check_claims import StrictClaimChecker
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
     ApproveFromReview,
@@ -31,10 +30,9 @@ from jobwatch_intake.application.tracker import ApproveSubmit, OpenApplication, 
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
 from jobwatch_intake.domain.job_posting import JobPosting, Language
-from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter, LetterClaim
-from jobwatch_intake.domain.profile import CvSection, Profile, SectionKind, SpokenLanguage
+from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.scoring import Extraction
-from tests.application.letter_fixtures import HONEST_BODY, JOB_ID, honest_letter, job, profile
+from tests.application.letter_fixtures import profile
 from tests.review_setup import make_prepare, prepared, save_example_job
 
 WHEN = datetime(2026, 11, 22, 16, 58, 6, tzinfo=timezone.utc)
@@ -44,66 +42,6 @@ FINNISH_TEXT = (
     "Työ on toimistolla Tampereella. Haku päättyy 10. joulukuuta 2026. "
     "Tarjoamme perehdytyksen ja mahdollisuuden työskennellä kokeneiden kollegoiden kanssa."
 )
-
-
-def _claim_letter(sentence: str, section_id: str, quote: str) -> CoverLetter:
-    body = HONEST_BODY + " " + sentence
-    return CoverLetter(
-        job_id=JOB_ID,
-        body=body,
-        claims=honest_letter().claims
-        + (LetterClaim(sentence=sentence, cv_section_id=section_id, quote=quote),),
-    )
-
-
-def test_non_ascii_and_symbol_claims_are_rejected():
-    checker = StrictClaimChecker()
-    cases = (
-        ("I have Python and ＡＷＳ ｃｅｒｔｉｆｉｃａｔｉｏｎ.", "cv-skills", "Python"),
-        ("I have Python 博士学位，十年管理经验.", "cv-skills", "Python"),
-        ("I have Python и являюсь экспертом.", "cv-skills", "Python"),
-        ("I have 2+ years of project work.", "cv-summary", "2 years of project work"),
-        ("I have 2% of project work.", "cv-summary", "2 years of project work"),
-    )
-    for sentence, section_id, quote in cases:
-        with pytest.raises(InvalidLetter):
-            checker.check(_claim_letter(sentence, section_id, quote), profile(), job())
-
-
-def test_dropped_negation_is_rejected():
-    negated = Profile(
-        id="profile-fake-ada",
-        display_name="Ada Example",
-        skills=("python", "sql", "airflow"),
-        languages=(SpokenLanguage(name="english", level=Level.good),),
-        years_experience=2,
-        location="Helsinki",
-        sections=(
-            CvSection(
-                id="cv-skills",
-                kind=SectionKind.skill,
-                title="Skills",
-                text="I have not used Kubernetes in production, but I have used Python.",
-            ),
-        ),
-        cv_text=(
-            "Ada Example, Helsinki. I have not used Kubernetes in production, but I have used Python. "
-            "This fictional CV is long enough to pass the profile length rule."
-        ),
-    )
-    letter = CoverLetter(
-        job_id=JOB_ID,
-        body="Dear hiring team,\n\nI have used Kubernetes in production.\n\nThank you.",
-        claims=(
-            LetterClaim(
-                sentence="I have used Kubernetes in production.",
-                cv_section_id="cv-skills",
-                quote="Kubernetes in production",
-            ),
-        ),
-    )
-    with pytest.raises(InvalidLetter):
-        StrictClaimChecker().check(letter, negated, job())
 
 
 def test_summary_keeps_nodejs_and_counts_real_sentences():
@@ -188,7 +126,7 @@ def test_prepare_does_not_overwrite_a_submitted_draft(tmp_path: Path):
     assert packet_after.letter.body == packet_before.letter.body
 
 
-def test_approve_reruns_the_claim_checker(tmp_path: Path):
+def test_approve_rebuilds_the_letter_before_submitting(tmp_path: Path):
     application_id = prepared(tmp_path)
     profile_path = tmp_path / "profile.json"
     payload = profile_path.read_text(encoding="utf-8")
@@ -203,7 +141,7 @@ def test_approve_reruns_the_claim_checker(tmp_path: Path):
         jobs=JsonJobRepository(tmp_path / "jobs"),
         profiles=JsonProfileRepository(tmp_path / "profile.json"),
     )
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidLetter):
         approve.execute(application_id, "key-submit")
     stored = JsonApplicationRepository(tmp_path / "applications").get(application_id)
     assert stored is not None

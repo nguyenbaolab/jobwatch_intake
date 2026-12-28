@@ -1,10 +1,22 @@
 {
   "suggestions": [
     {
-      "section_id": "cv-skills",
-      "before": "Skills: Python, SQL and Airflow.",
-      "after": "I have Skills: Python, SQL and Airflow.",
-      "reason": "Keep the skill line close to the CV wording."
+      "kind": "move_up",
+      "advice": "Move the section \"Example Labs Oy\" higher in your CV: it mentions python, sql, which the posting names.",
+      "section_id": "cv-experience-1",
+      "skill": null
+    },
+    {
+      "kind": "add_example",
+      "advice": "The posting asks for airflow and your profile lists it, but no experience section in your CV mentions it. If you have really used it, add an example.",
+      "section_id": null,
+      "skill": "airflow"
+    },
+    {
+      "kind": "missing_skill",
+      "advice": "The posting prefers azure, and your profile skills do not list it. Add it to your CV only if it is true.",
+      "section_id": null,
+      "skill": "azure"
     }
   ]
 }

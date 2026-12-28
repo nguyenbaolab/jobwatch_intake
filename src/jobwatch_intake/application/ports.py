@@ -15,7 +15,7 @@ from jobwatch_intake.domain.application import Application
 from jobwatch_intake.domain.fit import FitAssessment
 from jobwatch_intake.domain.gold_label import GoldLabel
 from jobwatch_intake.domain.job_posting import JobPosting
-from jobwatch_intake.domain.letter import CoverLetter, CvSuggestion
+from jobwatch_intake.domain.letter import CoverLetter
 from jobwatch_intake.domain.profile import Profile
 from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.summary import JobSummary
@@ -23,9 +23,7 @@ from jobwatch_intake.domain.summary import JobSummary
 # Re-export so later tasks can import LLM types from the ports module.
 __all__ = [
     "ApplicationRepository",
-    "ClaimChecker",
     "Clock",
-    "CvAdvisor",
     "DraftRepository",
     "FitAssessor",
     "IdempotencyRecord",
@@ -34,7 +32,6 @@ __all__ = [
     "JobRepository",
     "JobSummarizer",
     "LetterDraft",
-    "LetterDrafter",
     "LlmClient",
     "LlmCompletion",
     "LlmMessage",
@@ -141,26 +138,6 @@ class FitAssessor(Protocol):
         """Score fit and give reasons that quote the posting."""
 
 
-class LetterDrafter(Protocol):
-    def draft(self, job: JobPosting, profile: Profile) -> CoverLetter:
-        """Draft a letter whose claims point at CV sections."""
-
-
-class CvAdvisor(Protocol):
-    def suggest(self, job: JobPosting, profile: Profile) -> Sequence[CvSuggestion]:
-        """Suggest CV edits for one posting."""
-
-
-class ClaimChecker(Protocol):
-    def check(
-        self,
-        letter: CoverLetter,
-        profile: Profile,
-        job: JobPosting | None = None,
-    ) -> None:
-        """Raise when a claim cannot be traced to the CV. job supplies allowed templates."""
-
-
 class ReviewRepository(Protocol):
     def get(self, application_id: str) -> ReviewPacket | None:
         """Return the stored review packet, or None when it is missing."""
@@ -169,4 +146,7 @@ class ReviewRepository(Protocol):
         """Write the review packet. This does not change application status."""
 
     def list_all(self) -> Sequence[ReviewPacket]:
-        """Every stored review packet, for the review index."""
+        """Every readable review packet, for the review index."""
+
+    def list_unreadable(self) -> Sequence[str]:
+        """Application ids whose stored packet cannot be read. get raises UnreadableReview for them."""

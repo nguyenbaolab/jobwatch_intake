@@ -45,8 +45,11 @@ def test_screen_lists_job_summary_fit_and_letter(tmp_path: Path):
     assert "Skills: Python, SQL and Airflow." in text
     assert "cv-skills" in text
     assert "Python, SQL and Airflow" in text
-    assert "Before" in text and "After" in text
-    assert "whole cited CV section" in text
+    assert "CV sections copied into the letter" in text
+    assert "Move a section up" in text
+    assert "Skill not on your CV" in text
+    assert "whole CV sections copied word for word" in text
+    assert "No language model wrote any line of it" in text
     assert "Mark as submitted" in text
     assert "does not send the letter" in text
 

@@ -8,10 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from jobwatch_intake.application.audit import AuditLog
-from jobwatch_intake.application.check_claims import StrictClaimChecker
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
-    ClaimChecker,
     Clock,
     IdempotencyStore,
     JobRepository,
@@ -19,8 +17,8 @@ from jobwatch_intake.application.ports import (
     ReviewRepository,
 )
 from jobwatch_intake.application.review_packet import (
-    CLAIM_CHECK_LIMITATION,
     INTENDED_ACTION,
+    LETTER_LIMITATION,
     ReviewPacket,
 )
 from jobwatch_intake.application.tracker import (
@@ -30,7 +28,7 @@ from jobwatch_intake.application.tracker import (
 )
 from jobwatch_intake.domain.application import Application, ApplicationStatus
 from jobwatch_intake.domain.job_posting import JobPosting
-from jobwatch_intake.domain.letter import InvalidLetter
+from jobwatch_intake.domain.letter import InvalidLetter, compose_letter
 from jobwatch_intake.domain.profile import Profile
 
 
@@ -53,7 +51,7 @@ class ReviewView:
     profile: Profile
     application: Application
     intended_action: str = INTENDED_ACTION
-    limitation: str = CLAIM_CHECK_LIMITATION
+    limitation: str = LETTER_LIMITATION
 
     @property
     def can_submit(self) -> bool:
@@ -62,6 +60,14 @@ class ReviewView:
             and self.application.status.value == "draft"
             and self.packet.disregarded_at is None
         )
+
+
+@dataclass(frozen=True)
+class OutdatedReview:
+    """A stored packet that cannot be shown, with the application status when known."""
+
+    application_id: str
+    status: str
 
 
 class LoadReview:
@@ -97,6 +103,14 @@ class LoadReview:
         for packet in self._reviews.list_all():
             views.append(self.execute(packet.application_id))
         return tuple(views)
+
+    def list_outdated(self) -> tuple[OutdatedReview, ...]:
+        found: list[OutdatedReview] = []
+        for application_id in self._reviews.list_unreadable():
+            application = self._applications.get(application_id)
+            status = "unknown" if application is None else application.status.value
+            found.append(OutdatedReview(application_id, status))
+        return tuple(found)
 
 
 class MarkReviewShown:
@@ -156,16 +170,14 @@ class ApproveFromReview:
         applications: ApplicationRepository,
         idempotency: IdempotencyStore,
         clock: Clock,
-        jobs: JobRepository | None = None,
-        profiles: ProfileRepository | None = None,
-        checker: ClaimChecker | None = None,
+        jobs: JobRepository,
+        profiles: ProfileRepository,
         audit: AuditLog | None = None,
     ):
         self._reviews = reviews
         self._applications = applications
         self._jobs = jobs
         self._profiles = profiles
-        self._checker = checker or StrictClaimChecker()
         self._approve = ApproveSubmit(applications, idempotency, clock, audit)
 
     def execute(self, application_id: str, idempotency_key: str) -> TrackerResult:
@@ -183,10 +195,19 @@ class ApproveFromReview:
         application = self._applications.get(application_id)
         if application is None:
             raise ApplicationNotFound(f"application {application_id} does not exist")
-        if self._jobs is not None and self._profiles is not None:
-            job = self._jobs.get(packet.job_id)
-            if job is None:
-                raise ReviewNotFound(f"review {application_id} is missing its job")
-            profile = self._profiles.load()
-            self._checker.check(packet.letter, profile, job)
+        job = self._jobs.get(packet.job_id)
+        if job is None:
+            raise ReviewNotFound(f"review {application_id} is missing its job")
+        # The letter is a pure function of the posting, the profile, and the requirements,
+        # so rebuilding it shows whether the CV or the posting changed since the review.
+        if compose_letter(job, self._profiles.load(), packet.extraction) != packet.letter:
+            raise InvalidLetter(
+                [
+                    (
+                        "letter",
+                        "the stored letter no longer matches the CV and posting; "
+                        "prepare the review again",
+                    )
+                ]
+            )
         return self._approve.execute(application_id, idempotency_key)

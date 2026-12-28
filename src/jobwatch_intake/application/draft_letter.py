@@ -1,36 +1,20 @@
 """Layer: application.
-Role: Draft a cover letter through the letter port and refuse a draft that fails the claim checker.
-Depends on: domain and the ports.
+Role: Assemble the cover letter for one posting from the CV. No language model is involved.
+Depends on: domain.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from jobwatch_intake.application.check_claims import letter_is_approvable
-from jobwatch_intake.application.ports import ClaimChecker, LetterDrafter
 from jobwatch_intake.domain.job_posting import JobPosting
-from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter
+from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter, compose_letter
 from jobwatch_intake.domain.profile import Profile
-
-
-@dataclass(frozen=True)
-class DraftLetterResult:
-    letter: CoverLetter
-    approvable: bool
+from jobwatch_intake.domain.scoring import Extraction
 
 
 class DraftLetter:
-    def __init__(self, drafter: LetterDrafter, checker: ClaimChecker):
-        self._drafter = drafter
-        self._checker = checker
-
-    def execute(self, job: JobPosting, profile: Profile | None) -> DraftLetterResult:
+    def execute(
+        self, job: JobPosting, profile: Profile | None, extraction: Extraction
+    ) -> CoverLetter:
         if profile is None:
             raise InvalidLetter([("profile", "a letter is not created without a CV")])
-        letter = self._drafter.draft(job, profile)
-        self._checker.check(letter, profile, job)
-        return DraftLetterResult(
-            letter=letter,
-            approvable=letter_is_approvable(letter, profile, job),
-        )
+        return compose_letter(job, profile, extraction)

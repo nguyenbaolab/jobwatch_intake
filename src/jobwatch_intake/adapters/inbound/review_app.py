@@ -19,22 +19,30 @@ from jobwatch_intake.application.review import (
     DisregardReview,
     LoadReview,
     MarkReviewShown,
+    OutdatedReview,
     ReviewNotFound,
     ReviewNotShown,
     ReviewRefused,
     ReviewView,
 )
+from jobwatch_intake.application.review_packet import UnreadableReview
 from jobwatch_intake.application.tracker import ApplicationNotFound
 from jobwatch_intake.domain.application import (
     APPLICATION_ID_PATTERN,
     IllegalTransition,
     SubmitRequiresUserApproval,
 )
+from jobwatch_intake.domain.cv_advice import SuggestionKind
 from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import InvalidProfile
 
 COOKIE_NAME = "jobwatch_review"
 ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+SUGGESTION_LABELS = {
+    SuggestionKind.move_up: "Move a section up",
+    SuggestionKind.add_example: "Add an example, if true",
+    SuggestionKind.missing_skill: "Skill not on your CV",
+}
 
 
 def hostname_of(host_header: str) -> str:
@@ -70,7 +78,7 @@ def _page(title: str, body: str) -> str:
     )
 
 
-def render_index(views: tuple[ReviewView, ...]) -> str:
+def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, ...] = ()) -> str:
     rows = []
     for view in views:
         rows.append(
@@ -79,6 +87,16 @@ def render_index(views: tuple[ReviewView, ...]) -> str:
             f"<td>{escape(view.job.company)}</td>"
             f"<td>{escape(view.application.status.value)}</td>"
             f"<td>{escape(view.packet.fit.score)}</td>"
+            "</tr>"
+        )
+    for review in outdated:
+        rows.append(
+            "<tr>"
+            f"<td>{escape(review.application_id)}: stored review cannot be shown "
+            "(older format or damaged). Prepare it again.</td>"
+            "<td></td>"
+            f"<td>{escape(review.status)}</td>"
+            "<td></td>"
             "</tr>"
         )
     listing = (
@@ -105,32 +123,23 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
         "</tr>"
         for reason in packet.fit.reasons
     )
-    claims = []
-    for claim in packet.letter.claims:
+    section_rows = []
+    for section_id in packet.letter.section_ids:
         try:
-            section = view.profile.section(claim.cv_section_id)
-            section_text = section.text
-            section_title = section.title
-        except Exception:
-            section_text = "(section missing)"
-            section_title = claim.cv_section_id
-        claims.append(
-            "<tr>"
-            f"<td>{escape(claim.sentence)}</td>"
-            f"<td>{escape(claim.cv_section_id)} — {escape(section_title)}</td>"
-            f"<td><blockquote>{escape(claim.quote)}</blockquote></td>"
-            f"<td><pre>{escape(section_text)}</pre></td>"
-            "</tr>"
+            section = view.profile.section(section_id)
+            title, kind = section.title, section.kind.value
+        except InvalidProfile:
+            title, kind = "(no longer in the CV)", ""
+        section_rows.append(
+            f"<tr><td>{escape(section_id)}</td><td>{escape(title)}</td><td>{escape(kind)}</td></tr>"
         )
-    edits = "".join(
+    suggestions = "".join(
         "<tr>"
-        f"<td>{escape(edit.section_id)}</td>"
-        f"<td><pre>{escape(edit.before)}</pre></td>"
-        f"<td><pre>{escape(edit.after)}</pre></td>"
-        f"<td>{escape(edit.reason)}</td>"
+        f"<td>{escape(SUGGESTION_LABELS[suggestion.kind])}</td>"
+        f"<td>{escape(suggestion.advice)}</td>"
         "</tr>"
-        for edit in packet.cv_edits
-    )
+        for suggestion in packet.cv_suggestions
+    ) or "<tr><td colspan=2>No suggestions for this posting.</td></tr>"
     skills_required = ", ".join(extraction.skills_required) or "(none)"
     skills_preferred = ", ".join(extraction.skills_preferred) or "(none)"
     status = view.application.status.value
@@ -171,7 +180,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <section class='warn'>
 <h2>Known limitation</h2>
 <p>{escape(view.limitation)}</p>
-<p>Read the posting, the CV, and every claim yourself. Do not rely on the score or the letter alone.</p>
+<p>Read the posting, the CV, and the letter yourself. Do not rely on the score or the letter alone.</p>
 </section>
 <section>
 <h2>Saved posting</h2>
@@ -204,21 +213,22 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <section>
 <h2>Draft letter</h2>
+<p>Assembled by code from the CV. No language model wrote any line of it.</p>
 <pre>{escape(packet.letter.body)}</pre>
 </section>
 <section>
-<h2>Each claim and its CV source</h2>
+<h2>CV sections copied into the letter</h2>
 <table>
-<thead><tr><th>Claim</th><th>CV section</th><th>Quote</th><th>Section text</th></tr></thead>
-<tbody>{''.join(claims)}</tbody>
+<thead><tr><th>CV section</th><th>Title</th><th>Kind</th></tr></thead>
+<tbody>{''.join(section_rows)}</tbody>
 </table>
 </section>
 <section>
-<h2>CV suggestions (before / after)</h2>
-<p>Suggestions are shown only. The stored CV is not changed.</p>
+<h2>CV suggestions</h2>
+<p>Fixed advice only. No new CV text is written and the stored CV is not changed.</p>
 <table>
-<thead><tr><th>Section</th><th>Before</th><th>After</th><th>Reason</th></tr></thead>
-<tbody>{edits}</tbody>
+<thead><tr><th>Type</th><th>Suggestion</th></tr></thead>
+<tbody>{suggestions}</tbody>
 </table>
 </section>
 <section>
@@ -289,7 +299,7 @@ def create_review_app(
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> Response:
         session_id, _token, created = _session(request)
-        html_page = render_index(load_review.list_all())
+        html_page = render_index(load_review.list_all(), load_review.list_outdated())
         return _with_cookie(HTMLResponse(html_page), session_id, created)
 
     @app.get("/applications/{application_id}", response_class=HTMLResponse)
@@ -307,6 +317,12 @@ def create_review_app(
         except ReviewNotFound:
             return _with_cookie(
                 HTMLResponse(_page("Not found", "<p>Review not found.</p>"), status_code=404),
+                session_id,
+                created,
+            )
+        except UnreadableReview as exc:
+            return _with_cookie(
+                HTMLResponse(_page("Cannot show", f"<p>{escape(exc)}</p>"), status_code=409),
                 session_id,
                 created,
             )
@@ -330,7 +346,7 @@ def create_review_app(
             approve.execute(application_id, key)
         except ReviewNotFound:
             return PlainTextResponse("Review not found", status_code=404)
-        except ReviewNotShown as exc:
+        except (ReviewNotShown, UnreadableReview) as exc:
             return PlainTextResponse(str(exc), status_code=409)
         except (
             ApplicationNotFound,
@@ -355,7 +371,7 @@ def create_review_app(
             disregard.execute(application_id)
         except ReviewNotFound:
             return PlainTextResponse("Review not found", status_code=404)
-        except (ReviewNotShown, ReviewRefused) as exc:
+        except (ReviewNotShown, ReviewRefused, UnreadableReview) as exc:
             return PlainTextResponse(str(exc), status_code=409)
         return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
 

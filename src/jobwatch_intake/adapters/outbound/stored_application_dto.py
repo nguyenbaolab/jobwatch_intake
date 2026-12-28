@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from jobwatch_intake.application.ports import LetterDraft
 from jobwatch_intake.domain.application import Application, ApplicationStatus
-from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
+from jobwatch_intake.domain.letter import CoverLetter
 
 
 class StoredApplicationDTO(BaseModel):
@@ -44,20 +44,12 @@ class StoredApplicationDTO(BaseModel):
         )
 
 
-class LetterClaimDTO(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    sentence: str
-    cv_section_id: str
-    quote: str
-
-
 class CoverLetterDTO(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     job_id: str
     body: str
-    claims: list[LetterClaimDTO]
+    section_ids: list[str]
 
 
 class StoredDraftDTO(BaseModel):
@@ -79,14 +71,7 @@ class StoredDraftDTO(BaseModel):
             letter=CoverLetterDTO(
                 job_id=draft.letter.job_id,
                 body=draft.letter.body,
-                claims=[
-                    LetterClaimDTO(
-                        sentence=claim.sentence,
-                        cv_section_id=claim.cv_section_id,
-                        quote=claim.quote,
-                    )
-                    for claim in draft.letter.claims
-                ],
+                section_ids=list(draft.letter.section_ids),
             ),
             saved_at=draft.saved_at,
             status="draft",
@@ -96,14 +81,7 @@ class StoredDraftDTO(BaseModel):
         letter = CoverLetter(
             job_id=self.letter.job_id,
             body=self.letter.body,
-            claims=tuple(
-                LetterClaim(
-                    sentence=claim.sentence,
-                    cv_section_id=claim.cv_section_id,
-                    quote=claim.quote,
-                )
-                for claim in self.letter.claims
-            ),
+            section_ids=tuple(self.letter.section_ids),
         )
         return LetterDraft(
             id=self.id,

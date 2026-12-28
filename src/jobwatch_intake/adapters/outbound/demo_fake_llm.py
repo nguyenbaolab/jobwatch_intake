@@ -35,10 +35,6 @@ class DemoFakeLlm:
             text = self._read("llm/summary-junior-data-engineer.txt")
         elif "you extract structured requirements" in blob:
             text = self._read("llm/extraction-junior-data-engineer.json")
-        elif "you draft a cover letter" in blob:
-            text = self._read("letter-honest.json")
-        elif "you suggest cv edits" in blob:
-            text = self._read("cv-suggestions.json")
         else:
             raise LlmError("demo fake LLM does not recognise this prompt")
         return LlmCompletion(text=text, model=self._model)

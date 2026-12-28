@@ -1,7 +1,7 @@
 # jobwatch_intake
 
 Intake step of Jobwatch. It reads a job-posting draft, validates it, and stores one JSON file per posting.
-Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-letter draft, CV suggestions, and a review screen. The system never submits an application and never opens an employer page.
+Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-letter draft, CV suggestions, and a review screen. A language model reads the posting; the letter and the CV suggestions are assembled by code. The system never submits an application and never opens an employer page.
 
 ## Quickstart
 
@@ -35,7 +35,7 @@ The demo uses the fictional posting, the fictional CV, and a scripted fake LLM. 
 python -m jobwatch_intake demo
 ```
 
-That command saves the example posting, runs summary → extraction → fit score → letter → CV suggestions, writes a review packet, and serves the review screen at `http://127.0.0.1:8765`. Open the printed application URL. Read the posting, the score reasons, and each claim against the CV. After you would have applied yourself, press **Mark as submitted**. That button only records the status. It does not send the letter.
+That command saves the example posting, runs summary → extraction → fit score → letter → CV suggestions, writes a review packet, and serves the review screen at `http://127.0.0.1:8765`. Open the printed application URL. Read the posting, the score reasons, the letter, and the CV suggestions. After you would have applied yourself, press **Mark as submitted**. That button only records the status. It does not send the letter.
 
 `--prepare-only` runs the same pipeline and exits without serving. `--data DIR` chooses the runtime directory (default `data/demo`). If `DIR/profile.json` already exists, the demo leaves that file unchanged. If the demo application is already submitted, a later run with the same `--data` leaves that record unchanged and still opens the review screen. `--port` changes the local port. The bind address is always `127.0.0.1`.
 
@@ -57,7 +57,7 @@ $env:JOBWATCH_LLM_MODEL = "colibri/qwen4-35b-a3b-colibri"
 python -m jobwatch_intake demo --real-llm
 ```
 
-`JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. A real model can still fail the deny-by-default claim checker; the checker is not loosened for the demo.
+`JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. The model is used only to summarize the posting and to extract its requirements. It does not write the letter or the CV suggestions.
 
 ## Review screen
 
@@ -66,14 +66,33 @@ The review screen shows:
 - what the system intends to do
 - the saved posting, summary, and extracted requirements
 - the fit score and each reason, with a quote from the posting
-- the draft letter
-- each claim, the cited CV section, the quote, and the section text
-- CV suggestions with before and after text
-- the known claim-check limitation
+- the draft letter and the list of CV sections copied into it
+- the CV suggestions
+- the known limitation of the letter
 
 Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
 
-A claim is accepted only when it restates the whole cited CV section, allowing an `I` or `I have` lead-in, or when it is one whole item from the profile skills or languages lists. The reviewer must still read each claim against the CV.
+**Mark as submitted** rebuilds the letter from the current CV, profile, and posting. If the result differs from the letter you reviewed, the button refuses and the status stays `draft`; prepare the review again. A review packet written by an older version is listed on the start page as one that cannot be shown.
+
+## Letter and CV suggestions
+
+No language model writes any of this text, so there is nothing to fact-check against the CV.
+
+The letter is built from:
+
+- fixed sentences, with the posting title and company
+- one line of skill names. A skill is listed only when the posting names it, the profile skill list has it, and a CV section mentions it
+- whole CV sections, copied word for word: first the ones that mention those skills, then the summary and experience sections. If no section mentions a skill and there is no summary or experience section, all sections are used
+
+CV suggestions come in three fixed kinds: move a section higher; add an example for a listed skill that no experience section mentions, if you have really used it; and note a skill the posting names that your profile does not list, to add only if it is true. None of them writes new CV text.
+
+What this does not catch:
+
+- If the CV is wrong or out of date, so is the letter.
+- A section can be true and still irrelevant, or read badly (for example a list of skills you do not have).
+- Skills are matched by exact name, not by meaning: `Postgres` and `PostgreSQL` are different, and a listed skill counts even if the sentence that mentions it says you are still learning it.
+- The posting title and company are copied as they are written.
+- The letter is always in English and reads like a list of CV entries.
 
 ## Usage
 

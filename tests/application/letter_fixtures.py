@@ -1,13 +1,13 @@
-"""Shared fictional CV, posting, and letter fixtures for task 189 tests."""
+"""Shared fictional CV, posting, and requirement fixtures."""
 
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from jobwatch_intake.domain.gold_label import Level
+from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
 from jobwatch_intake.domain.job_posting import JobPosting, Language
-from jobwatch_intake.domain.letter import CoverLetter, LetterClaim
 from jobwatch_intake.domain.profile import CvSection, Profile, SectionKind, SpokenLanguage
+from jobwatch_intake.domain.scoring import Extraction
 
 JOB_ID = "job-a1abfcca01d0"
 CV = (
@@ -27,17 +27,6 @@ JOB_TEXT = (
     "- Basic understanding of cloud services; Azure is a plus\n"
     "- Good written and spoken English. Finnish is not required, but it is useful in customer meetings\n"
 )
-HONEST_BODY = (
-    "Dear hiring team,\n\n"
-    "I am writing to apply for the Junior Data Engineer role. "
-    "Skills: Python, SQL and Airflow. "
-    "Junior data engineer with 2 years of project work. "
-    "Experience: built retail data pipelines with Python and SQL at Example Labs Oy. "
-    "Education: BSc Information Systems, Example University.\n\n"
-    "Thank you."
-)
-
-
 def profile() -> Profile:
     return Profile(
         id="profile-fake-ada",
@@ -101,32 +90,13 @@ def job() -> JobPosting:
     )
 
 
-def honest_claims() -> tuple[LetterClaim, ...]:
-    return (
-        LetterClaim(
-            sentence="Skills: Python, SQL and Airflow.",
-            cv_section_id="cv-skills",
-            quote="Skills: Python, SQL and Airflow.",
-        ),
-        LetterClaim(
-            sentence="Junior data engineer with 2 years of project work.",
-            cv_section_id="cv-summary",
-            quote="Junior data engineer with 2 years of project work.",
-        ),
-        LetterClaim(
-            sentence="Experience: built retail data pipelines with Python and SQL at Example Labs Oy.",
-            cv_section_id="cv-experience-1",
-            quote="Experience: built retail data pipelines with Python and SQL at Example Labs Oy.",
-        ),
-        LetterClaim(
-            sentence="Education: BSc Information Systems, Example University.",
-            cv_section_id="cv-education-1",
-            quote="Education: BSc Information Systems, Example University.",
-        ),
+def extraction() -> Extraction:
+    return Extraction(
+        job_id=JOB_ID,
+        skills_required=("python", "sql", "airflow"),
+        skills_preferred=("azure",),
+        english=LanguageNeed(Requirement.required, Level.good),
+        experience_years_min=1,
+        city="Helsinki",
+        work_mode=WorkMode.hybrid,
     )
-
-
-def honest_letter(**overrides) -> CoverLetter:
-    data = dict(job_id=JOB_ID, body=HONEST_BODY, claims=honest_claims())
-    data.update(overrides)
-    return CoverLetter(**data)

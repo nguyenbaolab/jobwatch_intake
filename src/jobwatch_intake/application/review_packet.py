@@ -8,8 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from jobwatch_intake.application.suggest_cv import CvEdit
 from jobwatch_intake.domain.application import APPLICATION_ID_PATTERN
+from jobwatch_intake.domain.cv_advice import CvSuggestion
 from jobwatch_intake.domain.fit import FitAssessment
 from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN
 from jobwatch_intake.domain.letter import CoverLetter
@@ -17,11 +17,11 @@ from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.summary import JobSummary
 
 
-CLAIM_CHECK_LIMITATION = (
-    "A claim is accepted only when it restates the whole cited CV section, "
-    "allowing an I or I have lead-in, or when it is one whole item from the profile "
-    "skills or languages lists. "
-    "The reviewer must still read each claim against the CV."
+LETTER_LIMITATION = (
+    "Code assembles the letter from fixed sentences, the posting title and company, and whole CV "
+    "sections copied word for word; no language model writes it. It trusts the CV and the profile "
+    "skill list: it does not check that a section is current or relevant, and a skill is matched "
+    "by name only, not by what the sentence around it says. Read every line."
 )
 
 INTENDED_ACTION = (
@@ -29,6 +29,17 @@ INTENDED_ACTION = (
     "This system does not send the letter and does not open any employer or job-board page. "
     "The person applies outside this system, then may mark the application as submitted."
 )
+
+
+class UnreadableReview(Exception):
+    """A stored review packet is damaged or was written in an older format."""
+
+    def __init__(self, application_id: str):
+        self.application_id = application_id
+        super().__init__(
+            f"review {application_id} was written by an older version or is damaged and cannot be "
+            "shown; prepare the review again"
+        )
 
 
 class InvalidReviewPacket(Exception):
@@ -47,14 +58,14 @@ class ReviewPacket:
     extraction: Extraction
     fit: FitAssessment
     letter: CoverLetter
-    cv_edits: tuple[CvEdit, ...]
+    cv_suggestions: tuple[CvSuggestion, ...]
     draft_id: str
     prepared_at: datetime
     shown_at: datetime | None = None
     disregarded_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "cv_edits", tuple(self.cv_edits))
+        object.__setattr__(self, "cv_suggestions", tuple(self.cv_suggestions))
         errors: list[tuple[str, str]] = []
         if not isinstance(self.application_id, str) or APPLICATION_ID_PATTERN.fullmatch(
             self.application_id

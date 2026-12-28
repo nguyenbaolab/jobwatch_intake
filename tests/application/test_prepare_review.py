@@ -21,8 +21,8 @@ def test_prepare_review_runs_the_full_pipeline_and_stays_draft(tmp_path: Path):
     assert "junior data engineer" in packet.summary.text.lower()
     assert packet.extraction.skills_required == ("python", "sql", "airflow")
     assert packet.fit.score is not None
-    assert packet.letter.claims
-    assert packet.cv_edits
+    assert packet.letter.section_ids
+    assert packet.cv_suggestions
     assert packet.shown is False
     assert application is not None
     assert application.status == ApplicationStatus.draft
