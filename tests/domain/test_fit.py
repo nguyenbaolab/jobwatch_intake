@@ -20,6 +20,12 @@ def test_reason_quote_is_a_verbatim_substring_of_the_job_text():
     assert assessment.reasons[0].quote in TEXT
 
 
+def test_an_assessment_may_have_only_warnings():
+    assessment = FitAssessment.create(JOB_ID, TEXT, (), score=100, warnings=("Nothing to quote.",))
+    assert assessment.reasons == ()
+    assert assessment.warnings == ("Nothing to quote.",)
+
+
 def test_reason_without_a_quote_is_rejected():
     with pytest.raises(InvalidFit, match="quote"):
         FitReason(statement="Looks like a match.", quote="  ")

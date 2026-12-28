@@ -6,7 +6,8 @@ Depends on: domain and the ports. Scoring stays a pure function.
 
 from __future__ import annotations
 
-from jobwatch_intake.application.assess_fit import score_fit
+from dataclasses import replace
+
 from jobwatch_intake.application.draft_letter import DraftLetter
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
@@ -24,6 +25,8 @@ from jobwatch_intake.application.suggest_cv import SuggestCv
 from jobwatch_intake.application.audit import AuditLog
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
+from jobwatch_intake.domain.evidence import verified_evidence
+from jobwatch_intake.domain.fit import score_fit
 from jobwatch_intake.domain.profile import Profile
 
 
@@ -81,6 +84,8 @@ class PrepareReview:
         profile: Profile = self._profiles.load()
         summary = self._summarizer.summarize(job)
         extraction = self._extractor.extract(job)
+        # Only quotes that are really in the posting are kept and stored.
+        extraction = replace(extraction, evidence=verified_evidence(job.text, extraction.evidence))
         fit = score_fit(job, profile, extraction)
         letter = DraftLetter().execute(job, profile, extraction)
         suggestions = SuggestCv().execute(profile, extraction)

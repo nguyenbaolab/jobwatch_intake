@@ -16,14 +16,15 @@ from jobwatch_intake.application.review_packet import (
 )
 from jobwatch_intake.domain.application import APPLICATION_ID_PATTERN
 from jobwatch_intake.domain.cv_advice import CvSuggestion, SuggestionKind
-from jobwatch_intake.domain.fit import FitAssessment, FitReason, InvalidFit
+from jobwatch_intake.domain.evidence import Evidence
+from jobwatch_intake.domain.fit import FitAssessment, FitReason, InvalidFit, ScorePart
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
 from jobwatch_intake.domain.letter import CoverLetter, InvalidLetter
 from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.summary import InvalidSummary, JobSummary
 
 # Raise it when the stored shape changes; older files are then reported, not misread.
-PACKET_FORMAT = 2
+PACKET_FORMAT = 3
 _DAMAGED = (
     AttributeError,
     KeyError,
@@ -82,10 +83,20 @@ def packet_to_dict(packet: ReviewPacket) -> dict[str, object]:
             "city": extraction.city,
             "work_mode": extraction.work_mode.value,
             "deadline": None if extraction.deadline is None else extraction.deadline.isoformat(),
+            "evidence": [
+                {"requirement": item.requirement, "quote": item.quote}
+                for item in extraction.evidence
+            ],
         },
         "fit": {
             "job_id": packet.fit.job_id,
             "score": packet.fit.score,
+            "scoring_version": packet.fit.scoring_version,
+            "breakdown": [
+                {"name": part.name, "points": part.points, "maximum": part.maximum}
+                for part in packet.fit.breakdown
+            ],
+            "warnings": list(packet.fit.warnings),
             "reasons": [
                 {"statement": reason.statement, "quote": reason.quote}
                 for reason in packet.fit.reasons
@@ -144,6 +155,10 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
             city=extraction_raw.get("city") if isinstance(extraction_raw.get("city"), str) else None,
             work_mode=WorkMode(str(extraction_raw.get("work_mode", "unspecified"))),
             deadline=deadline,
+            evidence=tuple(
+                Evidence(requirement=str(item["requirement"]), quote=str(item["quote"]))
+                for item in extraction_raw["evidence"]
+            ),
         ),
         fit=FitAssessment(
             job_id=str(fit_raw["job_id"]),
@@ -153,6 +168,16 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
                 if isinstance(item, dict)
             ),
             score=fit_raw.get("score") if isinstance(fit_raw.get("score"), int) else None,
+            breakdown=tuple(
+                ScorePart(
+                    name=str(item["name"]),
+                    points=int(item["points"]),
+                    maximum=int(item["maximum"]),
+                )
+                for item in fit_raw["breakdown"]
+            ),
+            warnings=tuple(str(item) for item in fit_raw["warnings"]),
+            scoring_version=int(fit_raw["scoring_version"]),
         ),
         letter=CoverLetter(
             job_id=str(letter_raw["job_id"]),

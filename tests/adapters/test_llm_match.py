@@ -7,9 +7,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
-from jobwatch_intake.adapters.outbound.fit_assessor import ExtractThenScoreAssessor
 from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor, parse_extraction
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer, parse_summary
+from jobwatch_intake.domain.fit import score_fit
 from jobwatch_intake.domain.gold_label import Level
 from jobwatch_intake.domain.job_posting import JobPosting, Language
 from jobwatch_intake.domain.profile import CvSection, Profile, SectionKind, SpokenLanguage
@@ -99,9 +99,10 @@ def test_llm_adapters_summarize_extract_and_score_without_the_network():
     summary = LlmJobSummarizer(summary_llm).summarize(job)
     extractor = LlmJobExtractor(extract_llm)
     extraction = extractor.extract(job)
-    assessment = ExtractThenScoreAssessor(extractor).assess(job, _profile())
+    assessment = score_fit(job, _profile(), extraction)
     assert summary.job_id == job.id
     assert extraction.english.requirement.value == "required"
     assert assessment.score == 100
+    assert assessment.warnings == ()
     for reason in assessment.reasons:
         assert reason.quote in job.text

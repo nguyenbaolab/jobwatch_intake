@@ -65,7 +65,7 @@ The review screen shows:
 
 - what the system intends to do
 - the saved posting, summary, and extracted requirements
-- the fit score and each reason, with a quote from the posting
+- the fit score, the points of each part, warnings, and each reason with a quote from the posting
 - the draft letter and the list of CV sections copied into it
 - the CV suggestions
 - the known limitation of the letter
@@ -73,6 +73,14 @@ The review screen shows:
 Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
 
 **Mark as submitted** rebuilds the letter from the current CV, profile, and posting. If the result differs from the letter you reviewed, the button refuses and the status stays `draft`; prepare the review again. A review packet written by an older version is listed on the start page as one that cannot be shown.
+
+## Fit score
+
+Code computes the score from the extracted requirements and the profile: required skills 50, required languages 25, experience 15, location 10. A required language that is missing or below the stated level keeps the score at 59 or less, under the threshold of 60. These numbers are first guesses; each stored review records the `scoring_version` that produced it.
+
+The model also returns the posting words it read each requirement from. Code keeps a quote only when those words are in the posting (letter case and white space are ignored; there is no fuzzy matching), and shows the posting's own wording. A statement with a quote is a reason. A statement without one, and a part that counted in full because the posting stated nothing, are warnings. A missing quote never changes the score.
+
+What this does not catch: a quote can be real and still not say what the model claims, and a requirement the model never reported is not scored at all.
 
 ## Letter and CV suggestions
 

@@ -11,7 +11,6 @@ from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.echo_gold import EchoGoldExtractor
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
-from jobwatch_intake.adapters.outbound.fit_assessor import ExtractThenScoreAssessor
 from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
@@ -116,7 +115,3 @@ def make_review_app(data_dir: Path):
         ),
         DisregardReview(reviews, clock, applications),
     )
-
-
-def make_fit_assessor(real_llm: bool = False) -> ExtractThenScoreAssessor:
-    return ExtractThenScoreAssessor(LlmJobExtractor(make_pipeline_llm(real_llm)))

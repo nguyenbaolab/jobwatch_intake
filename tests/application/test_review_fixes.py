@@ -4,7 +4,6 @@ Depends on: application, adapters, and domain.
 """
 
 import json
-from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -18,7 +17,6 @@ from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfil
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
 from jobwatch_intake.adapters.outbound.llm_summarizer import InvalidSummaryOutput, parse_summary
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
-from jobwatch_intake.application.assess_fit import score_fit
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
     ApproveFromReview,
@@ -28,20 +26,8 @@ from jobwatch_intake.application.review import (
 )
 from jobwatch_intake.application.tracker import ApproveSubmit, OpenApplication, UpdateApplication
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
-from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
-from jobwatch_intake.domain.job_posting import JobPosting, Language
 from jobwatch_intake.domain.letter import InvalidLetter
-from jobwatch_intake.domain.scoring import Extraction
-from tests.application.letter_fixtures import profile
 from tests.review_setup import make_prepare, prepared, save_example_job
-
-WHEN = datetime(2026, 11, 22, 16, 58, 6, tzinfo=timezone.utc)
-FINNISH_TEXT = (
-    "Etsimme ohjelmistokehittäjää tiimiimme Tampereelle.\n"
-    "Tehtävä edellyttää suomen kielen taitoa.\n"
-    "Työ on toimistolla Tampereella. Haku päättyy 10. joulukuuta 2026. "
-    "Tarjoamme perehdytyksen ja mahdollisuuden työskennellä kokeneiden kollegoiden kanssa."
-)
 
 
 def test_summary_keeps_nodejs_and_counts_list_items():
@@ -51,45 +37,6 @@ def test_summary_keeps_nodejs_and_counts_list_items():
     assert "Node. js" not in kept
     with pytest.raises(InvalidSummaryOutput, match="got 2"):
         parse_summary(json.dumps({"sentences": ["Node.js role.", "Apply soon."]}))
-
-
-def test_fit_quotes_use_word_boundaries_and_do_not_invent_a_prefix():
-    posting = JobPosting(
-        id="job-aaaaaaaaaaaa",
-        source="example-board",
-        url="https://example.invalid/jobs/fi",
-        language=Language.fi,
-        title="Ohjelmistokehittäjä",
-        company="Example Oy",
-        location="Tampere",
-        published_at=date(2026, 11, 16),
-        deadline=date(2026, 12, 10),
-        text=FINNISH_TEXT,
-        captured_at=WHEN,
-    )
-    extraction = Extraction(
-        job_id=posting.id,
-        skills_required=("r",),
-        finnish=LanguageNeed(Requirement.required, Level.fluent),
-        english=LanguageNeed(Requirement.not_mentioned, Level.unspecified),
-        experience_years_min=1,
-        city="Tampere",
-        work_mode=WorkMode.onsite,
-    )
-    assessment = score_fit(posting, profile(), extraction)
-    quotes = [reason.quote for reason in assessment.reasons]
-    assert "r" not in quotes
-    assert all(quote in posting.text for quote in quotes)
-    assert all(quote != FINNISH_TEXT[:40].strip() for quote in quotes)
-    language_reasons = [
-        reason
-        for reason in assessment.reasons
-        if "required language is missing" in reason.statement.lower()
-    ]
-    assert language_reasons
-    assert language_reasons[0].quote == "Tehtävä edellyttää suomen kielen taitoa."
-    assert language_reasons[0].quote != "Tampere"
-    assert "Tampere" not in language_reasons[0].quote
 
 
 def test_prepare_does_not_overwrite_a_submitted_draft(tmp_path: Path):

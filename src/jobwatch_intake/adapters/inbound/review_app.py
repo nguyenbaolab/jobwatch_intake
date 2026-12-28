@@ -33,6 +33,7 @@ from jobwatch_intake.domain.application import (
     SubmitRequiresUserApproval,
 )
 from jobwatch_intake.domain.cv_advice import SuggestionKind
+from jobwatch_intake.domain.fit import FIT_THRESHOLD, FitAssessment
 from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import InvalidProfile
 
@@ -112,17 +113,51 @@ def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, 
     return _page("Jobwatch review", body)
 
 
-def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
-    job = view.job
-    packet = view.packet
-    extraction = packet.extraction
+def render_fit(fit: FitAssessment) -> str:
+    """The score, the points of each part, what to check by hand, and the quoted reasons."""
+    verdict = ""
+    if fit.score is not None:
+        side = "meets" if fit.score >= FIT_THRESHOLD else "is below"
+        verdict = f" It {side} the threshold of {FIT_THRESHOLD}."
+    parts = "".join(
+        f"<tr><td>{escape(part.name)}</td><td>{escape(part.points)} / {escape(part.maximum)}</td></tr>"
+        for part in fit.breakdown
+    )
+    total = sum(part.points for part in fit.breakdown)
+    capped = ""
+    if fit.score is not None and total > fit.score:
+        capped = (
+            f"<p>The parts add up to {escape(total)}. A missing required language "
+            f"caps the score at {escape(fit.score)}.</p>"
+        )
+    warnings = ""
+    if fit.warnings:
+        items = "".join(f"<li>{escape(warning)}</li>" for warning in fit.warnings)
+        warnings = f"<div class='warn'><h3>Warnings: check these yourself</h3><ul>{items}</ul></div>"
     reasons = "".join(
         "<tr>"
         f"<td>{escape(reason.statement)}</td>"
         f"<td><blockquote>{escape(reason.quote)}</blockquote></td>"
         "</tr>"
-        for reason in packet.fit.reasons
+        for reason in fit.reasons
+    ) or "<tr><td colspan=2>No reason could be quoted from the posting.</td></tr>"
+    return (
+        f"<p>Score: <strong>{escape(fit.score)}</strong> / 100.{verdict} "
+        f"Scoring version {escape(fit.scoring_version)}.</p>"
+        "<table><thead><tr><th>Part</th><th>Points</th></tr></thead>"
+        f"<tbody>{parts}</tbody></table>"
+        f"{capped}{warnings}"
+        "<p>Each reason quotes the saved posting. A quote shows where the requirement was read, "
+        "not that it was read correctly.</p>"
+        "<table><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead>"
+        f"<tbody>{reasons}</tbody></table>"
     )
+
+
+def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
+    job = view.job
+    packet = view.packet
+    extraction = packet.extraction
     section_rows = []
     for section_id in packet.letter.section_ids:
         try:
@@ -208,8 +243,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <section>
 <h2>Fit score and reasons</h2>
-<p>Score: <strong>{escape(packet.fit.score)}</strong> / 100. Each reason quotes the saved posting.</p>
-<table><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead><tbody>{reasons}</tbody></table>
+{render_fit(packet.fit)}
 </section>
 <section>
 <h2>Draft letter</h2>

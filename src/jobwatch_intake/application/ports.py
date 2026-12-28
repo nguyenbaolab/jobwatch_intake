@@ -11,7 +11,6 @@ from typing import Protocol, Sequence
 
 from jobwatch_intake.application.review_packet import ReviewPacket
 from jobwatch_intake.domain.application import Application
-from jobwatch_intake.domain.fit import FitAssessment
 from jobwatch_intake.domain.gold_label import GoldLabel
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import CoverLetter
@@ -24,7 +23,6 @@ __all__ = [
     "ApplicationRepository",
     "Clock",
     "DraftRepository",
-    "FitAssessor",
     "IdempotencyRecord",
     "IdempotencyStore",
     "JobExtractor",
@@ -127,11 +125,6 @@ class JobExtractor(Protocol):
 class JobSummarizer(Protocol):
     def summarize(self, job: JobPosting) -> JobSummary:
         """Return a short summary of one saved posting. Raise LlmError when it cannot."""
-
-
-class FitAssessor(Protocol):
-    def assess(self, job: JobPosting, profile: Profile) -> FitAssessment:
-        """Score fit and give reasons that quote the posting."""
 
 
 class ReviewRepository(Protocol):

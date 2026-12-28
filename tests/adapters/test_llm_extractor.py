@@ -198,3 +198,39 @@ def test_bad_deadline_is_rejected():
     broken = VALID_JSON.replace('"2026-12-15"', '"15 December 2026"')
     with pytest.raises(InvalidExtractionOutput, match="deadline"):
         LlmJobExtractor(FakeLlm(reply=broken)).extract(_job())
+
+
+def _with_evidence(evidence: str):
+    reply = VALID_JSON.rstrip().removesuffix("}") + ', "evidence": ' + evidence + "}"
+    llm = FakeLlm(reply=reply)
+    return llm, LlmJobExtractor(llm).extract(_job())
+
+
+def test_evidence_quotes_are_read_per_requirement():
+    _llm, extraction = _with_evidence(
+        '{"skills": {"Python": "Python and SQL", "sql": null}, "english": "spoken English", '
+        '"city": "Helsinki", "swedish": null}'
+    )
+    assert {item.requirement: item.quote for item in extraction.evidence} == {
+        "skill:python": "Python and SQL",
+        "english": "spoken English",
+        "city": "Helsinki",
+    }
+
+
+@pytest.mark.parametrize(
+    "evidence", ("null", '"Python and SQL"', "[1, 2]", '{"skills": ["python"], "city": 5}', "{}")
+)
+def test_misshapen_evidence_never_fails_the_extraction(evidence: str):
+    llm, extraction = _with_evidence(evidence)
+    assert extraction.evidence == ()
+    assert extraction.city == "Helsinki"
+    assert len(llm.calls) == 1
+
+
+def test_the_prompt_asks_for_quotes_copied_from_the_posting():
+    llm = FakeLlm(reply=VALID_JSON)
+    LlmJobExtractor(llm).extract(_job())
+    user = llm.calls[0][-1].content
+    assert "evidence" in user
+    assert "character for character" in user
