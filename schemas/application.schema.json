@@ -1,0 +1,13 @@
+{
+  "title": "Application",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "job_id", "status", "created_at", "updated_at"],
+  "properties": {
+    "id": {"type": "string"},
+    "job_id": {"type": "string"},
+    "status": {"enum": ["draft", "submitted", "interview", "rejected", "offer"]},
+    "created_at": {"type": "string"},
+    "updated_at": {"type": "string"}
+  }
+}

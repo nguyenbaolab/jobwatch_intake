@@ -1,6 +1,6 @@
 """Layer: domain.
 Role: Compare one gold label with one extraction and total the scores.
-Depends on: the standard library and domain.gold_label.
+Depends on: the standard library, domain.evidence, and domain.gold_label.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from datetime import date
 from fractions import Fraction
 from typing import Optional, Sequence
 
+from jobwatch_intake.domain.evidence import Evidence
 from jobwatch_intake.domain.gold_label import (
     GoldLabel,
     LanguageNeed,
@@ -50,8 +51,11 @@ class Extraction:
     city: Optional[str] = None
     work_mode: WorkMode = WorkMode.unspecified
     deadline: Optional[date] = None
+    # Posting words the extractor points to. They are checked before use and are not scored by eval.
+    evidence: tuple[Evidence, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "evidence", tuple(self.evidence))
         object.__setattr__(self, "skills_required", tuple(self.skills_required))
         object.__setattr__(self, "skills_preferred", tuple(self.skills_preferred))
 

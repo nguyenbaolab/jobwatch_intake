@@ -1,13 +1,14 @@
 # Architecture
 
-Three layers. An arrow is a dependency: an outer layer knows an inner layer, and an inner layer does not know an outer layer. `composition.py` is the only place that knows both the use case and a concrete adapter. `__main__.py` is the only module allowed to import composition.
+Dependencies point inward: an outer layer knows an inner layer, and an inner layer does not know an outer one. `composition.py` is the only place that knows both the use cases and the concrete adapters. `__main__.py` is the only module allowed to import it.
 
 ## Layers
 
 ```mermaid
 flowchart TB
   mainNode["__main__.py"] --> composition["composition.py"]
-  composition --> inbound["adapters inbound"]
+  mainNode --> inbound["adapters inbound"]
+  composition --> inbound
   composition --> outbound["adapters outbound"]
   composition --> application["application"]
   inbound --> application
@@ -17,19 +18,89 @@ flowchart TB
   application --> domain
 ```
 
-Outbound does not import inbound, and inbound does not import outbound. Domain uses only the standard library. Application does not use Pydantic and does not import an adapter.
+`tests/test_architecture.py` reads every import with `ast` and holds these rules:
+
+- `domain` imports the standard library and `domain`. `application` imports those and `application`. Both are allow lists, so a new third-party package fails without anyone naming it.
+- Neither inner layer imports a module that reaches the network, a database, or another process.
+- Inbound and outbound adapters do not import each other.
+- Only `__main__.py` imports `composition`.
+- Only `application/tracker.py` builds a `UserApproval`, the proof needed to set `submitted`.
+- `application` holds no prompt text.
+
+## Where the language model is
+
+It does two things: summarize a posting and extract its requirements. Both ports (`JobSummarizer`, `JobExtractor`) are implemented in `adapters/outbound`, which holds the prompts and the reply parsing. The model never sees the CV, and it writes no sentence about the person: the letter and the CV suggestions are pure functions in `domain`, and so is the score. The suggestions and score reasons do carry skill and city names the model extracted, in quotation marks; `llm_extractor.py` refuses a name that is long or reads like a sentence.
+
+## Preparing a review
+
+`demo` and `prepare` run the same use case. `demo` uses a scripted fake model and the fictional example files; `prepare` uses the configured model and your own files.
+
+```mermaid
+sequenceDiagram
+  participant CLI as cli or demo
+  participant UC as PrepareReview
+  participant Repo as job and profile repositories
+  participant LLM as summarizer and extractor ports
+  participant Domain as domain
+  participant Store as applications, drafts, reviews
+
+  CLI->>UC: execute(job_id)
+  UC->>Repo: get posting, load profile
+  UC->>LLM: summarize
+  alt summary fails
+    LLM-->>UC: LlmError, kept as summary_error
+  end
+  UC->>LLM: extract
+  alt extraction fails
+    LLM-->>UC: LlmError
+    UC-->>CLI: stop, nothing stored
+  end
+  UC->>Domain: verified_evidence, score_fit, compose_letter, suggest_cv_changes
+  Note over UC,Domain: a failed suggestion step is kept as suggestions_error
+  UC->>Store: open draft application, save letter, save review packet
+```
+
+An application that is no longer a draft is left as it is, with its stored review.
+
+## Review and submit
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Screen as review_app
+  participant UC as review use cases
+  participant Domain as domain
+
+  User->>Screen: GET /applications/id
+  Screen->>UC: MarkReviewShown, LoadReview
+  User->>Screen: POST submit with CSRF token
+  Screen->>UC: ApproveFromReview
+  UC->>Domain: compose_letter again, and fingerprint the current posting and profile
+  alt the letter or a fingerprint differs, or the draft was disregarded
+    UC-->>Screen: refused, status stays draft
+  else
+    UC->>Domain: approve_submit with UserApproval
+    UC-->>Screen: submitted, one audit row
+  end
+```
+
+The button records a status. No code sends a letter or opens an employer page.
+
+A review packet stores a fingerprint of the posting (title, company, location, URL, language, deadline, publication date, text; not `captured_at`) and of the profile (skills, languages, years, location, sections, CV text). When either differs, the screen says the review is out of date and hides the submit button, and a submit request gets 409.
+
+## Eval
+
+`EvaluateExtractor` joins gold labels and predictions by `job_id` and calls `domain.scoring`. A `PredictionSource` is given job ids only, never a label. The three sources are the fake extractors, a directory of prediction files, and `ExtractorPredictions`, which runs the `JobExtractor` port over saved postings. The rules are in [EVAL_RULES.md](EVAL_RULES.md).
 
 ## Saving one posting
 
 ```mermaid
 sequenceDiagram
-  actor User as User
+  actor User
   participant CLI as cli.run
   participant Reader as draft_reader
   participant DTO as JobDraftDTO
   participant UC as SaveJob
-  participant Clock as Clock
-  participant Domain as JobPosting
   participant Repo as JobRepository
 
   User->>CLI: python -m jobwatch_intake file --out directory
@@ -38,26 +109,18 @@ sequenceDiagram
     Reader-->>CLI: DraftError, OSError, or UnicodeDecodeError
     CLI-->>User: stderr, exit 2
   else draft read
-    Reader-->>CLI: dict
     CLI->>DTO: model_validate
     alt shape error
-      DTO-->>CLI: ValidationError
       CLI-->>User: every shape error, exit 1
     else shape ok
       CLI->>UC: execute(SaveJobCommand)
-      UC->>Clock: now
-      UC->>Domain: build JobPosting
       alt business rule fails
-        Domain-->>CLI: InvalidJobPosting
+        UC-->>CLI: InvalidJobPosting
         CLI-->>User: every business error, exit 1
       else already saved and no --force
-        UC->>Repo: exists then locate
-        UC-->>CLI: exists
         CLI-->>User: Already saved, exit 0
-      else new write or --force
+      else
         UC->>Repo: save
-        Repo-->>UC: path
-        UC-->>CLI: saved
         CLI-->>User: Saved, exit 0
       end
     end
@@ -66,47 +129,79 @@ sequenceDiagram
 
 ## Each file
 
-| Path | Layer | One-line job | Depends on | Used by |
-|---|---|---|---|---|
-| `src/jobwatch_intake/__init__.py` | package | Marks the Python package | nothing | the installer |
-| `src/jobwatch_intake/__main__.py` | composition | Calls the CLI with the wired use case | cli, composition | `python -m jobwatch_intake` |
-| `src/jobwatch_intake/composition.py` | composition | Builds the JSON store and the system clock, and passes them to SaveJob | application, adapters.outbound | `__main__.py` |
-| `src/jobwatch_intake/domain/__init__.py` | domain | Marks the package | nothing | |
-| `src/jobwatch_intake/domain/job_posting.py` | domain | JobPosting, Language, make_job_id, posting rules | standard library | application, adapters, tests |
-| `src/jobwatch_intake/domain/gold_label.py` | domain | GoldLabel, LanguageNeed, the enums, label rules | standard library, job_posting | label DTO, tests |
-| `src/jobwatch_intake/application/__init__.py` | application | Marks the package | nothing | |
-| `src/jobwatch_intake/application/ports.py` | application | JobRepository and Clock, as Protocols | domain | SaveJob |
-| `src/jobwatch_intake/application/save_job.py` | application | Builds a posting, saves it once, reports saved or exists | domain, ports | composition, cli |
-| `src/jobwatch_intake/adapters/__init__.py` | adapters | Marks the package | nothing | |
-| `src/jobwatch_intake/adapters/inbound/__init__.py` | adapters.inbound | Marks the package | nothing | |
-| `src/jobwatch_intake/adapters/inbound/draft_reader.py` | adapters.inbound | Reads a draft file into a dict | standard library | cli |
-| `src/jobwatch_intake/adapters/inbound/dto.py` | adapters.inbound | JobDraftDTO and GoldLabelFileDTO | pydantic, domain, application | cli, make_schemas, tests |
-| `src/jobwatch_intake/adapters/inbound/cli.py` | adapters.inbound | argparse, messages, exit codes 0, 1, and 2 | draft_reader, dto, application, domain | `__main__.py` |
-| `src/jobwatch_intake/adapters/outbound/__init__.py` | adapters.outbound | Marks the package | nothing | |
-| `src/jobwatch_intake/adapters/outbound/json_job_repository.py` | adapters.outbound | Writes `data/jobs/<id>.json` through a temp file, then os.replace | domain, stored_job_dto | composition |
-| `src/jobwatch_intake/adapters/outbound/stored_job_dto.py` | adapters.outbound | JSON shape of a saved posting | pydantic, domain | JSON store, make_schemas |
-| `src/jobwatch_intake/adapters/outbound/system_clock.py` | adapters.outbound | UTC, rounded to the second | standard library | composition |
-| `tools/make_schemas.py` | tool | Writes `schemas/*.schema.json` from the two DTOs | the DTOs | a person writing labels |
-| `tests/test_architecture.py` | test | Scans imports and rejects a dependency that points outward | standard library | pytest |
-| `tests/domain/` | test | Posting and label rules, no files | domain | pytest |
-| `tests/application/` | test | SaveJob with a fake store and a fixed clock | application, domain | pytest |
-| `tests/adapters/` | test | Draft file, JSON file, DTOs, exit codes | adapters, domain | pytest |
+Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
+
+| Path | One-line job |
+|---|---|
+| `__main__.py` | Picks the command and hands it the wired parts |
+| `composition.py` | Builds the adapters and use cases |
+| `domain/job_posting.py` | `JobPosting`, its rules, and `make_job_id` |
+| `domain/gold_label.py` | `GoldLabel`, the language and work-mode enums, label rules |
+| `domain/scoring.py` | `Extraction` and the eval comparison |
+| `domain/profile.py` | `Profile` and CV sections; each section is a verbatim part of the CV |
+| `domain/evidence.py` | Keeps a quote only when the posting says it |
+| `domain/fit.py` | The 50/25/15/10 score, its parts, reasons, warnings, `SCORING_VERSION` |
+| `domain/letter.py` | Selects CV sections and assembles the letter |
+| `domain/cv_advice.py` | Three kinds of fixed CV advice |
+| `domain/summary.py` | `JobSummary` |
+| `domain/fingerprint.py` | Fingerprints of the posting and the profile a review was made from |
+| `domain/application.py` | Application status and the only path to `submitted` |
+| `application/ports.py` | The Protocols for stores, clock, model steps, and prediction sources |
+| `application/llm.py` | LLM message types, the client Protocol, `LlmError` |
+| `application/save_job.py` | Save one posting once |
+| `application/load_profile.py` | Load the profile through its port |
+| `application/prepare_review.py` | The pipeline above |
+| `application/draft_letter.py`, `suggest_cv.py`, `save_letter.py` | The letter, suggestion, and draft-storing steps |
+| `application/review_packet.py` | What a review holds, including what is missing |
+| `application/review.py` | Load, mark shown, disregard, submit |
+| `application/tracker.py` | Open an application, change status, approve submit |
+| `application/idempotency.py`, `audit.py` | Replay a repeated write; status-change rows |
+| `application/evaluate_extractor.py` | Eval, and running an extractor over saved postings |
+| `adapters/inbound/cli.py` | Save, `eval`, `labels check`, `prepare`: arguments, messages, exit codes |
+| `adapters/inbound/demo.py` | The one-command demo and the local server |
+| `adapters/inbound/review_app.py` | The review screen (127.0.0.1, CSRF, Host check, no framing) |
+| `adapters/inbound/draft_reader.py`, `dto.py`, `gold_reader.py` | Read drafts and label files |
+| `adapters/outbound/openai_llm.py` | OpenAI-style chat completions over `urllib` |
+| `adapters/outbound/llm_prompt.py`, `llm_json.py` | Data markers, one retry, JSON parsing |
+| `adapters/outbound/llm_summarizer.py`, `llm_extractor.py` | The two model steps |
+| `adapters/outbound/demo_fake_llm.py`, `fake_llm.py` | Fake models for the demo and tests |
+| `adapters/outbound/fake_extractors.py`, `json_predictions.py` | Eval prediction sources |
+| `adapters/outbound/json_*_repository.py`, `json_idempotency_store.py`, `json_audit_log.py` | JSON files |
+| `adapters/outbound/stored_*_dto.py` | The stored JSON shapes |
+| `adapters/outbound/atomic_json.py`, `system_clock.py` | Atomic write; UTC clock |
+
+Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tools/make_schemas.py` writes two of the files in `schemas/`.
+
+## Data directory
+
+```
+<data>/
+  profile.json        your CV and skill list
+  jobs/               one saved posting per file
+  applications/       status of each application
+  drafts/             letter drafts
+  reviews/            review packets (format 5)
+  idempotency.json    repeated-submit records
+  audit.jsonl         status changes, without CV or letter text
+```
+
+A review packet written in an older format is listed as one that cannot be shown; prepare it again.
 
 ## Decisions
 
-Domain does not use Pydantic. Pydantic checks shape: the field is present, the type, an ISO date, the language code, and an unknown field. Business rules (length, url, id, deadline, skills, language level, years) stay in the domain and raise `InvalidJobPosting` or `InvalidGoldLabel` with every error from that pass. Changing the shape check does not change the business rules.
+Domain does not use Pydantic. Pydantic checks shape: a field is present, its type, an ISO date, an unknown field. Business rules stay in the domain and raise their own errors.
 
-Ports are `typing.Protocol`. The use case needs a store and a clock, and it does not need to know whether those are a JSON file and the real clock. Tests pass an in-memory store and a fixed time. No dependency-injection framework is required.
+Ports are `typing.Protocol`. Tests pass in-memory or scripted versions, and no dependency-injection framework is needed.
 
-Files are written atomically. The bytes go to a temporary file in the same directory, then `os.replace` renames it over the real file. A crash mid-write can spoil only the temporary file, and it does not leave a half-written JSON file. After the rename, no `.tmp` file remains.
+Files are written atomically: a temporary file in the same directory, then `os.replace`. The audit log is the exception; it is only appended to.
 
-The id comes from the normalized URL: strip both ends, drop the `#` fragment, drop a trailing `/`, lowercase, then take the first 12 hex characters of SHA-256 with the prefix `job-`. The same link is always the same id, including a different letter case or a different fragment. A second run therefore does not create a second copy. With no URL, the key is `company|title|first 500 characters of text`, also lowercased.
+The `job_id` comes from the normalized URL (strip, drop the `#` fragment and a trailing `/`, lowercase), as the first 12 hex characters of SHA-256 with the prefix `job-`. With no URL the key is `company|title|first 500 characters of text`, lowercased. Gold labels are joined on this id, so it must not change.
 
 ## Adding another store
 
 Postgres, for example, without editing the domain:
 
-1. Write `PostgresJobRepository` in `adapters/outbound`. Implement the three `JobRepository` operations: `exists`, `locate`, and `save`. `locate` returns a string for the CLI to print (it can be the id in the table).
-2. Leave `SaveJob`, `ports.py`, and the CLI as they are. The use case does not know SQL.
-3. Change `composition.py` so it builds the new repository instead of `JsonJobRepository`. That is the only file that changes when the store changes.
-4. Run `python -m pytest -q`. The application tests still use the fake store, so a database is not required to see that the use case is still correct.
+1. Write `PostgresJobRepository` in `adapters/outbound` with the `JobRepository` operations `exists`, `locate`, `save`, and `get`. `get` raises `UnreadableJob` when a stored row cannot be read.
+2. Leave the use cases, `ports.py`, and the command line as they are.
+3. Change `composition.py` to build the new repository.
+4. Run `python -m pytest -q`.

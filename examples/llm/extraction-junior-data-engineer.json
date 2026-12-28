@@ -1,0 +1,24 @@
+{
+  "skills_required": ["python", "sql", "airflow"],
+  "skills_preferred": ["azure"],
+  "finnish": {"requirement": "preferred", "level": "unspecified"},
+  "swedish": {"requirement": "not_mentioned", "level": "unspecified"},
+  "english": {"requirement": "required", "level": "good"},
+  "experience_years_min": 1,
+  "city": "Helsinki",
+  "work_mode": "hybrid",
+  "deadline": "2026-12-15",
+  "evidence": {
+    "skills": {
+      "python": "Python and SQL, at least 1 year of experience from work or serious projects",
+      "sql": "Python and SQL, at least 1 year of experience from work or serious projects",
+      "airflow": "You will join a team of five and work with Python, SQL and Airflow on a daily basis."
+    },
+    "finnish": "Finnish is not required, but it is useful in customer meetings",
+    "swedish": null,
+    "english": "Good written and spoken English.",
+    "experience_years_min": "at least 1 year of experience from work or serious projects",
+    "city": "Junior Data Engineer, Example Analytics Oy, Helsinki (hybrid)",
+    "work_mode": "Hybrid work, two office days per week in Helsinki"
+  }
+}

@@ -9,11 +9,14 @@ description = "Take in a raw job posting for Jobwatch."
 requires-python = ">=3.10"
 dependencies = [
     "pydantic>=2",
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "httpx",
 ]
 
 [tool.setuptools.packages.find]

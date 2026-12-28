@@ -1,93 +1,109 @@
-# EVAL_RULES — Luật chấm extractor (v0.1)
+# EVAL_RULES: how an extractor is scored (v0.1)
 
-Trạng thái: runner đã có code trong domain/scoring.py và lệnh eval. File này vẫn là luật chấm.
-Mọi mục "Đề xuất" cần tôi duyệt: đánh [x] khi đồng ý, sửa nếu không.
+The rules below are what `python -m jobwatch_intake eval` does. The formulas are in `domain/scoring.py`; the join is in `application/evaluate_extractor.py`. A box marked [x] is a rule the author approved.
 
-## 1. Đầu vào
+## Running it
 
-- **Gold:** mỗi tin một file JSON, đúng định dạng `GoldLabel` (`domain/gold_label.py`).
-- **Prediction (output extractor):** mỗi tin một file `predictions/<job_id>.json`.
-  Cùng tên trường với các trường được chấm ở mục 3. Không có `labeler`, `labeled_at`, `notes`.
-  - [x] Đề xuất: khi prediction thiếu key, lấy default giống `GoldLabelFileDTO`. DTO đó là class mới ở outbound, vì outbound không được import inbound.
-  - Lý do: một nguồn sự thật cho "giá trị rỗng"; extractor không bị phạt chỉ vì bỏ key.
+```powershell
+# One of the three fake extractors of section 8, to check the scorer itself
+python -m jobwatch_intake eval --labels examples/labels --fake gold
 
-## 2. Ghép gold với prediction
+# Prediction files that something else produced
+python -m jobwatch_intake eval --labels data/labels --predictions data/predictions
 
-- [x] Ghép theo `job_id`, không theo thứ tự file.
-- [x] Gold có, prediction **không có**: mọi trường của tin đó tính **SAI**, vẫn nằm trong mẫu số.
-  Runner liệt kê tin đó trong mục `missing_predictions`.
-  - Lý do: extractor bỏ cả tin là lỗi thật; loại khỏi mẫu số sẽ làm điểm đẹp giả.
-- [x] Prediction có, gold **không có**: bỏ qua khi tính điểm, liệt kê trong `unlabeled_predictions`.
+# The model extractor, run now over saved postings (JOBWATCH_LLM_BASE_URL, JOBWATCH_LLM_MODEL)
+python -m jobwatch_intake eval --labels data/labels --extractor llm --jobs data/jobs
+```
 
-## 3. Trường được chấm và quy tắc so sánh
+`--labels` is always needed, and exactly one of `--fake`, `--predictions`, or `--extractor`. If any label file is bad, the command names every bad file, scores nothing, and exits 1. `python -m jobwatch_intake labels check data/labels` runs the same check on its own.
 
-| Trường | Kiểu | Quy tắc |
+The `--predictions` and `--jobs` directories may not be the label directory or a folder inside it. An extractor is given job ids only, never a label. The model extractor reads `<jobs>/<job_id>.json` for each labeled posting; the CV is not sent to the model.
+
+## 1. Inputs
+
+- **Gold:** one JSON file per posting, in the `GoldLabel` shape (`domain/gold_label.py`). See [LABELING.md](LABELING.md).
+- **Prediction:** one file `<predictions>/<job_id>.json` per posting, with the field names of the scored fields in section 3. It has no `labeler`, `labeled_at`, or `notes`. A `job_id` key is allowed and must match the file name.
+  - [x] A missing key takes the same default as in a gold label. The reader is a separate class in the outbound adapters (`json_predictions.py`), because outbound does not import inbound; a test keeps the two shapes the same.
+  - Reason: one meaning of "empty", and an extractor is not punished only for leaving a key out.
+  - A file that is not JSON, has an unknown key, or has a value of the wrong type is listed under `failed_predictions`, and its posting counts as missing. A value that has the right type but breaks a label rule (for example 99 years) is kept and scored.
+
+## 2. Joining gold and prediction
+
+- [x] Join on `job_id`, not on file order.
+- [x] Gold with **no** prediction: every field of that posting is **wrong** and stays in the denominator. The posting is listed under `missing_predictions`.
+  - Reason: dropping a whole posting is a real extractor failure; leaving it out of the denominator would inflate the score.
+- [x] A prediction with **no** gold is not scored; it is listed under `unlabeled_predictions`.
+- With `--extractor llm`, a posting that is not saved, cannot be read, or gets no valid model reply is listed under `failed_predictions` with the reason, and the other postings are still run. The command exits 0: the report is complete, and the failures count as wrong.
+
+## 3. Scored fields and comparison
+
+| Field | Type | Rule |
 |---|---|---|
-| `experience_years_min` | int hoặc null | exact match |
-| `city` | str hoặc null | `strip()` + `lower()` hai bên rồi so bằng |
+| `experience_years_min` | int or null | exact match |
+| `city` | str or null | `strip()` and `lower()` on both sides, then equal |
 | `work_mode` | enum | exact match |
-| `deadline` | date hoặc null | exact match (so ngày, ISO `YYYY-MM-DD`) |
+| `deadline` | date or null | same date (ISO `YYYY-MM-DD`) |
 | `finnish.requirement`, `swedish.requirement`, `english.requirement` | enum | exact match |
 | `finnish.level`, `swedish.level`, `english.level` | enum | exact match |
-| `skills_required`, `skills_preferred` | list[str] | chuẩn hoá từng phần tử (`strip` + `lower`), chuyển sang **set**, so set |
+| `skills_required`, `skills_preferred` | list[str] | `strip()` and `lower()` each item, then compare as **sets** |
 
-**Không chấm:** `job_id` (dùng để ghép), `labeler`, `labeled_at`, `notes`.
+**Not scored:** `job_id` (used to join), `labeler`, `labeled_at`, `notes`, and the evidence quotes the model extractor returns.
 
-- [x] Ngôn ngữ chấm tách làm 2 trường con (`requirement` và `level`).
-  - Lý do: đúng "required" nhưng sai level vẫn là đúng một nửa thông tin. Gộp lại sẽ che mất điều đó.
-- [x] Skills so dạng **set**.
-  - Lý do: gold lưu `tuple` (giữ thứ tự), nhưng thứ tự skill trong tin không mang nghĩa.
-  - **Bẫy:** không được so `tuple == tuple`.
+- [x] A language is scored as two fields, `requirement` and `level`.
+  - Reason: "required" right with the wrong level is still half of the information. One combined field would hide that.
+- [x] Skills are compared as sets.
+  - Reason: gold keeps a `tuple` (ordered), but the order of skills in a posting means nothing.
+  - **Trap:** never compare `tuple == tuple`.
 
-## 4. Chính sách null
+## 4. Null policy
 
-Định nghĩa **giá trị rỗng**: `None`, `[]`, `"unspecified"`, `"not_mentioned"`.
+**Empty value:** `None`, `[]`, `"unspecified"`, `"not_mentioned"`.
 
-| Gold | Prediction | Kết quả |
+| Gold | Prediction | Result |
 |---|---|---|
-| rỗng | rỗng (cùng giá trị) | ĐÚNG |
-| rỗng | có giá trị | SAI (bịa thông tin) |
-| có giá trị | rỗng | SAI (bỏ sót) |
-| có giá trị | có giá trị | so theo mục 3 |
+| empty | empty (same value) | right |
+| empty | has a value | wrong (invented information) |
+| has a value | empty | wrong (missed) |
+| has a value | has a value | compare by section 3 |
 
-- [x] Đề xuất: **null là một giá trị**; không loại ô nào khỏi mẫu số.
-  - Lý do: tin tuyển dụng thường không ghi số năm, deadline, thành phố. Nói đúng "không có" cũng là một kỹ năng cần đo.
-  - Nếu loại null khỏi mẫu số, lỗi bịa giá trị không bao giờ bị phạt.
-- [x] Để chống "extractor lười ăn điểm" (trả rỗng mọi nơi), mỗi trường báo **2 con số**:
-  - `acc_all`: tính trên mọi tin.
-  - `acc_gold_nonempty`: chỉ tính trên các tin mà gold **không** rỗng.
-  - Nếu `acc_all` cao mà `acc_gold_nonempty` thấp, extractor đang thắng nhờ đoán "không có".
+- [x] **Null is a value**; no cell is removed from the denominator.
+  - Reason: a posting often states no years, deadline, or city. Saying "not there" correctly is a skill worth measuring.
+  - If null cells were left out, inventing a value would never be punished.
+- [x] So that a lazy extractor (empty everywhere) cannot score well, each field reports **two numbers**:
+  - `acc_all`: over every posting.
+  - `acc_gold_nonempty`: only over postings where the gold is **not** empty.
+  - High `acc_all` with low `acc_gold_nonempty` means the extractor wins by guessing "not there".
 
-## 5. Công thức
+## 5. Formulas
 
-**Accuracy một trường:**
+**Accuracy of one field:**
 
-    acc_all           = số ô ĐÚNG / số tin trong gold
-    acc_gold_nonempty = số ô ĐÚNG trong nhóm gold không rỗng / số tin có gold không rỗng
-    (nhóm rỗng: báo "n/a", không báo 0%)
+    acc_all           = right cells / postings in gold
+    acc_gold_nonempty = right cells where gold is not empty / postings with non-empty gold
+    (an empty group is reported as "n/a", not 0%)
 
-**Skills (thêm, cộng dồn kiểu micro qua mọi tin):**
+**Skills (in addition, micro totals over every posting):**
 
-    TP        = tổng số skill có ở cả gold và prediction
-    precision = TP / tổng số skill extractor đưa ra
-    recall    = TP / tổng số skill trong gold
-    F1        = 2·TP / (tổng skill prediction + tổng skill gold)
+    TP        = skills present in both gold and prediction, summed
+    precision = TP / skills the extractor reported
+    recall    = TP / skills in gold
+    F1        = 2 * TP / (predicted skills + gold skills)
 
-- Tin có `[]` ở cả hai bên chỉ đóng góp 0 vào mọi tổng, nên không có phép chia 0/0 ở từng tin.
-- Nếu cả tổng cũng bằng 0, báo "n/a".
+- A posting with `[]` on both sides adds 0 to every total, so there is no per-posting 0/0.
+- A total that is also 0 is reported as "n/a".
 
-**Điểm tổng:**
-- [x] v0.1 **không có** điểm tổng.
-  - Lý do: một con số trung bình che mất trường nào yếu. Thêm macro average ở bản sau nếu cần.
+**Overall score:**
+- [x] v0.1 has **no** overall score.
+  - Reason: one average would hide which field is weak. A macro average can be added later if needed.
 
-## 6. Output của runner
+## 6. Output
 
-1. **Bảng từng trường:** `field | n | correct | acc_all | n_nonempty | acc_gold_nonempty`
-2. **Skills:** `precision | recall | F1` cho từng list.
-3. **Danh sách ô sai:** `job_id | field | gold | prediction` để debug.
-4. `missing_predictions`, `unlabeled_predictions`.
+1. One row per field: `field | n | correct | acc_all | n_nonempty | acc_gold_nonempty`
+2. Skills: precision, recall, and F1 for each list.
+3. Wrong cells: `job_id | field | gold | prediction`, for debugging.
+4. `failed_predictions`, `missing_predictions`, `unlabeled_predictions`.
 
-## 7. Ví dụ chạy tay (kết quả mong đợi, dùng làm test đầu tiên)
+## 7. Hand-checked example (the first test)
 
 Gold:
 
@@ -105,15 +121,15 @@ Prediction:
 | J2 | 2 | remote | null | [react, typescript] |
 | J3 | null | onsite | espoo | [java] |
 
-So từng ô:
+Cell by cell:
 
 | job | experience_years_min | work_mode | city | skills_required (set) |
 |---|---|---|---|---|
-| J1 | ✓ | ✓ | ✓ (nhờ lower) | ✓ (bỏ qua thứ tự) |
-| J2 | ✗ bịa | ✓ | ✓ null/null | ✗ |
-| J3 | ✗ bỏ sót | ✓ | ✓ | ✗ |
+| J1 | right | right | right (lower case) | right (order ignored) |
+| J2 | wrong, invented | right | right, null/null | wrong |
+| J3 | wrong, missed | right | right | wrong |
 
-Điểm mong đợi:
+Expected scores:
 
 | field | acc_all | acc_gold_nonempty |
 |---|---|---|
@@ -128,16 +144,18 @@ Skills micro:
 - recall = 4/6 = 0.67
 - F1 = 8/11 = 0.73
 
-## 8. Ba extractor giả cho ngày 4
+## 8. Three fake extractors
 
-| Extractor giả | Kết quả mong đợi | Nếu khác, nghĩa là |
-|---|---|---|
-| Trả lại đúng gold | 100% mọi trường | lỗi ghép `job_id` hoặc lỗi chuẩn hoá |
-| Trả rỗng mọi trường | `acc_gold_nonempty` = 0% mọi trường | luật rỗng ở mục 4 bị code sai |
-| Đúng gold nhưng đảo thứ tự skill | giống hệt extractor "đúng gold" | đang so `tuple` thay vì `set` |
+| `--fake` | What it reports | Expected result | A different result means |
+|---|---|---|---|
+| `gold` | the gold fields | 100% on every field | a `job_id` join or normalizing bug |
+| `empty` | nothing | `acc_gold_nonempty` 0% on every field | the empty rule of section 4 is wrong |
+| `shuffled` | gold with each skill list reversed | the same as `gold` | tuples are compared instead of sets |
 
-## 9. Giới hạn đã biết (chưa xử lý ở v0.1)
+## 9. Known limits (not handled in v0.1)
 
-- Tên thành phố khác ngôn ngữ (Helsinki / Helsingfors) bị tính SAI.
-- Skill đồng nghĩa (js / javascript) bị tính SAI.
-- Chưa đo độ tin cậy của chính gold (một người gán nhãn).
+- City names in another language (Helsinki / Helsingfors) count as wrong.
+- Skill synonyms (js / javascript) count as wrong.
+- The model extractor refuses a skill or city name longer than 50 characters or 6 words, or with a line break, double quotation mark, colon, or sentence. A reply with such a name is retried once and then counted as a failed prediction, so keep label skills inside these limits. Gold labels and `--predictions` files are not limited.
+- The reliability of the gold itself is not measured (one labeler).
+- The model extractor has not been scored on real postings yet, so there is no baseline number.

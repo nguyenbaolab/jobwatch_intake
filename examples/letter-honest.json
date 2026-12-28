@@ -1,0 +1,5 @@
+{
+  "job_id": "job-a1abfcca01d0",
+  "body": "Dear hiring team,\n\nI am writing to apply for the Junior Data Engineer position at Example Analytics Oy.\n\nRelevant skills from my CV: Python, SQL, Airflow.\n\nFrom my CV:\n- Skills: Python, SQL and Airflow.\n- Experience: built retail data pipelines with Python and SQL at Example Labs Oy.\n- Junior data engineer with 2 years of project work.\n\nThank you.",
+  "section_ids": ["cv-skills", "cv-experience-1", "cv-summary"]
+}

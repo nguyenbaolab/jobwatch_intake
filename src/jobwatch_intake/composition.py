@@ -6,16 +6,144 @@ Depends on: application and adapters.outbound.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Sequence
 
-from jobwatch_intake.adapters.outbound.echo_gold import EchoGoldExtractor
+from jobwatch_intake.adapters.inbound.review_app import create_review_app
+from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
+from jobwatch_intake.adapters.outbound.fake_extractors import (
+    EchoGoldExtractor,
+    EmptyExtractor,
+    ShuffledSkillsExtractor,
+)
+from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
+from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
+from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
+from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
+from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
+from jobwatch_intake.adapters.outbound.json_predictions import JsonPredictionSource
+from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
+from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
+from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
+from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
+from jobwatch_intake.adapters.outbound.openai_llm import OpenAiCompatibleLlm
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
+from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
+from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.ports import PredictionSource
+from jobwatch_intake.application.prepare_review import PrepareReview
+from jobwatch_intake.application.review import (
+    ApproveFromReview,
+    DisregardReview,
+    LoadReview,
+    MarkReviewShown,
+)
 from jobwatch_intake.application.save_job import SaveJob
+from jobwatch_intake.domain.gold_label import GoldLabel
 
 
 def make_save_job(out_dir: Path) -> SaveJob:
     return SaveJob(JsonJobRepository(out_dir), SystemClock())
 
 
-def make_echo_gold() -> EchoGoldExtractor:
-    return EchoGoldExtractor()
+def make_fake_predictions(kind: str, labels: Sequence[GoldLabel]) -> PredictionSource:
+    if kind == "empty":
+        return EmptyExtractor()
+    if kind == "shuffled":
+        return ShuffledSkillsExtractor(labels)
+    return EchoGoldExtractor(labels)
+
+
+def make_file_predictions(directory: Path) -> PredictionSource:
+    return JsonPredictionSource(directory)
+
+
+def make_llm_predictions(jobs_dir: Path) -> PredictionSource:
+    """The model extractor over saved postings. It is built without any label path."""
+    return ExtractorPredictions(JsonJobRepository(jobs_dir), LlmJobExtractor(make_llm()))
+
+
+def make_job_repository(out_dir: Path) -> JsonJobRepository:
+    return JsonJobRepository(out_dir)
+
+
+def make_profile_repository(path: Path) -> JsonProfileRepository:
+    return JsonProfileRepository(path)
+
+
+def make_application_repository(directory: Path) -> JsonApplicationRepository:
+    return JsonApplicationRepository(directory)
+
+
+def make_draft_repository(directory: Path) -> JsonDraftRepository:
+    return JsonDraftRepository(directory)
+
+
+def make_idempotency_store(path: Path) -> JsonIdempotencyStore:
+    return JsonIdempotencyStore(path)
+
+
+def make_llm() -> OpenAiCompatibleLlm:
+    return OpenAiCompatibleLlm.from_env()
+
+
+def make_fake_llm(reply: str = "fake completion") -> FakeLlm:
+    return FakeLlm(reply)
+
+
+def make_pipeline_llm(real: bool = False, examples_dir: Path | None = None) -> LlmClient:
+    if real:
+        return OpenAiCompatibleLlm.from_env()
+    return DemoFakeLlm(examples_dir or default_examples_dir())
+
+
+def make_prepare_review(
+    data_dir: Path,
+    *,
+    real_llm: bool = False,
+    examples_dir: Path | None = None,
+) -> PrepareReview:
+    llm = make_pipeline_llm(real_llm, examples_dir)
+    return PrepareReview(
+        jobs=JsonJobRepository(data_dir / "jobs"),
+        profiles=JsonProfileRepository(data_dir / "profile.json"),
+        applications=JsonApplicationRepository(data_dir / "applications"),
+        drafts=JsonDraftRepository(data_dir / "drafts"),
+        reviews=JsonReviewRepository(data_dir / "reviews"),
+        summarizer=LlmJobSummarizer(llm),
+        extractor=LlmJobExtractor(llm),
+        clock=SystemClock(),
+        audit=JsonAuditLog(data_dir / "audit.jsonl"),
+    )
+
+
+def make_own_prepare(data_dir: Path) -> PrepareReview:
+    """The pipeline for your own posting and CV. It always calls the configured model."""
+    return make_prepare_review(data_dir, real_llm=True)
+
+
+def make_data_applications(data_dir: Path) -> JsonApplicationRepository:
+    return JsonApplicationRepository(data_dir / "applications")
+
+
+def make_review_app(data_dir: Path):
+    reviews = JsonReviewRepository(data_dir / "reviews")
+    jobs = JsonJobRepository(data_dir / "jobs")
+    profiles = JsonProfileRepository(data_dir / "profile.json")
+    applications = JsonApplicationRepository(data_dir / "applications")
+    clock = SystemClock()
+    load_review = LoadReview(reviews, jobs, profiles, applications)
+    return create_review_app(
+        load_review,
+        MarkReviewShown(reviews, clock),
+        ApproveFromReview(
+            reviews,
+            applications,
+            JsonIdempotencyStore(data_dir / "idempotency.json"),
+            clock,
+            jobs=jobs,
+            profiles=profiles,
+            audit=JsonAuditLog(data_dir / "audit.jsonl"),
+        ),
+        DisregardReview(reviews, clock, applications),
+    )
