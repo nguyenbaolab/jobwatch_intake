@@ -7,7 +7,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from jobwatch_intake.application.audit import AuditEntry, AuditLog
+from jobwatch_intake.application.audit import (
+    LOCAL_ACTOR,
+    STATUS_CHANGE,
+    UPDATE_APPLICATION,
+    AuditEntry,
+    AuditLog,
+)
 from jobwatch_intake.application.idempotency import replay_or_run
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
@@ -16,9 +22,6 @@ from jobwatch_intake.application.ports import (
     JobRepository,
 )
 
-LOCAL_ACTOR = "local-user"
-
-
 def _audit(
     audit: AuditLog | None,
     actor: str,
@@ -26,6 +29,7 @@ def _audit(
     application_id: str,
     from_status: str,
     to_status: str,
+    action: str = STATUS_CHANGE,
 ) -> None:
     if audit is None:
         return
@@ -36,6 +40,7 @@ def _audit(
             application_id=application_id,
             from_status=from_status,
             to_status=to_status,
+            action=action,
         )
     )
 
@@ -102,11 +107,13 @@ class OpenApplication:
         jobs: JobRepository,
         clock: Clock,
         audit: AuditLog | None = None,
+        actor: str = LOCAL_ACTOR,
     ):
         self._applications = applications
         self._jobs = jobs
         self._clock = clock
         self._audit = audit
+        self._actor = actor
 
     def execute(self, job_id: str) -> TrackerResult:
         if self._jobs.get(job_id) is None:
@@ -117,7 +124,7 @@ class OpenApplication:
         now = self._clock.now()
         application = Application.create(job_id, now)
         self._applications.save(application)
-        _audit(self._audit, LOCAL_ACTOR, now, application.id, "", "draft")
+        _audit(self._audit, self._actor, now, application.id, "", "draft")
         return _result(application)
 
 
@@ -130,11 +137,13 @@ class UpdateApplication:
         idempotency: IdempotencyStore,
         clock: Clock,
         audit: AuditLog | None = None,
+        actor: str = LOCAL_ACTOR,
     ):
         self._applications = applications
         self._idempotency = idempotency
         self._clock = clock
         self._audit = audit
+        self._actor = actor
 
     def execute(
         self, application_id: str, new_status: str, idempotency_key: str
@@ -169,11 +178,12 @@ class UpdateApplication:
             self._applications.save(updated)
             _audit(
                 self._audit,
-                LOCAL_ACTOR,
+                self._actor,
                 now,
                 updated.id,
                 application.status.value,
                 updated.status.value,
+                UPDATE_APPLICATION,
             )
             return _as_record(_result(updated))
 

@@ -1,5 +1,5 @@
 """Layer: adapters.outbound.
-Role: Append application status changes to one JSONL file. Rows are never rewritten.
+Role: Append tracker audit rows to one JSONL file. Rows are never rewritten.
 Depends on: the standard library and application.
 """
 
@@ -9,7 +9,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from jobwatch_intake.application.audit import AuditEntry
+from jobwatch_intake.application.audit import STATUS_CHANGE, AuditEntry
 
 
 class JsonAuditLog:
@@ -24,6 +24,7 @@ class JsonAuditLog:
             "application_id": entry.application_id,
             "from_status": entry.from_status,
             "to_status": entry.to_status,
+            "action": entry.action,
         }
         with self._path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -43,6 +44,7 @@ class JsonAuditLog:
                     application_id=str(data["application_id"]),
                     from_status=str(data["from_status"]),
                     to_status=str(data["to_status"]),
+                    action=str(data.get("action", STATUS_CHANGE)),
                 )
             )
         return tuple(found)
