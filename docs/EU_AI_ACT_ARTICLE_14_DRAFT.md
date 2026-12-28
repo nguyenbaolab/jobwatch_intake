@@ -38,17 +38,27 @@ Human oversight
 
 ## What the local review screen currently shows
 
-The review screen is a local page bound to 127.0.0.1. It shows the saved posting, the summary, extracted requirements, the fit score and reasons with posting quotes, the draft letter, each claim with its CV section and quote, and CV suggestions with before and after text. The application stays `draft` until a person presses **Mark as submitted**. That button only records a status. The system does not send a letter and does not open an employer page.
+The review screen is a local page bound to 127.0.0.1. It shows:
+
+- the intended action and a known limitation of the letter
+- the saved posting
+- the summary and the extracted requirements
+- the fit score, the points of each part, warnings for statements no posting quote backs, and each reason with a quote from the posting
+- the draft letter and the list of CV sections copied into it
+- CV suggestions made of fixed sentences
+- which of the summary or the CV suggestions is missing, when that step failed
+
+A language model writes the summary and extracts the requirements. It writes no part of the letter or of the CV suggestions: code assembles those from the profile. The application stays `draft` until a person presses **Mark as submitted**. That button only records a status. The system does not send a letter and does not open an employer page.
 
 ## Mapping draft (not a compliance finding)
 
 | Point | Quoted duty | What the screen does today | Gap that a human reviewer still has to judge |
 |---|---|---|---|
-| 4(a) | understand capacities and limitations, monitor operation, detect anomalies | The screen states the intended action, shows inputs and outputs, and prints the known claim-check limitation. A person can see a missing quote, a low score, or a claim that does not match the CV. | There is no runtime monitor, no accuracy metric on the screen, and no automatic anomaly alarm. |
-| 4(b) | remain aware of automation bias | The screen tells the reviewer not to rely on the score or the letter alone, and to read the posting, the CV, and every claim. | A warning is not training, and it does not measure whether the reviewer over-relied on the output. |
-| 4(c) | correctly interpret the output, with interpretation tools | Reasons quote the posting. Claims show the CV section id, the quote, and the section text. Requirements are listed as extracted fields. | Interpretation still depends on the reviewer. A claim must restate the whole cited CV section, or be one whole skills or languages item from the profile. |
-| 4(d) | decide not to use the system or disregard, override, or reverse the output | The reviewer can leave the draft unused, press **Stop: do not use this draft**, or simply not press **Mark as submitted**. Status stays `draft`. | There is no later "reverse submitted" control on this screen. Reversal is outside this week-2 page. |
-| 4(e) | intervene or interrupt through a stop button or similar procedure that reaches a safe state | **Stop: do not use this draft** records that the person rejected the output. The application remains `draft`. The process does not submit. | The demo pipeline runs to completion before the screen opens. The stop control does not abort an in-flight model call. |
+| 4(a) | understand capacities and limitations, monitor operation, detect anomalies | The screen states the intended action, shows inputs and outputs, and prints the known limitation of the letter. A person can see a warning, a low score, a missing part, or a copied CV section that does not fit the posting. | There is no runtime monitor, no accuracy metric on the screen, and no automatic anomaly alarm. `eval` measures the extractor offline; no real model has been scored yet. |
+| 4(b) | remain aware of automation bias | The screen tells the reviewer to read the posting, the CV, and the letter, and not to rely on the score or the letter alone. It says that a quote shows where a requirement was read, not that it was read correctly. | A warning is not training, and it does not measure whether the reviewer over-relied on the output. |
+| 4(c) | correctly interpret the output, with interpretation tools | The score is split into four parts with a stated threshold. Reasons quote the posting. The CV sections used in the letter are listed by id and title. Requirements are listed as extracted fields. | A real quote can still not say what the model claims, and a requirement the model never reported is not scored. The summary is not checked against the posting. |
+| 4(d) | decide not to use the system or disregard, override, or reverse the output | The reviewer can leave the draft unused, press **Stop: do not use this draft**, or simply not press **Mark as submitted**. Status stays `draft`. If the CV or the posting changed after the review, the submit button refuses. | There is no "reverse submitted" control on this screen. |
+| 4(e) | intervene or interrupt through a stop button or similar procedure that reaches a safe state | **Stop: do not use this draft** records that the person rejected the output. The application remains `draft`. The process does not submit. | The pipeline runs to completion before the screen opens. The stop control does not abort an in-flight model call. |
 
 ## Status
 

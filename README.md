@@ -153,7 +153,9 @@ Dependencies point inward. Domain holds the business rules and uses only the sta
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Label rules: [docs/LABELING.md](docs/LABELING.md).
+Label rules: [docs/LABELING.md](docs/LABELING.md). Eval rules: [docs/EVAL_RULES.md](docs/EVAL_RULES.md).
+
+Ideas taken from other projects, with their licences: [docs/LESSONS_FROM_OSS.md](docs/LESSONS_FROM_OSS.md). No code was copied.
 
 Article 14 draft, pending human review: [docs/EU_AI_ACT_ARTICLE_14_DRAFT.md](docs/EU_AI_ACT_ARTICLE_14_DRAFT.md). That note does not claim compliance.
 
@@ -166,7 +168,7 @@ tools/                  generate JSON Schema from the DTOs
 schemas/                generated schema for a saved posting and a label
 examples/               fictional drafts, labels, CV, and LLM fixtures
 data/                   runtime JSON (gitignored)
-docs/                   architecture, labeling rules, Article 14 draft
+docs/                   architecture, labeling and eval rules, lessons, Article 14 draft
 tests/                  domain, application, adapter, and architecture tests
 ```
 
@@ -176,7 +178,7 @@ tests/                  domain, application, adapter, and architecture tests
 python -m pytest -q
 ```
 
-`tests/test_architecture.py` parses imports with `ast`. Domain may import only the standard library and other domain modules. Application may not import adapters or pydantic. Inbound and outbound adapters may not import each other. Nothing except `__main__.py` may import `composition`.
+`tests/test_architecture.py` parses imports with `ast`. Domain may import only the standard library and other domain modules; application may import only those and application modules. Neither may reach the network, a database, or another process. Inbound and outbound adapters may not import each other. Nothing except `__main__.py` may import `composition`.
 
 After a DTO description changes, regenerate the schema:
 
