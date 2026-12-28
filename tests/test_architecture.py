@@ -277,3 +277,19 @@ def test_only_main_imports_composition():
                 if _within(module, "jobwatch_intake.composition"):
                     offenders.append((path, module))
     assert offenders == []
+
+
+MCP_SDK = ("mcp", "mcp_types")
+
+
+def test_only_the_mcp_adapters_import_the_mcp_sdk():
+    importers = {
+        path.relative_to(PACKAGE).as_posix()
+        for path in _python_files(PACKAGE)
+        for module in _imported(path)
+        if module.split(".", 1)[0] in MCP_SDK
+    }
+    assert "adapters/inbound/mcp_server.py" in importers
+    for name in importers:
+        folder, _, filename = name.rpartition("/")
+        assert folder.startswith("adapters/") and filename.startswith("mcp_"), name

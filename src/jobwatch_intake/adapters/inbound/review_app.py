@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import html
 import secrets
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request
@@ -359,8 +359,9 @@ def create_review_app(
     approve: ApproveFromReview,
     disregard: DisregardReview,
     csrf_tokens: dict[str, str] | None = None,
+    lifespan: Callable[[Any], Any] | None = None,
 ) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     tokens = csrf_tokens if csrf_tokens is not None else {}
 
     @app.middleware("http")

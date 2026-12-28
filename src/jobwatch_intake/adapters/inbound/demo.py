@@ -64,7 +64,7 @@ def run_demo(
     examples_dir: Path,
     make_save_job: Callable[[Path], SaveJob],
     make_prepare: Callable[[Path], PrepareReview],
-    make_app: Callable[[Path], object],
+    make_app: Callable[[Path, int], object],
     serve: Callable[[object, str, int], None],
 ) -> int:
     parser = argparse.ArgumentParser(
@@ -107,7 +107,8 @@ def run_demo(
     print("The system will not submit the application. Use the review button after you apply yourself.")
     if args.prepare_only:
         return 0
-    serve(make_app(data_dir), DEFAULT_HOST, args.port)
+    print(f"MCP endpoint: http://127.0.0.1:{args.port}/mcp")
+    serve(make_app(data_dir, args.port), DEFAULT_HOST, args.port)
     return 0
 
 

@@ -16,8 +16,8 @@ from jobwatch_intake.composition import (
     make_llm_predictions,
     make_own_prepare,
     make_prepare_review,
-    make_review_app,
     make_save_job,
+    make_web_app,
 )
 
 
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
             make_prepare=lambda data_dir: make_prepare_review(
                 data_dir, real_llm=real, examples_dir=examples
             ),
-            make_app=make_review_app,
+            make_app=make_web_app,
             serve=serve_local,
         )
     if args[:1] == ["prepare"]:
@@ -68,7 +68,7 @@ def _run_review(argv: list[str]) -> int:
     if parsed.host != "127.0.0.1":
         print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
         return 2
-    serve_local(make_review_app(parsed.data), "127.0.0.1", parsed.port)
+    serve_local(make_web_app(parsed.data, parsed.port), "127.0.0.1", parsed.port)
     return 0
 
 

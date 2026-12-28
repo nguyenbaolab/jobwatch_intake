@@ -1,13 +1,14 @@
 """Layer: composition.
 Role: The only place that wires adapters into the use case.
-Depends on: application and adapters.outbound.
+Depends on: application and both adapter packages.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Callable, Sequence
 
+from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.fake_extractors import (
@@ -28,8 +29,11 @@ from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
 from jobwatch_intake.adapters.outbound.openai_llm import OpenAiCompatibleLlm
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
+from jobwatch_intake.application.audit import MCP_ACTOR
 from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
+from jobwatch_intake.application.get_job import GetJob
 from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.ports import PredictionSource
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
@@ -39,6 +43,9 @@ from jobwatch_intake.application.review import (
     MarkReviewShown,
 )
 from jobwatch_intake.application.save_job import SaveJob
+from jobwatch_intake.application.save_letter import SaveTextDraft
+from jobwatch_intake.application.search_jobs import SearchJobs
+from jobwatch_intake.application.tracker import UpdateApplication
 from jobwatch_intake.domain.gold_label import GoldLabel
 
 
@@ -126,7 +133,7 @@ def make_data_applications(data_dir: Path) -> JsonApplicationRepository:
     return JsonApplicationRepository(data_dir / "applications")
 
 
-def make_review_app(data_dir: Path):
+def make_review_app(data_dir: Path, lifespan: Callable[[Any], Any] | None = None):
     reviews = JsonReviewRepository(data_dir / "reviews")
     jobs = JsonJobRepository(data_dir / "jobs")
     profiles = JsonProfileRepository(data_dir / "profile.json")
@@ -146,4 +153,37 @@ def make_review_app(data_dir: Path):
             audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
         DisregardReview(reviews, clock, applications),
+        lifespan=lifespan,
     )
+
+
+def make_mcp_server(data_dir: Path):
+    """The five tools over the same data directory the review screen reads."""
+    jobs = JsonJobRepository(data_dir / "jobs")
+    applications = JsonApplicationRepository(data_dir / "applications")
+    idempotency = JsonIdempotencyStore(data_dir / "idempotency.json")
+    audit = JsonAuditLog(data_dir / "audit.jsonl")
+    clock = SystemClock()
+    return create_mcp_server(
+        SearchJobs(jobs),
+        GetJob(jobs, JsonReviewRepository(data_dir / "reviews")),
+        LoadProfile(JsonProfileRepository(data_dir / "profile.json")),
+        SaveTextDraft(
+            jobs,
+            applications,
+            JsonDraftRepository(data_dir / "drafts"),
+            idempotency,
+            clock,
+            audit,
+            actor=MCP_ACTOR,
+        ),
+        UpdateApplication(applications, idempotency, clock, audit, actor=MCP_ACTOR),
+    )
+
+
+def make_web_app(data_dir: Path, port: int):
+    """The review screen and /mcp in one process, for a server bound to 127.0.0.1:port."""
+    server = make_mcp_server(data_dir)
+    app = make_review_app(data_dir, lifespan=mcp_lifespan(server))
+    mount_mcp(app, server, port)
+    return app
