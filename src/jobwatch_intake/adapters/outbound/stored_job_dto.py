@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from jobwatch_intake.domain.job_posting import JobPosting
+from jobwatch_intake.domain.job_posting import JobPosting, Language
 
 
 class StoredJobDTO(BaseModel):
@@ -42,4 +42,19 @@ class StoredJobDTO(BaseModel):
             deadline=job.deadline,
             text=job.text,
             captured_at=job.captured_at,
+        )
+
+    def to_job(self) -> JobPosting:
+        return JobPosting(
+            id=self.id,
+            source=self.source,
+            url=self.url,
+            language=Language(self.language),
+            title=self.title,
+            company=self.company,
+            location=self.location,
+            published_at=self.published_at,
+            deadline=self.deadline,
+            text=self.text,
+            captured_at=self.captured_at,
         )

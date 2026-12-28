@@ -1,0 +1,44 @@
+{
+  "id": "profile-fake-ada",
+  "display_name": "Ada Example",
+  "skills": ["python", "sql", "airflow"],
+  "languages": [
+    {"name": "english", "level": "good"},
+    {"name": "finnish", "level": "basic"}
+  ],
+  "years_experience": 2,
+  "location": "Helsinki",
+  "cv_text": "Ada Example, Helsinki.\nJunior data engineer with 2 years of project work.\nSkills: Python, SQL and Airflow.\nLanguages: English good, Finnish basic.\nExperience: built retail data pipelines with Python and SQL at Example Labs Oy.\nEducation: BSc Information Systems, Example University.",
+  "sections": [
+    {
+      "id": "cv-summary",
+      "kind": "summary",
+      "title": "Summary",
+      "text": "Junior data engineer with 2 years of project work."
+    },
+    {
+      "id": "cv-skills",
+      "kind": "skill",
+      "title": "Skills",
+      "text": "Skills: Python, SQL and Airflow."
+    },
+    {
+      "id": "cv-languages",
+      "kind": "language",
+      "title": "Languages",
+      "text": "Languages: English good, Finnish basic."
+    },
+    {
+      "id": "cv-experience-1",
+      "kind": "experience",
+      "title": "Example Labs Oy",
+      "text": "Experience: built retail data pipelines with Python and SQL at Example Labs Oy."
+    },
+    {
+      "id": "cv-education-1",
+      "kind": "education",
+      "title": "Example University",
+      "text": "Education: BSc Information Systems, Example University."
+    }
+  ]
+}

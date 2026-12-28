@@ -1,0 +1,94 @@
+"""Layer: adapters.outbound.
+Role: Call an OpenAI-style chat completions endpoint.
+Depends on: the standard library and application.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import urllib.request
+from typing import Callable, Sequence
+
+from jobwatch_intake.application.llm import LlmCompletion, LlmError, LlmMessage
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+DEFAULT_MODEL = "colibri/qwen4-35b-a3b-colibri"
+ENV_BASE_URL = "JOBWATCH_LLM_BASE_URL"
+ENV_MODEL = "JOBWATCH_LLM_MODEL"
+ENV_API_KEY = "JOBWATCH_LLM_API_KEY"
+
+Poster = Callable[[str, dict[str, str], bytes, float], bytes]
+
+
+def completions_url(base_url: str) -> str:
+    trimmed = base_url.rstrip("/")
+    if trimmed.endswith("/v1"):
+        return trimmed + "/chat/completions"
+    return trimmed + "/v1/chat/completions"
+
+
+def llm_settings_from_env() -> tuple[str, str, str | None]:
+    base_url = os.environ.get(ENV_BASE_URL, DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL
+    model = os.environ.get(ENV_MODEL, DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    api_key = os.environ.get(ENV_API_KEY)
+    if api_key is not None:
+        api_key = api_key.strip() or None
+    return base_url, model, api_key
+
+
+def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
+    try:
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+    # OSError covers URLError, a read timeout, and a dropped connection.
+    # ValueError is a base URL that is not a URL.
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise LlmError(f"LLM request failed: {exc}") from exc
+
+
+class OpenAiCompatibleLlm:
+    def __init__(
+        self,
+        base_url: str = DEFAULT_BASE_URL,
+        model: str = DEFAULT_MODEL,
+        api_key: str | None = None,
+        timeout: float = 30.0,
+        post: Poster | None = None,
+    ):
+        self._base_url = base_url
+        self._model = model
+        self._api_key = api_key
+        self._timeout = timeout
+        self._post = post or _urllib_post
+
+    @classmethod
+    def from_env(cls, post: Poster | None = None) -> OpenAiCompatibleLlm:
+        base_url, model, api_key = llm_settings_from_env()
+        return cls(base_url=base_url, model=model, api_key=api_key, post=post)
+
+    def complete(self, messages: Sequence[LlmMessage]) -> LlmCompletion:
+        payload = {
+            "model": self._model,
+            "messages": [{"role": item.role, "content": item.content} for item in messages],
+        }
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        raw = self._post(
+            completions_url(self._base_url),
+            headers,
+            json.dumps(payload).encode("utf-8"),
+            self._timeout,
+        )
+        try:
+            data = json.loads(raw.decode("utf-8"))
+            text = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise LlmError("LLM response was not a chat completion") from exc
+        if not isinstance(text, str):
+            raise LlmError("LLM response content was not a string")
+        model = data.get("model") if isinstance(data, dict) else None
+        return LlmCompletion(text=text, model=model if isinstance(model, str) else self._model)

@@ -1,0 +1,234 @@
+"""Layer: application.
+Role: Load a review packet, record that a person opened it, and submit only after that view.
+Depends on: domain and the ports.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from jobwatch_intake.application.audit import AuditLog
+from jobwatch_intake.application.ports import (
+    ApplicationRepository,
+    Clock,
+    IdempotencyStore,
+    JobRepository,
+    ProfileRepository,
+    ReviewRepository,
+)
+from jobwatch_intake.application.review_packet import (
+    INTENDED_ACTION,
+    LETTER_LIMITATION,
+    ReviewPacket,
+)
+from jobwatch_intake.application.tracker import (
+    ApplicationNotFound,
+    ApproveSubmit,
+    TrackerResult,
+)
+from jobwatch_intake.domain.application import Application, ApplicationStatus
+from jobwatch_intake.domain.job_posting import JobPosting
+from jobwatch_intake.domain.letter import InvalidLetter, compose_letter
+from jobwatch_intake.domain.profile import Profile
+
+
+class ReviewNotFound(Exception):
+    """No review packet exists for this application."""
+
+
+class ReviewNotShown(Exception):
+    """The submit button cannot run before the review screen was shown for this application."""
+
+
+class ReviewRefused(Exception):
+    """The review action is not allowed in the current application state."""
+
+
+class ReviewOutdated(Exception):
+    """The posting or the profile changed after the review was prepared."""
+
+    def __init__(self, changed: tuple[str, ...]):
+        self.changed = changed
+        super().__init__(
+            f"{' and '.join(changed)} changed since this review was prepared; prepare the review again"
+        )
+
+
+@dataclass(frozen=True)
+class ReviewView:
+    packet: ReviewPacket
+    job: JobPosting
+    profile: Profile
+    application: Application
+    intended_action: str = INTENDED_ACTION
+    limitation: str = LETTER_LIMITATION
+
+    @property
+    def changed(self) -> tuple[str, ...]:
+        """Empty while the posting and the profile are still what was reviewed."""
+        return self.packet.changed_inputs(self.job, self.profile)
+
+    @property
+    def can_submit(self) -> bool:
+        return (
+            self.packet.shown
+            and self.application.status.value == "draft"
+            and self.packet.disregarded_at is None
+            and not self.changed
+        )
+
+
+@dataclass(frozen=True)
+class OutdatedReview:
+    """A stored packet that cannot be shown, with the application status when known."""
+
+    application_id: str
+    status: str
+
+
+class LoadReview:
+    def __init__(
+        self,
+        reviews: ReviewRepository,
+        jobs: JobRepository,
+        profiles: ProfileRepository,
+        applications: ApplicationRepository,
+    ):
+        self._reviews = reviews
+        self._jobs = jobs
+        self._profiles = profiles
+        self._applications = applications
+
+    def execute(self, application_id: str) -> ReviewView:
+        packet = self._reviews.get(application_id)
+        if packet is None:
+            raise ReviewNotFound(f"review {application_id} does not exist")
+        job = self._jobs.get(packet.job_id)
+        application = self._applications.get(application_id)
+        if job is None or application is None:
+            raise ReviewNotFound(f"review {application_id} is missing its job or application")
+        return ReviewView(
+            packet=packet,
+            job=job,
+            profile=self._profiles.load(),
+            application=application,
+        )
+
+    def list_all(self) -> tuple[ReviewView, ...]:
+        views: list[ReviewView] = []
+        for packet in self._reviews.list_all():
+            views.append(self.execute(packet.application_id))
+        return tuple(views)
+
+    def list_outdated(self) -> tuple[OutdatedReview, ...]:
+        found: list[OutdatedReview] = []
+        for application_id in self._reviews.list_unreadable():
+            application = self._applications.get(application_id)
+            status = "unknown" if application is None else application.status.value
+            found.append(OutdatedReview(application_id, status))
+        return tuple(found)
+
+
+class MarkReviewShown:
+    def __init__(self, reviews: ReviewRepository, clock: Clock):
+        self._reviews = reviews
+        self._clock = clock
+
+    def execute(self, application_id: str) -> ReviewPacket:
+        packet = self._reviews.get(application_id)
+        if packet is None:
+            raise ReviewNotFound(f"review {application_id} does not exist")
+        updated = packet.mark_shown(self._clock.now())
+        self._reviews.save(updated)
+        return updated
+
+
+class DisregardReview:
+    """Record that the person chose not to use the draft. Status stays draft."""
+
+    def __init__(
+        self,
+        reviews: ReviewRepository,
+        clock: Clock,
+        applications: ApplicationRepository | None = None,
+    ):
+        self._reviews = reviews
+        self._clock = clock
+        self._applications = applications
+
+    def execute(self, application_id: str) -> ReviewPacket:
+        packet = self._reviews.get(application_id)
+        if packet is None:
+            raise ReviewNotFound(f"review {application_id} does not exist")
+        if not packet.shown:
+            raise ReviewNotShown(
+                "the review screen must be shown before the draft can be disregarded"
+            )
+        if self._applications is not None:
+            application = self._applications.get(application_id)
+            if application is None:
+                raise ReviewNotFound(f"review {application_id} is missing its application")
+            if application.status != ApplicationStatus.draft:
+                raise ReviewRefused(
+                    "a submitted application cannot be disregarded from the review screen"
+                )
+        updated = packet.mark_disregarded(self._clock.now())
+        self._reviews.save(updated)
+        return updated
+
+
+class ApproveFromReview:
+    """The only application path the review button uses to set submitted."""
+
+    def __init__(
+        self,
+        reviews: ReviewRepository,
+        applications: ApplicationRepository,
+        idempotency: IdempotencyStore,
+        clock: Clock,
+        jobs: JobRepository,
+        profiles: ProfileRepository,
+        audit: AuditLog | None = None,
+    ):
+        self._reviews = reviews
+        self._applications = applications
+        self._jobs = jobs
+        self._profiles = profiles
+        self._approve = ApproveSubmit(applications, idempotency, clock, audit)
+
+    def execute(self, application_id: str, idempotency_key: str) -> TrackerResult:
+        packet = self._reviews.get(application_id)
+        if packet is None:
+            raise ReviewNotFound(f"review {application_id} does not exist")
+        if not packet.shown:
+            raise ReviewNotShown(
+                "submitted can only be set after the review screen was shown for this application"
+            )
+        if packet.disregarded_at is not None:
+            raise ReviewNotShown(
+                "this draft was disregarded; prepare a new review before marking submitted"
+            )
+        application = self._applications.get(application_id)
+        if application is None:
+            raise ApplicationNotFound(f"application {application_id} does not exist")
+        job = self._jobs.get(packet.job_id)
+        if job is None:
+            raise ReviewNotFound(f"review {application_id} is missing its job")
+        # The letter is a pure function of the posting, the profile, and the requirements,
+        # so it must still be rebuilt exactly.
+        profile = self._profiles.load()
+        if compose_letter(job, profile, packet.extraction) != packet.letter:
+            raise InvalidLetter(
+                [
+                    (
+                        "letter",
+                        "the stored letter no longer matches the CV and posting; "
+                        "prepare the review again",
+                    )
+                ]
+            )
+        # The score and the suggestions depend on more than the letter does.
+        changed = packet.changed_inputs(job, profile)
+        if changed:
+            raise ReviewOutdated(changed)
+        return self._approve.execute(application_id, idempotency_key)
