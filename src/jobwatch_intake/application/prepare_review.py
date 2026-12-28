@@ -28,6 +28,7 @@ from jobwatch_intake.application.save_letter import SaveLetter
 from jobwatch_intake.application.suggest_cv import SuggestCv
 from jobwatch_intake.application.audit import AuditLog
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
+from jobwatch_intake.domain import fingerprint
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
 from jobwatch_intake.domain.cv_advice import CvSuggestion
 from jobwatch_intake.domain.evidence import verified_evidence
@@ -120,6 +121,9 @@ class PrepareReview:
             cv_suggestions=suggestions,
             draft_id=saved.id,
             prepared_at=self._clock.now(),
+            # Taken from the objects that were scored, so an edit made while the model ran counts.
+            job_fingerprint=fingerprint.of_job(job),
+            profile_fingerprint=fingerprint.of_profile(profile),
             summary_error=summary_error,
             suggestions_error=suggestions_error,
         )

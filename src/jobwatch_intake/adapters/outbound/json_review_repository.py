@@ -24,7 +24,7 @@ from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.summary import InvalidSummary, JobSummary
 
 # Raise it when the stored shape changes; older files are then reported, not misread.
-PACKET_FORMAT = 4
+PACKET_FORMAT = 5
 _DAMAGED = (
     AttributeError,
     KeyError,
@@ -69,6 +69,8 @@ def packet_to_dict(packet: ReviewPacket) -> dict[str, object]:
         "job_id": packet.job_id,
         "draft_id": packet.draft_id,
         "prepared_at": packet.prepared_at.isoformat(),
+        "job_fingerprint": packet.job_fingerprint,
+        "profile_fingerprint": packet.profile_fingerprint,
         "shown_at": _iso(packet.shown_at),
         "disregarded_at": _iso(packet.disregarded_at),
         "summary": None
@@ -203,6 +205,8 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
         ),
         draft_id=str(data["draft_id"]),
         prepared_at=prepared,
+        job_fingerprint=str(data["job_fingerprint"]),
+        profile_fingerprint=str(data["profile_fingerprint"]),
         shown_at=_parse_dt(data.get("shown_at")),
         disregarded_at=_parse_dt(data.get("disregarded_at")),
     )

@@ -118,7 +118,7 @@ def test_scoring_version_is_saved_with_the_packet(tmp_path: Path):
     saved = json.loads(
         (tmp_path / "reviews" / f"{application_id}.json").read_text(encoding="utf-8")
     )
-    assert saved["format"] == 4
+    assert saved["format"] == 5
     assert saved["fit"]["scoring_version"] == SCORING_VERSION == 1
     assert [part["maximum"] for part in saved["fit"]["breakdown"]] == [50, 25, 15, 10]
     assert saved["fit"]["warnings"] == []

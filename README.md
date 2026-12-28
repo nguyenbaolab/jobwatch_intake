@@ -80,6 +80,7 @@ The review screen shows:
 
 - what the system intends to do
 - which parts are missing, when the summary or the CV suggestions failed
+- a warning that the review is out of date, when the posting or your profile changed after it was prepared
 - the saved posting, summary, and extracted requirements
 - the fit score, the points of each part, warnings, and each reason with a quote from the posting
 - the draft letter and the list of CV sections copied into it
@@ -88,7 +89,7 @@ The review screen shows:
 
 Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check, and every page sends `X-Frame-Options: DENY`. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
 
-**Mark as submitted** rebuilds the letter from the current CV, profile, and posting. If the result differs from the letter you reviewed, the button refuses and the status stays `draft`; prepare the review again. A review packet written by an older version is listed on the start page as one that cannot be shown.
+A review remembers the posting and the profile it was made from. If either changes afterwards (also by saving the posting again with `--force`), the screen says the review is out of date, hides the submit button, and a submit request is refused; the status stays `draft`, so prepare the review again. Saving the same content again changes nothing. **Mark as submitted** also rebuilds the letter and refuses if it differs from the one you reviewed. A review packet written by an older version is listed on the start page as one that cannot be shown.
 
 ## Fit score
 

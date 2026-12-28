@@ -75,8 +75,8 @@ sequenceDiagram
   Screen->>UC: MarkReviewShown, LoadReview
   User->>Screen: POST submit with CSRF token
   Screen->>UC: ApproveFromReview
-  UC->>Domain: compose_letter again from the current CV and posting
-  alt letter differs from the reviewed one, or the draft was disregarded
+  UC->>Domain: compose_letter again, and fingerprint the current posting and profile
+  alt the letter or a fingerprint differs, or the draft was disregarded
     UC-->>Screen: refused, status stays draft
   else
     UC->>Domain: approve_submit with UserApproval
@@ -85,6 +85,8 @@ sequenceDiagram
 ```
 
 The button records a status. No code sends a letter or opens an employer page.
+
+A review packet stores a fingerprint of the posting (title, company, location, URL, language, deadline, publication date, text; not `captured_at`) and of the profile (skills, languages, years, location, sections, CV text). When either differs, the screen says the review is out of date and hides the submit button, and a submit request gets 409.
 
 ## Eval
 
@@ -142,6 +144,7 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `domain/letter.py` | Selects CV sections and assembles the letter |
 | `domain/cv_advice.py` | Three kinds of fixed CV advice |
 | `domain/summary.py` | `JobSummary` |
+| `domain/fingerprint.py` | Fingerprints of the posting and the profile a review was made from |
 | `domain/application.py` | Application status and the only path to `submitted` |
 | `application/ports.py` | The Protocols for stores, clock, model steps, and prediction sources |
 | `application/llm.py` | LLM message types, the client Protocol, `LlmError` |
@@ -177,7 +180,7 @@ Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tool
   jobs/               one saved posting per file
   applications/       status of each application
   drafts/             letter drafts
-  reviews/            review packets (format 4)
+  reviews/            review packets (format 5)
   idempotency.json    repeated-submit records
   audit.jsonl         status changes, without CV or letter text
 ```

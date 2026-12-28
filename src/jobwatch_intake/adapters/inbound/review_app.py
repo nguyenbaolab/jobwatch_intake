@@ -23,6 +23,7 @@ from jobwatch_intake.application.review import (
     OutdatedReview,
     ReviewNotFound,
     ReviewNotShown,
+    ReviewOutdated,
     ReviewRefused,
     ReviewView,
 )
@@ -80,6 +81,11 @@ def _page(title: str, body: str) -> str:
     )
 
 
+def _fit_cell(view: ReviewView) -> str:
+    stale = " (out of date)" if view.changed else ""
+    return f"{escape(view.packet.fit.score)}{stale}"
+
+
 def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, ...] = ()) -> str:
     rows = []
     for view in views:
@@ -88,7 +94,7 @@ def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, 
             f"<td><a href='/applications/{escape(view.application.id)}'>{escape(view.job.title)}</a></td>"
             f"<td>{escape(view.job.company)}</td>"
             f"<td>{escape(view.application.status.value)}</td>"
-            f"<td>{escape(view.packet.fit.score)}</td>"
+            f"<td>{_fit_cell(view)}</td>"
             "</tr>"
         )
     for review in outdated:
@@ -179,6 +185,18 @@ def _summary(packet: ReviewPacket) -> str:
     return f"<p>{escape(packet.summary.text)}</p>"
 
 
+def _out_of_date(view: ReviewView) -> str:
+    """The box at the top when the posting or the profile is not what was reviewed."""
+    if not view.changed:
+        return ""
+    again = " Prepare the review again." if view.application.status.value == "draft" else ""
+    return (
+        "<section class='warn'><h2>This review is out of date</h2>"
+        f"<p>Since it was prepared, {escape(' and '.join(view.changed))} changed. The results below "
+        f"were made from the old version.{again}</p></section>"
+    )
+
+
 def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
     job = view.job
     packet = view.packet
@@ -210,6 +228,23 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
     skills_required = ", ".join(extraction.skills_required) or "(none)"
     skills_preferred = ", ".join(extraction.skills_preferred) or "(none)"
     status = view.application.status.value
+    posting_changed = "the posting" in view.changed
+    old_note = "<p class='warn'>Out of date: made before the change named at the top.</p>"
+    # The summary and the requirements come from the posting alone; the rest also from the profile.
+    from_posting = old_note if posting_changed else ""
+    from_both = old_note if view.changed else ""
+    posting_note = (
+        "<p class='warn'>This is the posting as saved now, not the one that was scored.</p>"
+        if posting_changed
+        else ""
+    )
+    disregard_form = (
+        "<form method='post' action='/applications/"
+        f"{escape(view.application.id)}/disregard'>"
+        f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
+        "<button type='submit'>Stop: do not use this draft</button>"
+        "</form>"
+    )
     actions = ""
     if view.can_submit:
         actions = (
@@ -221,11 +256,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
             "the application as submitted. It does not send the letter.</p>"
             "<button type='submit'>Mark as submitted</button>"
             "</form>"
-            "<form method='post' action='/applications/"
-            f"{escape(view.application.id)}/disregard'>"
-            f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
-            "<button type='submit'>Stop: do not use this draft</button>"
-            "</form>"
+            f"{disregard_form}"
         )
     elif status == "submitted":
         actions = "<p><strong>Status: submitted.</strong> This record was set by the review button.</p>"
@@ -234,12 +265,19 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
             "<p><strong>Draft disregarded.</strong> Status stays draft. "
             "The system did not submit anything.</p>"
         )
+    elif status == "draft" and view.changed:
+        actions = (
+            "<p class='warn'><strong>The submit button is hidden</strong> because this review is out "
+            "of date. Prepare it again, then read the new one.</p>"
+            f"{disregard_form if packet.shown else ''}"
+        )
     else:
         actions = "<p>The submit button is available only after this review screen is shown.</p>"
 
     body = f"""
 <h1>Review before any submit mark</h1>
 <p class='muted'>Application {escape(view.application.id)} · status {escape(status)}</p>
+{_out_of_date(view)}
 <section>
 <h2>What this system intends to do</h2>
 <p>{escape(view.intended_action)}</p>
@@ -252,16 +290,19 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 {_gaps(packet)}
 <section>
 <h2>Saved posting</h2>
+{posting_note}
 <p><strong>{escape(job.title)}</strong> · {escape(job.company)} · {escape(job.location or '')}</p>
 <p>Original link (shown only, never opened by this system): {escape(job.url or '(none)')}</p>
 <pre>{escape(job.text)}</pre>
 </section>
 <section>
 <h2>Summary</h2>
+{from_posting}
 {_summary(packet)}
 </section>
 <section>
 <h2>Extracted requirements</h2>
+{from_posting}
 <table>
 <tr><th>Required skills</th><td>{escape(skills_required)}</td></tr>
 <tr><th>Preferred skills</th><td>{escape(skills_preferred)}</td></tr>
@@ -276,10 +317,12 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <section>
 <h2>Fit score and reasons</h2>
+{from_both}
 {render_fit(packet.fit)}
 </section>
 <section>
 <h2>Draft letter</h2>
+{from_both}
 <p>Assembled by code from the CV. No language model wrote any line of it.</p>
 <pre>{escape(packet.letter.body)}</pre>
 </section>
@@ -292,6 +335,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <section>
 <h2>CV suggestions</h2>
+{from_both}
 <p>Fixed advice only. No new CV text is written and the stored CV is not changed.</p>
 <table>
 <thead><tr><th>Type</th><th>Suggestion</th></tr></thead>
@@ -417,7 +461,7 @@ def create_review_app(
             approve.execute(application_id, key)
         except ReviewNotFound:
             return PlainTextResponse("Review not found", status_code=404)
-        except (ReviewNotShown, UnreadableReview) as exc:
+        except (ReviewNotShown, ReviewOutdated, UnreadableReview) as exc:
             return PlainTextResponse(str(exc), status_code=409)
         except (
             ApplicationNotFound,

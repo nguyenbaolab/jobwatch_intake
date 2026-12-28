@@ -44,6 +44,16 @@ class ReviewRefused(Exception):
     """The review action is not allowed in the current application state."""
 
 
+class ReviewOutdated(Exception):
+    """The posting or the profile changed after the review was prepared."""
+
+    def __init__(self, changed: tuple[str, ...]):
+        self.changed = changed
+        super().__init__(
+            f"{' and '.join(changed)} changed since this review was prepared; prepare the review again"
+        )
+
+
 @dataclass(frozen=True)
 class ReviewView:
     packet: ReviewPacket
@@ -54,11 +64,17 @@ class ReviewView:
     limitation: str = LETTER_LIMITATION
 
     @property
+    def changed(self) -> tuple[str, ...]:
+        """Empty while the posting and the profile are still what was reviewed."""
+        return self.packet.changed_inputs(self.job, self.profile)
+
+    @property
     def can_submit(self) -> bool:
         return (
             self.packet.shown
             and self.application.status.value == "draft"
             and self.packet.disregarded_at is None
+            and not self.changed
         )
 
 
@@ -199,8 +215,9 @@ class ApproveFromReview:
         if job is None:
             raise ReviewNotFound(f"review {application_id} is missing its job")
         # The letter is a pure function of the posting, the profile, and the requirements,
-        # so rebuilding it shows whether the CV or the posting changed since the review.
-        if compose_letter(job, self._profiles.load(), packet.extraction) != packet.letter:
+        # so it must still be rebuilt exactly.
+        profile = self._profiles.load()
+        if compose_letter(job, profile, packet.extraction) != packet.letter:
             raise InvalidLetter(
                 [
                     (
@@ -210,4 +227,8 @@ class ApproveFromReview:
                     )
                 ]
             )
+        # The score and the suggestions depend on more than the letter does.
+        changed = packet.changed_inputs(job, profile)
+        if changed:
+            raise ReviewOutdated(changed)
         return self._approve.execute(application_id, idempotency_key)

@@ -8,11 +8,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from jobwatch_intake.domain import fingerprint
 from jobwatch_intake.domain.application import APPLICATION_ID_PATTERN
 from jobwatch_intake.domain.cv_advice import CvSuggestion
 from jobwatch_intake.domain.fit import FitAssessment
-from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN
+from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN, JobPosting
 from jobwatch_intake.domain.letter import CoverLetter
+from jobwatch_intake.domain.profile import Profile
 from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.summary import JobSummary
 
@@ -61,6 +63,9 @@ class ReviewPacket:
     cv_suggestions: tuple[CvSuggestion, ...]
     draft_id: str
     prepared_at: datetime
+    # Fingerprints of the posting and the profile this review was made from.
+    job_fingerprint: str
+    profile_fingerprint: str
     shown_at: datetime | None = None
     disregarded_at: datetime | None = None
     # Why a side step produced nothing. The screen shows it, so a gap is never silent.
@@ -80,6 +85,10 @@ class ReviewPacket:
             errors.append(("draft_id", "draft_id must not be empty"))
         if not isinstance(self.prepared_at, datetime):
             errors.append(("prepared_at", "prepared_at must be a datetime"))
+        for name in ("job_fingerprint", "profile_fingerprint"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value:
+                errors.append((name, f"{name} must not be empty"))
         if self.summary is None and not self.summary_error:
             errors.append(("summary", "a missing summary must say why"))
         if self.suggestions_error and self.cv_suggestions:
@@ -90,6 +99,15 @@ class ReviewPacket:
     @property
     def shown(self) -> bool:
         return self.shown_at is not None
+
+    def changed_inputs(self, job: JobPosting, profile: Profile) -> tuple[str, ...]:
+        """What is no longer what this review was made from, in words a person can read."""
+        changed: list[str] = []
+        if fingerprint.of_job(job) != self.job_fingerprint:
+            changed.append("the posting")
+        if fingerprint.of_profile(profile) != self.profile_fingerprint:
+            changed.append("your CV or profile")
+        return tuple(changed)
 
     def mark_shown(self, when: datetime) -> ReviewPacket:
         if self.shown_at is not None:
