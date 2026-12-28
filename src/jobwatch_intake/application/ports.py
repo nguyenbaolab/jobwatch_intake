@@ -35,11 +35,16 @@ __all__ = [
     "ReviewPacket",
     "ReviewRepository",
     "UnreadableJob",
+    "UnreadableProfile",
 ]
 
 
 class UnreadableJob(Exception):
     """A stored posting exists but cannot be read back."""
+
+
+class UnreadableProfile(Exception):
+    """The profile is missing or its file cannot be parsed. A broken rule raises InvalidProfile."""
 
 
 class JobRepository(Protocol):
@@ -85,7 +90,10 @@ class PredictionSource(Protocol):
 
 class ProfileRepository(Protocol):
     def load(self) -> Profile:
-        """Return the signed-in user's profile. There is one local profile in v0.1."""
+        """Return the user's profile. There is one local profile in v0.1.
+
+        Raise UnreadableProfile when there is none to read.
+        """
 
     def save(self, profile: Profile) -> str:
         """Write the profile and return the path that was written."""

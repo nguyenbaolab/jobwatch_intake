@@ -1,14 +1,18 @@
 """Layer: application.
 Role: Run posting -> summary -> extraction -> fit -> letter -> CV suggestions, then store a review packet.
 The letter and the suggestions are assembled by code from the CV.
+A failed summary or CV suggestion step is recorded in the packet and the run goes on. A failed
+extraction stops the run, because nothing can be scored without the requirements.
 Depends on: domain and the ports. Scoring stays a pure function.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 
 from jobwatch_intake.application.draft_letter import DraftLetter
+from jobwatch_intake.application.llm import LlmError
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
     Clock,
@@ -25,9 +29,20 @@ from jobwatch_intake.application.suggest_cv import SuggestCv
 from jobwatch_intake.application.audit import AuditLog
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
+from jobwatch_intake.domain.cv_advice import CvSuggestion
 from jobwatch_intake.domain.evidence import verified_evidence
 from jobwatch_intake.domain.fit import score_fit
+from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.profile import Profile
+from jobwatch_intake.domain.scoring import Extraction
+from jobwatch_intake.domain.summary import InvalidSummary, JobSummary
+
+log = logging.getLogger("prepare_review")
+MAX_REASON_CHARS = 300
+
+
+def _reason(exc: Exception) -> str:
+    return " ".join(str(exc).split())[:MAX_REASON_CHARS] or type(exc).__name__
 
 
 class PrepareReview:
@@ -82,13 +97,13 @@ class PrepareReview:
                 )
             return packet
         profile: Profile = self._profiles.load()
-        summary = self._summarizer.summarize(job)
+        summary, summary_error = self._summarize(job)
         extraction = self._extractor.extract(job)
         # Only quotes that are really in the posting are kept and stored.
         extraction = replace(extraction, evidence=verified_evidence(job.text, extraction.evidence))
         fit = score_fit(job, profile, extraction)
         letter = DraftLetter().execute(job, profile, extraction)
-        suggestions = SuggestCv().execute(profile, extraction)
+        suggestions, suggestions_error = self._suggest(profile, extraction)
         opened = OpenApplication(
             self._applications, self._jobs, self._clock, self._audit
         ).execute(job.id)
@@ -105,6 +120,24 @@ class PrepareReview:
             cv_suggestions=suggestions,
             draft_id=saved.id,
             prepared_at=self._clock.now(),
+            summary_error=summary_error,
+            suggestions_error=suggestions_error,
         )
         self._reviews.save(packet)
         return packet
+
+    def _summarize(self, job: JobPosting) -> tuple[JobSummary | None, str]:
+        try:
+            return self._summarizer.summarize(job), ""
+        except (LlmError, InvalidSummary) as exc:
+            return None, _reason(exc)
+
+    def _suggest(
+        self, profile: Profile, extraction: Extraction
+    ) -> tuple[tuple[CvSuggestion, ...], str]:
+        # Advice only, so any failure here is reported instead of losing the review.
+        try:
+            return SuggestCv().execute(profile, extraction), ""
+        except Exception as exc:
+            log.warning("CV suggestions failed", exc_info=True)
+            return (), _reason(exc)

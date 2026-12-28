@@ -117,6 +117,15 @@ def make_prepare_review(
     )
 
 
+def make_own_prepare(data_dir: Path) -> PrepareReview:
+    """The pipeline for your own posting and CV. It always calls the configured model."""
+    return make_prepare_review(data_dir, real_llm=True)
+
+
+def make_data_applications(data_dir: Path) -> JsonApplicationRepository:
+    return JsonApplicationRepository(data_dir / "applications")
+
+
 def make_review_app(data_dir: Path):
     reviews = JsonReviewRepository(data_dir / "reviews")
     jobs = JsonJobRepository(data_dir / "jobs")

@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
+from jobwatch_intake.application.ports import UnreadableJob, UnreadableProfile
 from jobwatch_intake.application.review import (
     ApproveFromReview,
     DisregardReview,
@@ -25,7 +26,7 @@ from jobwatch_intake.application.review import (
     ReviewRefused,
     ReviewView,
 )
-from jobwatch_intake.application.review_packet import UnreadableReview
+from jobwatch_intake.application.review_packet import ReviewPacket, UnreadableReview
 from jobwatch_intake.application.tracker import ApplicationNotFound
 from jobwatch_intake.domain.application import (
     APPLICATION_ID_PATTERN,
@@ -154,6 +155,30 @@ def render_fit(fit: FitAssessment) -> str:
     )
 
 
+def _gaps(packet: ReviewPacket) -> str:
+    """A box at the top naming what this review does not have."""
+    missing = []
+    if packet.summary is None:
+        missing.append("the summary")
+    if packet.suggestions_error:
+        missing.append("the CV suggestions")
+    if not missing:
+        return ""
+    return (
+        "<section class='warn'><h2>This review is incomplete</h2>"
+        f"<p>Missing: {escape(' and '.join(missing))}. Everything else was made as usual.</p></section>"
+    )
+
+
+def _summary(packet: ReviewPacket) -> str:
+    if packet.summary is None:
+        return (
+            f"<p class='warn'>No summary was made: {escape(packet.summary_error)} "
+            "Read the saved posting itself.</p>"
+        )
+    return f"<p>{escape(packet.summary.text)}</p>"
+
+
 def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
     job = view.job
     packet = view.packet
@@ -174,7 +199,14 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
         f"<td>{escape(suggestion.advice)}</td>"
         "</tr>"
         for suggestion in packet.cv_suggestions
-    ) or "<tr><td colspan=2>No suggestions for this posting.</td></tr>"
+    )
+    if packet.suggestions_error:
+        suggestions = (
+            "<tr><td colspan=2 class='warn'>CV suggestions could not be made: "
+            f"{escape(packet.suggestions_error)}</td></tr>"
+        )
+    elif not suggestions:
+        suggestions = "<tr><td colspan=2>No suggestions for this posting.</td></tr>"
     skills_required = ", ".join(extraction.skills_required) or "(none)"
     skills_preferred = ", ".join(extraction.skills_preferred) or "(none)"
     status = view.application.status.value
@@ -217,6 +249,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <p>{escape(view.limitation)}</p>
 <p>Read the posting, the CV, and the letter yourself. Do not rely on the score or the letter alone.</p>
 </section>
+{_gaps(packet)}
 <section>
 <h2>Saved posting</h2>
 <p><strong>{escape(job.title)}</strong> · {escape(job.company)} · {escape(job.location or '')}</p>
@@ -225,7 +258,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <section>
 <h2>Summary</h2>
-<p>{escape(packet.summary.text)}</p>
+{_summary(packet)}
 </section>
 <section>
 <h2>Extracted requirements</h2>
@@ -288,8 +321,12 @@ def create_review_app(
     async def check_host(request: Request, call_next: Callable) -> Response:
         host = hostname_of(request.headers.get("host", ""))
         if host not in ALLOWED_HOSTS:
-            return PlainTextResponse("Invalid Host header", status_code=400)
-        return await call_next(request)
+            response: Response = PlainTextResponse("Invalid Host header", status_code=400)
+        else:
+            response = await call_next(request)
+        # No other page may put this screen in a frame and trick a click onto a button.
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
 
     def _session(request: Request) -> tuple[str, str, bool]:
         session_id = request.cookies.get(COOKIE_NAME)
@@ -354,7 +391,7 @@ def create_review_app(
                 session_id,
                 created,
             )
-        except UnreadableReview as exc:
+        except (UnreadableReview, UnreadableJob, UnreadableProfile, InvalidProfile) as exc:
             return _with_cookie(
                 HTMLResponse(_page("Cannot show", f"<p>{escape(exc)}</p>"), status_code=409),
                 session_id,
@@ -388,6 +425,8 @@ def create_review_app(
             IllegalTransition,
             InvalidLetter,
             InvalidProfile,
+            UnreadableJob,
+            UnreadableProfile,
         ) as exc:
             return PlainTextResponse(str(exc), status_code=409)
         except (MissingIdempotencyKey, IdempotencyConflict) as exc:

@@ -24,7 +24,7 @@ from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.summary import InvalidSummary, JobSummary
 
 # Raise it when the stored shape changes; older files are then reported, not misread.
-PACKET_FORMAT = 3
+PACKET_FORMAT = 4
 _DAMAGED = (
     AttributeError,
     KeyError,
@@ -71,7 +71,11 @@ def packet_to_dict(packet: ReviewPacket) -> dict[str, object]:
         "prepared_at": packet.prepared_at.isoformat(),
         "shown_at": _iso(packet.shown_at),
         "disregarded_at": _iso(packet.disregarded_at),
-        "summary": {"job_id": packet.summary.job_id, "text": packet.summary.text},
+        "summary": None
+        if packet.summary is None
+        else {"job_id": packet.summary.job_id, "text": packet.summary.text},
+        "summary_error": packet.summary_error,
+        "suggestions_error": packet.suggestions_error,
         "extraction": {
             "job_id": extraction.job_id,
             "skills_required": list(extraction.skills_required),
@@ -125,7 +129,7 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
     fit_raw = data["fit"]
     letter_raw = data["letter"]
     suggestions_raw = data["cv_suggestions"]
-    if not isinstance(summary_raw, dict) or not isinstance(extraction_raw, dict):
+    if not isinstance(summary_raw, (dict, type(None))) or not isinstance(extraction_raw, dict):
         raise ValueError("review packet is missing summary or extraction")
     if not isinstance(fit_raw, dict) or not isinstance(letter_raw, dict):
         raise ValueError("review packet is missing fit or letter")
@@ -143,7 +147,11 @@ def packet_from_dict(data: dict[str, object]) -> ReviewPacket:
     return ReviewPacket(
         application_id=str(data["application_id"]),
         job_id=str(data["job_id"]),
-        summary=JobSummary(job_id=str(summary_raw["job_id"]), text=str(summary_raw["text"])),
+        summary=None
+        if summary_raw is None
+        else JobSummary(job_id=str(summary_raw["job_id"]), text=str(summary_raw["text"])),
+        summary_error=str(data["summary_error"]),
+        suggestions_error=str(data["suggestions_error"]),
         extraction=Extraction(
             job_id=str(extraction_raw["job_id"]),
             skills_required=tuple(extraction_raw.get("skills_required") or ()),

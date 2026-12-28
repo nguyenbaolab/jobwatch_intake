@@ -59,18 +59,34 @@ python -m jobwatch_intake demo --real-llm
 
 `JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. The model is used only to summarize the posting and to extract its requirements. It does not write the letter or the CV suggestions.
 
+## Your own posting and CV
+
+`data/` is ignored by git, so keep your own files there.
+
+1. Save the posting: `python -m jobwatch_intake my-posting.txt --out data/jobs` (the draft format is under Usage). The command prints the file name, which is the `job_id`.
+2. Write `data/profile.json`. Copy `examples/profile.json` and replace every value; the shape is in `schemas/profile.schema.json`. Each section's `text` must appear word for word in `cv_text`, because the letter copies sections exactly.
+3. Set the model variables from "Real model", then run:
+
+```powershell
+python -m jobwatch_intake prepare job-0123456789ab --data data
+python -m jobwatch_intake review --data data
+```
+
+`prepare` always calls the configured model and sends it the posting, not your CV. If the summary or the CV suggestions fail, the review is still prepared and the screen says what is missing. If the requirements cannot be extracted, nothing is prepared, because there is nothing to score. Preparing again replaces the review of a draft application; a submitted application keeps its stored review.
+
 ## Review screen
 
 The review screen shows:
 
 - what the system intends to do
+- which parts are missing, when the summary or the CV suggestions failed
 - the saved posting, summary, and extracted requirements
 - the fit score, the points of each part, warnings, and each reason with a quote from the posting
 - the draft letter and the list of CV sections copied into it
 - the CV suggestions
 - the known limitation of the letter
 
-Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
+Only **Mark as submitted** can set `submitted`. A GET request cannot. The form uses POST, a CSRF token, and a Host check, and every page sends `X-Frame-Options: DENY`. Job text and model output are HTML-escaped. Other pages cannot press the button for you.
 
 **Mark as submitted** rebuilds the letter from the current CV, profile, and posting. If the result differs from the letter you reviewed, the button refuses and the status stays `draft`; prepare the review again. A review packet written by an older version is listed on the start page as one that cannot be shown.
 

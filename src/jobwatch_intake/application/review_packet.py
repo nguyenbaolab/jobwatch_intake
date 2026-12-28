@@ -54,7 +54,7 @@ class InvalidReviewPacket(Exception):
 class ReviewPacket:
     application_id: str
     job_id: str
-    summary: JobSummary
+    summary: JobSummary | None
     extraction: Extraction
     fit: FitAssessment
     letter: CoverLetter
@@ -63,6 +63,9 @@ class ReviewPacket:
     prepared_at: datetime
     shown_at: datetime | None = None
     disregarded_at: datetime | None = None
+    # Why a side step produced nothing. The screen shows it, so a gap is never silent.
+    summary_error: str = ""
+    suggestions_error: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "cv_suggestions", tuple(self.cv_suggestions))
@@ -77,6 +80,10 @@ class ReviewPacket:
             errors.append(("draft_id", "draft_id must not be empty"))
         if not isinstance(self.prepared_at, datetime):
             errors.append(("prepared_at", "prepared_at must be a datetime"))
+        if self.summary is None and not self.summary_error:
+            errors.append(("summary", "a missing summary must say why"))
+        if self.suggestions_error and self.cv_suggestions:
+            errors.append(("cv_suggestions", "a failed step has no suggestions"))
         if errors:
             raise InvalidReviewPacket(errors)
 

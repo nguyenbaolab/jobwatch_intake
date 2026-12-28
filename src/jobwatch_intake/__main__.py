@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import sys
 
-from jobwatch_intake.adapters.inbound.cli import run, run_eval, run_labels
+from jobwatch_intake.adapters.inbound.cli import run, run_eval, run_labels, run_prepare
 from jobwatch_intake.adapters.inbound.demo import repo_examples_dir, run_demo, serve_local
 from jobwatch_intake.composition import (
+    make_data_applications,
     make_fake_predictions,
     make_file_predictions,
     make_llm_predictions,
+    make_own_prepare,
     make_prepare_review,
     make_review_app,
     make_save_job,
@@ -42,6 +44,12 @@ def main(argv: list[str] | None = None) -> int:
             ),
             make_app=make_review_app,
             serve=serve_local,
+        )
+    if args[:1] == ["prepare"]:
+        return run_prepare(
+            args[1:],
+            make_prepare=make_own_prepare,
+            make_applications=make_data_applications,
         )
     if args[:1] == ["review"]:
         return _run_review(args[1:])

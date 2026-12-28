@@ -25,10 +25,20 @@ from jobwatch_intake.application.evaluate_extractor import (
     EvaluateExtractor,
     Evaluation,
 )
-from jobwatch_intake.application.ports import PredictionSource
+from jobwatch_intake.application.llm import LlmError
+from jobwatch_intake.application.ports import (
+    ApplicationRepository,
+    PredictionSource,
+    UnreadableJob,
+    UnreadableProfile,
+)
+from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.save_job import SaveJob
+from jobwatch_intake.application.tracker import JobNotFound
+from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
 from jobwatch_intake.domain.gold_label import GoldLabel
-from jobwatch_intake.domain.job_posting import InvalidJobPosting
+from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN, InvalidJobPosting
+from jobwatch_intake.domain.profile import InvalidProfile
 
 log = logging.getLogger("save_job")
 
@@ -163,6 +173,61 @@ def run_labels(argv: list[str] | None) -> int:
         print(f"Checked {result.files} label files: {len(result.errors)} bad.", file=sys.stderr)
         return 1
     print(f"Checked {result.files} label files: all valid.")
+    return 0
+
+
+def run_prepare(
+    argv: list[str] | None,
+    *,
+    make_prepare: Callable[[Path], PrepareReview],
+    make_applications: Callable[[Path], ApplicationRepository],
+) -> int:
+    parser = argparse.ArgumentParser(
+        prog="prepare",
+        description="Prepare a review for one saved posting with your own CV and the model "
+        "named by JOBWATCH_LLM_BASE_URL. Nothing is sent to an employer.",
+    )
+    parser.add_argument("job_id", help="id of a saved posting, job-xxxxxxxxxxxx")
+    parser.add_argument(
+        "--data", type=Path, required=True, help="directory with profile.json and jobs/"
+    )
+    args = parser.parse_args(argv)
+    if JOB_ID_PATTERN.fullmatch(args.job_id) is None:
+        print("job_id must look like job-0123456789ab.", file=sys.stderr)
+        return 2
+    try:
+        packet = make_prepare(args.data).execute(args.job_id)
+    except JobNotFound as exc:
+        print(
+            f"{exc} in {args.data / 'jobs'}. Save the posting there first: "
+            f"python -m jobwatch_intake <draft file> --out {args.data / 'jobs'}",
+            file=sys.stderr,
+        )
+        return 1
+    except LlmError as exc:
+        print(
+            "The requirements could not be read from the posting, so no review was prepared: "
+            f"{_one_line(exc)}",
+            file=sys.stderr,
+        )
+        return 1
+    except (UnreadableJob, UnreadableProfile, InvalidProfile, InvalidApplication) as exc:
+        print(f"No review was prepared: {exc}", file=sys.stderr)
+        return 1
+    application = make_applications(args.data).get(packet.application_id)
+    if application is not None and application.status != ApplicationStatus.draft:
+        print(
+            f"{packet.application_id} is already {application.status.value}; "
+            "its stored review was left unchanged."
+        )
+    else:
+        print(f"Review ready for {packet.application_id}")
+    if packet.summary is None:
+        print(f"Missing summary: {_one_line(packet.summary_error)}")
+    if packet.suggestions_error:
+        print(f"Missing CV suggestions: {_one_line(packet.suggestions_error)}")
+    data = f'"{args.data}"' if " " in str(args.data) else str(args.data)
+    print(f"Open the screen: python -m jobwatch_intake review --data {data}")
     return 0
 
 
