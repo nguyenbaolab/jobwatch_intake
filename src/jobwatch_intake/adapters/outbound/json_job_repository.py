@@ -41,6 +41,24 @@ class JsonJobRepository:
         except (OSError, ValueError, RecursionError, InvalidJobPosting) as exc:
             raise UnreadableJob(f"stored posting {target} cannot be read: {exc}") from exc
 
+    def list_all(self) -> tuple[JobPosting, ...]:
+        if not self._out_dir.exists():
+            return ()
+        found: list[JobPosting] = []
+        for path in sorted(self._out_dir.glob("job-*.json")):
+            try:
+                job = self.get(path.stem)
+            except UnreadableJob as exc:
+                log.warning("skipped a damaged posting: %s", exc)
+                continue
+            if job is None:
+                continue
+            if job.id != path.stem:
+                log.warning("skipped %s: the id inside does not match the file name", path)
+                continue
+            found.append(job)
+        return tuple(found)
+
     def save(self, job: JobPosting) -> str:
         self._out_dir.mkdir(parents=True, exist_ok=True)
         target = self._target(job.id)

@@ -12,6 +12,7 @@ from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobReposit
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.save_job import SaveJob, SaveJobCommand
 from jobwatch_intake.domain.application import ApplicationStatus
+from tests.mcp_setup import ok
 from tests.review_setup import make_app, make_prepare, prepared, save_example_job
 
 BASE = "http://127.0.0.1"
@@ -159,3 +160,30 @@ def test_job_and_letter_html_are_escaped(tmp_path: Path):
     page = _client(tmp_path).get(f"/applications/{packet.application_id}")
     assert "<script>alert(1)</script>" not in page.text
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text
+
+
+def test_text_draft_is_shown_apart_and_escaped(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    client = _client(tmp_path)
+    heading = "Draft text saved through MCP"
+    assert heading not in client.get(f"/applications/{application_id}").text
+    job_id = JsonApplicationRepository(tmp_path / "applications").get(application_id).job_id
+    ok(
+        tmp_path,
+        "jobwatch_save_draft",
+        {"job_id": job_id, "draft_text": "<script>x()</script> Hi", "idempotency_key": "k"},
+    )
+    page = client.get(f"/applications/{application_id}").text
+    assert f"{heading} — not checked against your CV" in page
+    assert "<script>x()</script>" not in page
+    assert "<pre>&lt;script&gt;x()&lt;/script&gt; Hi</pre>" in page
+    # It sits apart from the letter and leaves the decision to the person as it was.
+    letter = page.index("<h2>Draft letter</h2>")
+    assert letter < page.index(heading) < page.index("<h2>CV sections copied into the letter</h2>")
+    assert "Mark as submitted</button>" in page
+
+    stored = next((tmp_path / "drafts").glob("*-text.json"))
+    stored.write_text("{broken", encoding="utf-8")
+    damaged = client.get(f"/applications/{application_id}")
+    assert damaged.status_code == 200
+    assert "cannot be read" in damaged.text

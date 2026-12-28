@@ -24,8 +24,8 @@ RETRY_INSTRUCTIONS = (
 Parsed = TypeVar("Parsed")
 
 
-def _defuse(text: str) -> str:
-    """Space out runs of angle brackets, so posting text can never spell a data marker."""
+def defuse(text: str) -> str:
+    """Space out runs of angle brackets, so untrusted text can never spell a data marker."""
     return _ANGLE_RUN.sub(lambda run: " ".join(run.group(0)), text)
 
 
@@ -36,7 +36,7 @@ def posting_block(job: JobPosting) -> str:
         f"location: {job.location or ''}\n"
         f"language: {job.language.value}\n"
     )
-    return f"{POSTING_START}\n{_defuse(header)}\n{_defuse(job.text)}\n{POSTING_END}"
+    return f"{POSTING_START}\n{defuse(header)}\n{defuse(job.text)}\n{POSTING_END}"
 
 
 def ask(llm: LlmClient, system: str, user: str, parse: Callable[[str], Parsed]) -> Parsed:

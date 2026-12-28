@@ -7,6 +7,12 @@ from pathlib import Path
 
 from jobwatch_intake.adapters.inbound.draft_reader import read_draft
 from jobwatch_intake.adapters.inbound.dto import JobDraftDTO
+from jobwatch_intake.adapters.inbound.mcp_server import (
+    RateLimit,
+    create_mcp_server,
+    mcp_lifespan,
+    mount_mcp,
+)
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm
 from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
@@ -19,6 +25,9 @@ from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewR
 from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
+from jobwatch_intake.application.audit import MCP_ACTOR
+from jobwatch_intake.application.get_job import GetJob
+from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
     ApproveFromReview,
@@ -27,6 +36,9 @@ from jobwatch_intake.application.review import (
     MarkReviewShown,
 )
 from jobwatch_intake.application.save_job import SaveJob
+from jobwatch_intake.application.save_letter import SaveTextDraft
+from jobwatch_intake.application.search_jobs import SearchJobs
+from jobwatch_intake.application.tracker import UpdateApplication
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -58,14 +70,14 @@ def make_prepare(data_dir: Path, llm: DemoFakeLlm | None = None) -> PrepareRevie
     )
 
 
-def make_app(data_dir: Path):
+def make_app(data_dir: Path, lifespan=None, sessions=None):
     reviews = JsonReviewRepository(data_dir / "reviews")
     jobs = JsonJobRepository(data_dir / "jobs")
     profiles = JsonProfileRepository(data_dir / "profile.json")
     applications = JsonApplicationRepository(data_dir / "applications")
     clock = SystemClock()
     return create_review_app(
-        LoadReview(reviews, jobs, profiles, applications),
+        LoadReview(reviews, jobs, profiles, applications, JsonDraftRepository(data_dir / "drafts")),
         MarkReviewShown(reviews, clock),
         ApproveFromReview(
             reviews,
@@ -77,7 +89,41 @@ def make_app(data_dir: Path):
             audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
         DisregardReview(reviews, clock, applications),
+        sessions=sessions,
+        lifespan=lifespan,
     )
+
+
+def make_server(data_dir: Path, rate_limit: RateLimit | None = None):
+    """The same wiring as composition.make_mcp_server."""
+    jobs = JsonJobRepository(data_dir / "jobs")
+    applications = JsonApplicationRepository(data_dir / "applications")
+    idempotency = JsonIdempotencyStore(data_dir / "idempotency.json")
+    audit = JsonAuditLog(data_dir / "audit.jsonl")
+    clock = SystemClock()
+    return create_mcp_server(
+        SearchJobs(jobs),
+        GetJob(jobs, JsonReviewRepository(data_dir / "reviews")),
+        LoadProfile(JsonProfileRepository(data_dir / "profile.json")),
+        SaveTextDraft(
+            jobs,
+            applications,
+            JsonDraftRepository(data_dir / "drafts"),
+            idempotency,
+            clock,
+            audit,
+            actor=MCP_ACTOR,
+        ),
+        UpdateApplication(applications, idempotency, clock, audit, actor=MCP_ACTOR),
+        rate_limit=rate_limit,
+    )
+
+
+def make_web(data_dir: Path, port: int):
+    server = make_server(data_dir)
+    app = make_app(data_dir, lifespan=mcp_lifespan(server))
+    mount_mcp(app, server, port)
+    return app
 
 
 def prepared(data_dir: Path) -> str:

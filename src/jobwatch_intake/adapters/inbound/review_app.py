@@ -1,18 +1,23 @@
 """Layer: adapters.inbound.
 Role: Local review screen. Bind is 127.0.0.1. Only POST with CSRF may mark submitted.
-Depends on: the standard library, application, and FastAPI.
+Depends on: the standard library, application, FastAPI, and web_common.
 """
 
 from __future__ import annotations
 
-import html
-import secrets
-from typing import Callable
-from urllib.parse import parse_qs
+from typing import Any, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
+from jobwatch_intake.adapters.inbound.web_common import (
+    ALLOWED_HOSTS,
+    Sessions,
+    escape,
+    hostname_of,
+    page,
+    read_form,
+)
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
 from jobwatch_intake.application.ports import UnreadableJob, UnreadableProfile
 from jobwatch_intake.application.review import (
@@ -39,46 +44,11 @@ from jobwatch_intake.domain.fit import FIT_THRESHOLD, FitAssessment
 from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import InvalidProfile
 
-COOKIE_NAME = "jobwatch_review"
-ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 SUGGESTION_LABELS = {
     SuggestionKind.move_up: "Move a section up",
     SuggestionKind.add_example: "Add an example, if true",
     SuggestionKind.missing_skill: "Skill not on your CV",
 }
-
-
-def hostname_of(host_header: str) -> str:
-    host = host_header.strip().lower()
-    if host.startswith("["):
-        end = host.find("]")
-        if end == -1:
-            return host
-        return host[1:end]
-    if host.count(":") == 1:
-        return host.split(":", 1)[0]
-    return host
-
-
-def escape(value: object) -> str:
-    return html.escape("" if value is None else str(value), quote=True)
-
-
-def _page(title: str, body: str) -> str:
-    return (
-        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
-        f"<title>{escape(title)}</title>"
-        "<style>"
-        "body{font-family:Georgia,serif;max-width:960px;margin:2rem auto;padding:0 1rem;line-height:1.45;}"
-        "pre,blockquote{white-space:pre-wrap;background:#f6f4ef;padding:0.75rem;border:1px solid #ddd;}"
-        "table{border-collapse:collapse;width:100%;margin:0.5rem 0 1.25rem;}"
-        "th,td{border:1px solid #ccc;padding:0.4rem 0.5rem;vertical-align:top;text-align:left;}"
-        ".warn{background:#fff4d6;border:1px solid #e0c36a;padding:0.75rem;}"
-        ".muted{color:#444;}"
-        "button{font-size:1rem;padding:0.4rem 0.8rem;margin-right:0.5rem;}"
-        "</style></head><body>"
-        f"{body}</body></html>"
-    )
 
 
 def _fit_cell(view: ReviewView) -> str:
@@ -116,8 +86,9 @@ def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, 
         "<p>This local screen is the only place a person can mark an application as submitted. "
         "The system never sends a letter and never opens an employer page.</p>"
         f"{listing}"
+        "<p><a href='/chat'>Chat over the Jobwatch tools</a></p>"
     )
-    return _page("Jobwatch review", body)
+    return page("Jobwatch review", body)
 
 
 def render_fit(fit: FitAssessment) -> str:
@@ -196,6 +167,25 @@ def _out_of_date(view: ReviewView) -> str:
         "<section class='warn'><h2>This review is out of date</h2>"
         f"<p>Since it was prepared, {escape(' and '.join(view.changed))} changed. The results below "
         f"were made from the old version.{again}</p></section>"
+    )
+
+
+def _text_draft(view: ReviewView) -> str:
+    """Text saved through MCP, apart from the letter and marked as not checked."""
+    heading = "<h2>Draft text saved through MCP — not checked against your CV</h2>"
+    if view.text_draft_unreadable:
+        return (
+            f"<section class='warn'>{heading}"
+            "<p>Text was saved for this application, but it cannot be read.</p></section>"
+        )
+    if view.text_draft is None:
+        return ""
+    return (
+        f"<section class='warn'>{heading}"
+        "<p>Whoever called <code>jobwatch_save_draft</code> wrote this. It is not the letter above, "
+        "and nothing here sends it.</p>"
+        f"<p class='muted'>Saved {escape(view.text_draft.saved_at.isoformat())}</p>"
+        f"<pre>{escape(view.text_draft.text)}</pre></section>"
     )
 
 
@@ -328,6 +318,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <p>Assembled by code from the CV. No language model wrote any line of it.</p>
 <pre>{escape(packet.letter.body)}</pre>
 </section>
+{_text_draft(view)}
 <section>
 <h2>CV sections copied into the letter</h2>
 <table>
@@ -350,7 +341,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 </section>
 <p><a href='/'>Back to the list</a></p>
 """
-    return _page(f"Review {job.title}", body)
+    return page(f"Review {job.title}", body)
 
 
 def create_review_app(
@@ -358,10 +349,11 @@ def create_review_app(
     mark_shown: MarkReviewShown,
     approve: ApproveFromReview,
     disregard: DisregardReview,
-    csrf_tokens: dict[str, str] | None = None,
+    sessions: Sessions | None = None,
+    lifespan: Callable[[Any], Any] | None = None,
 ) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    tokens = csrf_tokens if csrf_tokens is not None else {}
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    sessions = sessions or Sessions()
 
     @app.middleware("http")
     async def check_host(request: Request, call_next: Callable) -> Response:
@@ -374,78 +366,36 @@ def create_review_app(
         response.headers["X-Frame-Options"] = "DENY"
         return response
 
-    def _session(request: Request) -> tuple[str, str, bool]:
-        session_id = request.cookies.get(COOKIE_NAME)
-        created = False
-        if not session_id or session_id not in tokens:
-            session_id = secrets.token_urlsafe(24)
-            tokens[session_id] = secrets.token_urlsafe(32)
-            created = True
-        return session_id, tokens[session_id], created
-
-    def _with_cookie(response: Response, session_id: str, created: bool) -> Response:
-        if created:
-            response.set_cookie(
-                COOKIE_NAME,
-                session_id,
-                httponly=True,
-                samesite="strict",
-                secure=False,
-                path="/",
-            )
-        return response
-
-    async def _form(request: Request) -> dict[str, str]:
-        raw = (await request.body()).decode("utf-8")
-        parsed = parse_qs(raw, keep_blank_values=True)
-        return {key: values[0] if values else "" for key, values in parsed.items()}
-
-    def _csrf_ok(request: Request, form: dict[str, str]) -> bool:
-        session_id = request.cookies.get(COOKIE_NAME)
-        expected = tokens.get(session_id or "")
-        given = form.get("csrf_token", "")
-        if not expected or not given:
-            return False
-        if not expected.isascii() or not given.isascii():
-            return False
-        try:
-            return secrets.compare_digest(expected, given)
-        except (TypeError, ValueError):
-            return False
-
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> Response:
-        session_id, _token, created = _session(request)
+        session = sessions.open(request)
         html_page = render_index(load_review.list_all(), load_review.list_outdated())
-        return _with_cookie(HTMLResponse(html_page), session_id, created)
+        return sessions.with_cookie(HTMLResponse(html_page), session)
 
     @app.get("/applications/{application_id}", response_class=HTMLResponse)
     async def show(application_id: str, request: Request) -> Response:
-        session_id, token, created = _session(request)
+        session = sessions.open(request)
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
-            return _with_cookie(
-                HTMLResponse(_page("Not found", "<p>Review not found.</p>"), status_code=404),
-                session_id,
-                created,
+            return sessions.with_cookie(
+                HTMLResponse(page("Not found", "<p>Review not found.</p>"), status_code=404),
+                session,
             )
         try:
             mark_shown.execute(application_id)
             view = load_review.execute(application_id)
         except ReviewNotFound:
-            return _with_cookie(
-                HTMLResponse(_page("Not found", "<p>Review not found.</p>"), status_code=404),
-                session_id,
-                created,
+            return sessions.with_cookie(
+                HTMLResponse(page("Not found", "<p>Review not found.</p>"), status_code=404),
+                session,
             )
         except (UnreadableReview, UnreadableJob, UnreadableProfile, InvalidProfile) as exc:
-            return _with_cookie(
-                HTMLResponse(_page("Cannot show", f"<p>{escape(exc)}</p>"), status_code=409),
-                session_id,
-                created,
+            return sessions.with_cookie(
+                HTMLResponse(page("Cannot show", f"<p>{escape(exc)}</p>"), status_code=409),
+                session,
             )
         key = f"submit-{application_id}"
-        html_page = render_review(view, token, key)
-        return _with_cookie(HTMLResponse(html_page), session_id, created)
+        html_page = render_review(view, session.csrf_token, key)
+        return sessions.with_cookie(HTMLResponse(html_page), session)
 
     @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
     async def submit_not_post(application_id: str) -> Response:
@@ -455,8 +405,8 @@ def create_review_app(
     async def submit(application_id: str, request: Request) -> Response:
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
             return PlainTextResponse("Review not found", status_code=404)
-        form = await _form(request)
-        if not _csrf_ok(request, form):
+        form = await read_form(request)
+        if not sessions.csrf_ok(request, form):
             return PlainTextResponse("CSRF token missing or invalid", status_code=403)
         key = form.get("idempotency_key") or f"submit-{application_id}"
         try:
@@ -483,8 +433,8 @@ def create_review_app(
     async def disregard_draft(application_id: str, request: Request) -> Response:
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
             return PlainTextResponse("Review not found", status_code=404)
-        form = await _form(request)
-        if not _csrf_ok(request, form):
+        form = await read_form(request)
+        if not sessions.csrf_ok(request, form):
             return PlainTextResponse("CSRF token missing or invalid", status_code=403)
         try:
             disregard.execute(application_id)

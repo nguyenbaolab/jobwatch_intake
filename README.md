@@ -2,10 +2,11 @@
 
 Intake step of Jobwatch. It reads a job-posting draft, validates it, and stores one JSON file per posting.
 Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-letter draft, CV suggestions, and a review screen. A language model reads the posting; the letter and the CV suggestions are assembled by code. The system never submits an application and never opens an employer page.
+Week 3 (v0.1) adds five MCP tools over the saved data and a local chat that calls them: see [v0.1 demo](#v01-demo-chat-over-mcp) and [v0.1 numbers](#v01-numbers).
 
 ## Quickstart
 
-Python 3.10 or newer.
+Python 3.11 or newer.
 
 Windows (PowerShell):
 
@@ -29,7 +30,7 @@ python -m pytest -q
 
 ## One-command demo
 
-The demo uses the fictional posting, the fictional CV, and a scripted fake LLM. No model server is required.
+The demo uses the fictional posting, the fictional CV, and a scripted fake LLM. No model server is required. The same command also serves the chat and the MCP tools.
 
 ```powershell
 python -m jobwatch_intake demo
@@ -45,9 +46,85 @@ To reopen a prepared review later:
 python -m jobwatch_intake review --data data/demo
 ```
 
+## v0.1 demo: chat over MCP
+
+One command starts everything on `127.0.0.1`: the review screen, the chat, and the MCP server. The model is a scripted fake that knows five commands, so this shows the plumbing and the confirmations, not language understanding.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+python -m jobwatch_intake demo --data data/v01
+```
+
+Open `http://127.0.0.1:8765/chat` and send these one at a time. The two ids are the same on every machine, because they come from the fictional posting.
+
+| Step | Do this | What happens |
+|---|---|---|
+| Find | send `search data` | `jobwatch_search_jobs` runs and lists the saved posting |
+| Read | send `show job-a1abfcca01d0` | `jobwatch_get_job` runs |
+| Profile | send `profile` | `jobwatch_get_profile` runs |
+| Draft | send `save draft job-a1abfcca01d0: I would like to apply for this position.` | A **Confirm this write** box shows the tool and every argument. Press **Confirm** |
+| Submit | open `http://127.0.0.1:8765/applications/app-6853aa58b5ff`, read it, press **Mark as submitted** | Your draft is in its own box, marked as not checked against the CV. Only this button sets `submitted` |
+| Track | back in the chat, send `set app-6853aa58b5ff interview`, press **Confirm** | `jobwatch_update_application` records the status |
+
+To see a refusal, send `set app-6853aa58b5ff submitted` and confirm it: the tool refuses and nothing is written. Stop the server with Ctrl+C. To run the steps again from the start, use another `--data` folder; a submitted application takes no new draft.
+
+Under each message the page lists the tools that were called, with their arguments and results. That list is built by the app from what the MCP server returned, never from the model's words.
+
+## MCP tools
+
+`demo` and `review` serve an MCP server at `http://127.0.0.1:8765/mcp` (Streamable HTTP, no sessions), over the same `--data` directory. The chat is one client of it.
+
+| Tool | Writes | What it does |
+|---|---|---|
+| `jobwatch_search_jobs` | no | Find saved postings by words, location, and language (`fi` or `en`) |
+| `jobwatch_get_job` | no | One posting; requirements appear after a review is prepared |
+| `jobwatch_get_profile` | no | Skills, languages, experience, and CV sections of the local profile |
+| `jobwatch_save_draft` | yes | Save your own draft text, apart from the letter code assembles |
+| `jobwatch_update_application` | yes | Record `interview`, `rejected`, or `offer` after you submitted |
+
+Both write tools need an `idempotency_key` and add a row to the audit log. No tool can set `submitted`, and no tool sends anything. At most 120 tool calls a minute are accepted.
+
+There is no login: **any program running on this computer can call these tools**, including the write tools and the profile. The same is true of the web pages: a local program can load a page, read its token, and post its buttons, Confirm and **Mark as submitted** included. The server accepts only its own `127.0.0.1` and `localhost` address as `Host`, and `/mcp` also checks `Origin`. Run one server per `--data` directory; two processes writing the same directory are not protected against each other.
+
+The review screen shows the draft text saved through `jobwatch_save_draft` in a box of its own, apart from the letter. A posting with no prepared review has no review page, so its draft text is stored but not shown.
+
+## Chat
+
+The chat at `/chat` calls every tool through `/mcp`, as any other MCP client would.
+
+- A tool marked read-only runs at once. Any other tool waits: the page shows its name and every argument, and it runs only when you press **Confirm**. The app makes the `idempotency_key`; the model never sees that parameter. If no answer comes back, pressing Confirm again sends the same key, so nothing is written twice.
+- Text in a job posting can try to give the model orders. Code does not let it write on its own: a write needs your click, `submitted` is refused by the tool, no tool sends anything, and the page renders all text as plain text (no markdown, links, or images). A model can still be talked into *proposing* a wrong write or into saying something false, so read the Confirm box and check replies against the tool results.
+- One turn makes at most 5 model calls and 6 tool calls and takes at most 90 seconds, checked between steps. A tool call times out after 10 seconds and a model request after 30. A message has at most 4000 characters, the model sees at most 6000 characters of one tool result, and it gets the last 6 turns. These limits are first guesses.
+- The conversation is kept in memory only. Restarting the server forgets it, together with any write still waiting.
+
+Each model call, tool call, and turn adds one line to `<data>/chat_log.jsonl`: time, seconds, names, counts, token counts, and cost. No message text, arguments, or results are written. `cost_usd` is filled in only when the server reports token counts **and** you set both prices (US dollars per million tokens) in `JOBWATCH_LLM_PRICE_IN_PER_MTOK` and `JOBWATCH_LLM_PRICE_OUT_PER_MTOK`; otherwise it is `null`. The fake model reports no tokens.
+
+## v0.1 numbers
+
+Measured 2026-12-28 with `tools/measure_demo.py` and the **scripted fake model**, on Intel(R) Core(TM) i7-14650HX (24 logical processors), Windows 11, Python 3.13.17, mcp 2.4.1. Other load: the machine was running other work at the same time.
+
+| What | Value |
+|---|---|
+| Tests passed | 486 |
+| MCP tools listed by the server | 5 |
+| `jobwatch_get_job` through MCP | median 43 ms, max 117 ms (n=20) |
+| `jobwatch_get_profile` through MCP | median 29 ms, max 32 ms (n=20) |
+| `jobwatch_save_draft` through MCP | median 35 ms, max 38 ms (n=20) |
+| `jobwatch_search_jobs` through MCP | median 32 ms, max 123 ms (n=20) |
+| `jobwatch_update_application` through MCP | median 38 ms, max 44 ms (n=2) |
+| Chat turn with one read tool (fake model) | median 50 ms, max 232 ms (n=60) |
+| Chat turn that proposes a write (fake model) | median 16 ms, max 17 ms (n=22) |
+| Real model: tokens, cost, latency | not measured |
+
+To measure again: `python tools/measure_demo.py --note "what else was running"`. It starts its own demo on a free port, in a temporary directory, and stops only that process.
+
+The fake model answers without any language processing, so the chat timings above are the cost of the app and MCP on one machine. Each tool call by the chat opens a new MCP connection, and that is included. The first search and the first turn of a run are several times slower than the rest; the other large maximums are single slow calls whose cause was not looked into. These numbers say nothing about the quality or speed of a real model.
+
 ## Real model
 
-The demo uses the fake LLM unless you pass `--real-llm`. Environment variables alone do not switch the demo onto a network model.
+The demo uses the fake LLM unless you pass `--real-llm`. Environment variables alone do not switch the demo onto a network model. `--real-llm` (also accepted by `review`) switches the chat to that model too.
 
 ```powershell
 $env:JOBWATCH_LLM_BASE_URL = "http://127.0.0.1:8000"
@@ -57,7 +134,9 @@ $env:JOBWATCH_LLM_MODEL = "colibri/qwen4-35b-a3b-colibri"
 python -m jobwatch_intake demo --real-llm
 ```
 
-`JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. The model is used only to summarize the posting and to extract its requirements. It does not write the letter or the CV suggestions.
+`JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. In the pipeline the model is used only to summarize the posting and to extract its requirements. It does not write the letter or the CV suggestions.
+
+In the chat the model receives what you type, the tool descriptions, and the tool results, which include posting text. It is **not** offered `jobwatch_get_profile` unless you also pass `--share-profile`; with that flag it can read your skills, languages, and CV sections. If the server is on another machine, all of this leaves your computer. The chat needs a server that supports OpenAI-style tool calls. It has been tested against a fake and a stub server only, not against a real model.
 
 ## Your own posting and CV
 
@@ -72,7 +151,7 @@ python -m jobwatch_intake prepare job-0123456789ab --data data
 python -m jobwatch_intake review --data data
 ```
 
-`prepare` always calls the configured model and sends it the posting, not your CV. If the summary or the CV suggestions fail, the review is still prepared and the screen says what is missing. If the requirements cannot be extracted, nothing is prepared, because there is nothing to score. Preparing again replaces the review of a draft application; a submitted application keeps its stored review.
+`prepare` always calls the configured model and sends it the posting, not your CV. (`review` uses the fake chat model unless you pass `--real-llm`.) If the summary or the CV suggestions fail, the review is still prepared and the screen says what is missing. If the requirements cannot be extracted, nothing is prepared, because there is nothing to score. Preparing again replaces the review of a draft application; a submitted application keeps its stored review.
 
 ## Review screen
 
@@ -166,7 +245,7 @@ Article 14 draft, pending human review: [docs/EU_AI_ACT_ARTICLE_14_DRAFT.md](doc
 ```
 pyproject.toml          project metadata
 src/jobwatch_intake/    library: domain, application, adapters, composition
-tools/                  generate JSON Schema from the DTOs
+tools/                  generate JSON Schema from the DTOs; measure the demo
 schemas/                generated schema for a saved posting and a label
 examples/               fictional drafts, labels, CV, and LLM fixtures
 data/                   runtime JSON (gitignored)

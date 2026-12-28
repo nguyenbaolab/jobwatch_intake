@@ -1,5 +1,6 @@
 """Layer: adapters.inbound.
-Role: One-command demo: save the fictional posting, prepare a review, serve the local screen.
+Role: One-command demo: save the fictional posting, prepare a review, serve the review screen,
+the chat, and /mcp.
 Depends on: the standard library, inbound draft reading, application, and domain.
 """
 
@@ -64,11 +65,13 @@ def run_demo(
     examples_dir: Path,
     make_save_job: Callable[[Path], SaveJob],
     make_prepare: Callable[[Path], PrepareReview],
-    make_app: Callable[[Path], object],
+    make_app: Callable[..., object],
     serve: Callable[[object, str, int], None],
 ) -> int:
     parser = argparse.ArgumentParser(
-        description="Run the Jobwatch demo with a fake LLM, fake CV, and fake posting."
+        description="Run the Jobwatch demo with a fake LLM, fake CV, and fake posting.",
+        # --real-llm is also read before parsing, so it must be spelled in full.
+        allow_abbrev=False,
     )
     parser.add_argument("--data", type=Path, default=Path("data/demo"), help="runtime directory")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="local review port")
@@ -86,6 +89,11 @@ def run_demo(
         "--real-llm",
         action="store_true",
         help="use the OpenAI-compatible model from environment variables",
+    )
+    parser.add_argument(
+        "--share-profile",
+        action="store_true",
+        help="with --real-llm, let the chat model call jobwatch_get_profile",
     )
     args = parser.parse_args(argv)
     if args.host != DEFAULT_HOST:
@@ -107,7 +115,12 @@ def run_demo(
     print("The system will not submit the application. Use the review button after you apply yourself.")
     if args.prepare_only:
         return 0
-    serve(make_app(data_dir), DEFAULT_HOST, args.port)
+    print(f"Chat: http://127.0.0.1:{args.port}/chat")
+    print(f"MCP endpoint: http://127.0.0.1:{args.port}/mcp")
+    app = make_app(
+        data_dir, args.port, real_llm=args.real_llm, share_profile=args.share_profile
+    )
+    serve(app, DEFAULT_HOST, args.port)
     return 0
 
 

@@ -1,5 +1,5 @@
 """Layer: adapters.outbound.
-Role: JSON shape of one stored application and one stored letter draft.
+Role: JSON shape of one stored application, letter draft, and text draft.
 Depends on: pydantic and domain.
 """
 
@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from jobwatch_intake.application.ports import LetterDraft
+from jobwatch_intake.application.ports import LetterDraft, TextDraft
 from jobwatch_intake.domain.application import Application, ApplicationStatus
 from jobwatch_intake.domain.letter import CoverLetter
 
@@ -88,6 +88,38 @@ class StoredDraftDTO(BaseModel):
             job_id=self.job_id,
             application_id=self.application_id,
             letter=letter,
+            saved_at=self.saved_at,
+            status=self.status,
+        )
+
+
+class StoredTextDraftDTO(BaseModel):
+    model_config = ConfigDict(extra="forbid", title="TextDraft")
+
+    id: str
+    job_id: str
+    application_id: str
+    text: str
+    saved_at: datetime
+    status: Literal["draft"] = "draft"
+
+    @classmethod
+    def from_draft(cls, draft: TextDraft) -> StoredTextDraftDTO:
+        return cls(
+            id=draft.id,
+            job_id=draft.job_id,
+            application_id=draft.application_id,
+            text=draft.text,
+            saved_at=draft.saved_at,
+            status="draft",
+        )
+
+    def to_draft(self) -> TextDraft:
+        return TextDraft(
+            id=self.id,
+            job_id=self.job_id,
+            application_id=self.application_id,
+            text=self.text,
             saved_at=self.saved_at,
             status=self.status,
         )

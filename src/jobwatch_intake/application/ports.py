@@ -34,6 +34,8 @@ __all__ = [
     "ProfileRepository",
     "ReviewPacket",
     "ReviewRepository",
+    "TextDraft",
+    "UnreadableDraft",
     "UnreadableJob",
     "UnreadableProfile",
 ]
@@ -45,6 +47,10 @@ class UnreadableJob(Exception):
 
 class UnreadableProfile(Exception):
     """The profile is missing or its file cannot be parsed. A broken rule raises InvalidProfile."""
+
+
+class UnreadableDraft(Exception):
+    """A stored text draft exists but cannot be read back."""
 
 
 class JobRepository(Protocol):
@@ -59,6 +65,9 @@ class JobRepository(Protocol):
 
     def get(self, job_id: str) -> JobPosting | None:
         """Return the saved posting, or None when it is missing. Raise UnreadableJob when damaged."""
+
+    def list_all(self) -> Sequence[JobPosting]:
+        """Every readable saved posting. A damaged one is left out and logged."""
 
 
 class Clock(Protocol):
@@ -126,6 +135,21 @@ class LetterDraft:
 
 
 @dataclass(frozen=True)
+class TextDraft:
+    """Free text a caller saved for one application. It is not checked against the CV.
+
+    It is stored beside the letter that code assembles and never replaces it.
+    """
+
+    id: str
+    job_id: str
+    application_id: str
+    text: str
+    saved_at: datetime
+    status: str = "draft"
+
+
+@dataclass(frozen=True)
 class IdempotencyRecord:
     key: str
     fingerprint: str
@@ -138,6 +162,12 @@ class DraftRepository(Protocol):
 
     def save(self, draft: LetterDraft) -> str:
         """Write the draft internally. This does not send the letter."""
+
+    def get_text(self, draft_id: str) -> TextDraft | None:
+        """Return one text draft, or None when it is missing. Raise UnreadableDraft when damaged."""
+
+    def save_text(self, draft: TextDraft) -> str:
+        """Write the text draft internally. This does not send it."""
 
 
 class IdempotencyStore(Protocol):

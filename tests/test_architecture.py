@@ -277,3 +277,52 @@ def test_only_main_imports_composition():
                 if _within(module, "jobwatch_intake.composition"):
                     offenders.append((path, module))
     assert offenders == []
+
+
+MCP_SDK = ("mcp", "mcp_types")
+
+
+def test_only_the_mcp_adapters_import_the_mcp_sdk():
+    importers = {
+        path.relative_to(PACKAGE).as_posix()
+        for path in _python_files(PACKAGE)
+        for module in _imported(path)
+        if module.split(".", 1)[0] in MCP_SDK
+    }
+    assert "adapters/inbound/mcp_server.py" in importers
+    for name in importers:
+        folder, _, filename = name.rpartition("/")
+        assert folder.startswith("adapters/") and filename.startswith("mcp_"), name
+
+
+# Everything the chat is made of. It may reach data only by calling tools over MCP.
+CHAT_MODULES = (
+    "application/chat.py",
+    "adapters/inbound/chat_web.py",
+    "adapters/outbound/mcp_tool_gateway.py",
+    "adapters/outbound/demo_chat_model.py",
+    "adapters/outbound/openai_chat_model.py",
+    "adapters/outbound/json_chat_log.py",
+)
+CHAT_MAY_IMPORT = (
+    "jobwatch_intake.application.chat",
+    "jobwatch_intake.application.llm",
+    "jobwatch_intake.application.ports.Clock",
+    "jobwatch_intake.adapters.inbound.web_common",
+    "jobwatch_intake.adapters.outbound.openai_llm",
+    "jobwatch_intake.adapters.outbound.llm_prompt",
+)
+
+
+def test_chat_does_not_call_write_use_cases_directly():
+    for name in CHAT_MODULES:
+        for module in _imported(PACKAGE / name):
+            if module.split(".", 1)[0] != "jobwatch_intake":
+                continue
+            assert any(_within(module, allowed) for allowed in CHAT_MAY_IMPORT), (name, module)
+    named_chat = {
+        path.relative_to(PACKAGE).as_posix()
+        for path in _python_files(PACKAGE)
+        if "chat" in path.name
+    }
+    assert named_chat <= set(CHAT_MODULES)
