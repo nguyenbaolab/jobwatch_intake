@@ -19,7 +19,7 @@ The posting and the label live in different directories so an extractor can read
    - `requirement`: `required` when the posting says it is needed, mandatory, "vaaditaan", "required", "must", or lists it under requirements with no softening word. `preferred` when the posting says it is an advantage, "eduksi", "a plus", "nice to have", or "useful". `not_mentioned` when it is not mentioned.
    - `level`: `unspecified` when the posting only says "language X is needed" and gives no level. The other levels: `basic` (alkeet, basic), `good` (hyvä, good, enough to do the work, "työskentelyyn riittää"), `fluent` (sujuva, erinomainen, fluent, excellent), `native` (äidinkieli, native). Once the requirement is `not_mentioned`, `level` must be `unspecified`.
 
-3. **Write a skill in lowercase, one concept per item.** `python`, `sql`, `docker`, `azure`. Do not write "Python-osaaminen"; write `python`. Do not write an item that is too broad, such as "cloud services" or "teamwork"; if it is worth remembering, put it in `notes`.
+3. **Write a skill in lowercase, one concept per item.** `python`, `sql`, `docker`, `azure`. Do not write "Python-osaaminen"; write `python`. Keep it a short name, at most 50 characters and 6 words, with no colon or quotation mark: the model extractor cannot report anything longer. Do not write an item that is too broad, such as "cloud services" or "teamwork"; if it is worth remembering, put it in `notes`.
 
 4. **required or preferred for a skill.** A tool the posting says you will use every day is `required`, even when it sits outside the requirements list. A tool with "plus", "eduksi", or "nice to have" is `preferred`. One skill is not in both lists.
 

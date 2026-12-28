@@ -154,6 +154,8 @@ def render_fit(fit: FitAssessment) -> str:
         "<table><thead><tr><th>Part</th><th>Points</th></tr></thead>"
         f"<tbody>{parts}</tbody></table>"
         f"{capped}{warnings}"
+        "<p>Code writes each reason. A skill or city name in quotation marks is what the model read "
+        "from the posting.</p>"
         "<p>Each reason quotes the saved posting. A quote shows where the requirement was read, "
         "not that it was read correctly.</p>"
         "<table><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead>"
@@ -336,7 +338,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <section>
 <h2>CV suggestions</h2>
 {from_both}
-<p>Fixed advice only. No new CV text is written and the stored CV is not changed.</p>
+<p>Code writes these sentences. A skill name in quotation marks is what the model read from the posting, so check it. No CV text is written and the stored CV is not changed.</p>
 <table>
 <thead><tr><th>Type</th><th>Suggestion</th></tr></thead>
 <tbody>{suggestions}</tbody>

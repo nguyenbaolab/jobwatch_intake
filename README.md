@@ -101,7 +101,7 @@ What this does not catch: a quote can be real and still not say what the model c
 
 ## Letter and CV suggestions
 
-No language model writes any of this text, so there is nothing to fact-check against the CV.
+Code writes every sentence of the letter and of the suggestions; no language model writes a sentence about you. The letter names only skills that are on your profile. The suggestions and the score reasons also show, in quotation marks, skill names (and, in the reasons, the city) that the model read from the posting. Those names are the model's words, so check them against the posting.
 
 The letter is built from:
 
@@ -117,6 +117,7 @@ What this does not catch:
 - A section can be true and still irrelevant, or read badly (for example a list of skills you do not have).
 - Skills are matched by exact name, not by meaning: `Postgres` and `PostgreSQL` are different, and a listed skill counts even if the sentence that mentions it says you are still learning it.
 - The posting title and company are copied as they are written.
+- The extractor refuses a skill or city name longer than 50 characters or 6 words, or with a line break, double quotation mark, colon, or a sentence in it, and asks the model once more. A short false claim can still pass, and then appears in quotation marks.
 - The letter is always in English and reads like a list of CV entries.
 
 ## Usage

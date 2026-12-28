@@ -5,6 +5,7 @@ Depends on: the standard library, application, domain, and the LLM adapter helpe
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -36,6 +37,17 @@ EVIDENCE_KEYS = (
     "city",
     "work_mode",
 )
+# A skill or a city is shown inside sentences that code writes, so it must stay a name.
+MAX_NAME_CHARS = 50
+MAX_NAME_WORDS = 6
+_NOT_IN_A_NAME = frozenset('":\uff1a\uff02\u201c\u201d\u201e\u201f\u00ab\u00bb')
+_SENTENCE_END = re.compile(r"[.!?\u2026]\s")
+# Abbreviations inside a city name, as in "St. Petersburg".
+CITY_ABBREVIATIONS = frozenset({"st.", "ste.", "mt.", "ft."})
+NAME_RULE = (
+    f"at most {MAX_NAME_CHARS} characters and {MAX_NAME_WORDS} words, "
+    "with no line break, quotation mark, colon, or sentence"
+)
 
 SYSTEM_PROMPT = (
     "You extract structured requirements from one job posting. "
@@ -65,6 +77,8 @@ Copy each quote character for character from the posting: one sentence or one li
 Use null when the posting has no such words. Never write or translate a quote yourself.
 When a language is not_mentioned, level must be unspecified.
 A skill must not appear in both skill lists.
+Each skill and the city is a short name: at most 50 characters and 6 words, with no quotation mark,
+colon, or sentence.
 """
 
 
@@ -82,6 +96,15 @@ def _as_object(value: object, field: str) -> dict[str, Any]:
     return value
 
 
+def _is_short_name(value: str, abbreviations: frozenset[str] = frozenset()) -> bool:
+    if len(value) > MAX_NAME_CHARS or len(value.split()) > MAX_NAME_WORDS:
+        return False
+    if len(value.splitlines()) > 1 or _NOT_IN_A_NAME.intersection(value):
+        return False
+    words = [word for word in value.split() if word.lower() not in abbreviations]
+    return _SENTENCE_END.search(" ".join(words)) is None
+
+
 def _parse_skills(value: object, field: str) -> tuple[str, ...]:
     if not isinstance(value, list):
         _fail(f"{field} must be a list of strings")
@@ -89,6 +112,9 @@ def _parse_skills(value: object, field: str) -> tuple[str, ...]:
     for item in value:
         if not isinstance(item, str) or item.strip() == "":
             _fail(f"{field} contains an empty skill")
+        # The message does not repeat the value: it goes back to the model on the retry.
+        if not _is_short_name(item.strip()):
+            _fail(f"{field} has a skill that is not a short name ({NAME_RULE})")
         cleaned.append(item.strip().lower())
     if len(set(cleaned)) != len(cleaned):
         _fail(f"{field} contains a duplicated skill")
@@ -129,6 +155,8 @@ def _parse_city(value: object) -> str | None:
         return None
     if not isinstance(value, str) or value.strip() == "":
         _fail("city must be a non-empty string, or null")
+    if not _is_short_name(value.strip(), CITY_ABBREVIATIONS):
+        _fail(f"city is not a short name ({NAME_RULE})")
     return value.strip()
 
 
@@ -159,7 +187,11 @@ def _parse_evidence(value: object) -> tuple[Evidence, ...]:
     found: list[tuple[str, object]] = []
     skills = value.get("skills")
     if isinstance(skills, dict):
-        found.extend((skill_requirement(name), quote) for name, quote in skills.items())
+        found.extend(
+            (skill_requirement(name), quote)
+            for name, quote in skills.items()
+            if _is_short_name(name.strip())
+        )
     found.extend((key, value.get(key)) for key in EVIDENCE_KEYS)
     return tuple(
         Evidence(requirement, quote)

@@ -26,7 +26,7 @@ def test_suggestions_cover_the_three_kinds_and_leave_the_cv_unchanged():
 def test_missing_required_skill_is_advised_only_if_true():
     found = suggest_cv_changes(profile(), Extraction(job_id=JOB_ID, skills_required=("kubernetes",)))
     assert [item.kind for item in found] == [SuggestionKind.missing_skill]
-    assert "asks for kubernetes" in found[0].advice
+    assert 'asks for "kubernetes"' in found[0].advice
     assert "only if it is true" in found[0].advice
 
 

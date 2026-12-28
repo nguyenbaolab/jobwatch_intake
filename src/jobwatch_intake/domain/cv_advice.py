@@ -2,7 +2,9 @@
 Role: Suggest how the person could change their CV for one posting, using fixed sentences only.
 Depends on: the standard library, domain.letter, domain.profile, and domain.scoring.
 
-A suggestion never contains new CV text. The stored CV is not changed.
+Code writes every sentence. A skill name in quotation marks is the extractor's reading of the posting,
+not a sentence of this module; the extractor keeps it to a short name. No CV text is written and the
+stored CV is not changed.
 """
 
 from __future__ import annotations
@@ -21,11 +23,11 @@ from jobwatch_intake.domain.scoring import Extraction
 
 MOVE_UP = 'Move the section "{title}" higher in your CV: it mentions {skills}, which the posting names.'
 ADD_EXAMPLE = (
-    "The posting {asks} {skill} and your profile lists it, but no experience section in your CV "
+    'The posting {asks} "{skill}" and your profile lists it, but no experience section in your CV '
     "mentions it. If you have really used it, add an example."
 )
 MISSING_SKILL = (
-    "The posting {asks} {skill}, and your profile skills do not list it. "
+    'The posting {asks} "{skill}", and your profile skills do not list it. '
     "Add it to your CV only if it is true."
 )
 
@@ -77,7 +79,9 @@ def _move_up(profile: Profile, skills: tuple[str, ...]) -> list[CvSuggestion]:
             found.append(
                 CvSuggestion(
                     kind=SuggestionKind.move_up,
-                    advice=MOVE_UP.format(title=section.title, skills=", ".join(mentioned)),
+                    advice=MOVE_UP.format(
+                        title=section.title, skills=", ".join(f'"{skill}"' for skill in mentioned)
+                    ),
                     section_id=section.id,
                 )
             )

@@ -45,11 +45,11 @@ The review screen is a local page bound to 127.0.0.1. It shows:
 - the summary and the extracted requirements
 - the fit score, the points of each part, warnings for statements no posting quote backs, and each reason with a quote from the posting
 - the draft letter and the list of CV sections copied into it
-- CV suggestions made of fixed sentences
+- CV suggestions made of fixed sentences, with skill names in quotation marks
 - which of the summary or the CV suggestions is missing, when that step failed
 - a warning that the review is out of date, when the posting or the CV and profile changed after it was prepared
 
-A language model writes the summary and extracts the requirements. It writes no part of the letter or of the CV suggestions: code assembles those from the profile. The application stays `draft` until a person presses **Mark as submitted**. That button only records a status. The system does not send a letter and does not open an employer page.
+A language model writes the summary and extracts the requirements. It writes no sentence of the letter or of the CV suggestions: code writes those. The CV suggestions and score reasons quote skill names, and the reasons a city, that the model extracted from the posting; the extractor limits how long such a name can be. The application stays `draft` until a person presses **Mark as submitted**. That button only records a status. The system does not send a letter and does not open an employer page.
 
 ## Mapping draft (not a compliance finding)
 

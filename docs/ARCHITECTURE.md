@@ -29,7 +29,7 @@ flowchart TB
 
 ## Where the language model is
 
-It does two things: summarize a posting and extract its requirements. Both ports (`JobSummarizer`, `JobExtractor`) are implemented in `adapters/outbound`, which holds the prompts and the reply parsing. The model never sees the CV, and it writes no text about the person: the letter and the CV suggestions are pure functions in `domain`, and so is the score.
+It does two things: summarize a posting and extract its requirements. Both ports (`JobSummarizer`, `JobExtractor`) are implemented in `adapters/outbound`, which holds the prompts and the reply parsing. The model never sees the CV, and it writes no sentence about the person: the letter and the CV suggestions are pure functions in `domain`, and so is the score. The suggestions and score reasons do carry skill and city names the model extracted, in quotation marks; `llm_extractor.py` refuses a name that is long or reads like a sentence.
 
 ## Preparing a review
 

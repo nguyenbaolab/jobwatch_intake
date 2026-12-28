@@ -190,7 +190,7 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
     skill_points = _round_points(SKILL_WEIGHT, len(matched_skills), len(required_skills))
     for skill in required_skills:
         where = "on your profile" if skill in profile_skills else "not on your profile"
-        explain(f"Required skill {skill}: {where}.", skill_requirement(skill))
+        explain(f'Required skill "{skill}": {where}.', skill_requirement(skill))
     if not required_skills:
         warnings.append(
             "No required skill was found in the posting, so skills count in full "
@@ -253,9 +253,9 @@ def score_fit(job: JobPosting, profile: Profile, extraction: Extraction) -> FitA
             f"({location_points}/{LOCATION_WEIGHT})."
         )
     elif location_match:
-        explain(f"Your location matches {city}.", "city")
+        explain(f'Your location matches "{city}".', "city")
     else:
-        explain(f"Your location {profile.location} does not match {city}.", "city")
+        explain(f'Your location {profile.location} does not match "{city}".', "city")
 
     if not required_skills and not required_languages and years_needed is None:
         warnings.insert(0, NO_REQUIREMENTS)

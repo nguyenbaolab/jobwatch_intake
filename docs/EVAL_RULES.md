@@ -156,5 +156,6 @@ Skills micro:
 
 - City names in another language (Helsinki / Helsingfors) count as wrong.
 - Skill synonyms (js / javascript) count as wrong.
+- The model extractor refuses a skill or city name longer than 50 characters or 6 words, or with a line break, double quotation mark, colon, or sentence. A reply with such a name is retried once and then counted as a failed prediction, so keep label skills inside these limits. Gold labels and `--predictions` files are not limited.
 - The reliability of the gold itself is not measured (one labeler).
 - The model extractor has not been scored on real postings yet, so there is no baseline number.
