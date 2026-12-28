@@ -1,6 +1,6 @@
 # Rules for gold labels on job postings
 
-Purpose: each posting in the set of 100 has one label file that you fill in by hand. Later, an extractor's output is compared field by field with this label. A wrong label makes the score wrong, so the rules stay fixed before the first posting is labeled. If a rule changes partway through, label the finished postings again.
+Purpose: each posting in the set of 100 has one label file that you fill in by hand. `eval` compares an extractor's output field by field with this label ([EVAL_RULES.md](EVAL_RULES.md)). A wrong label makes the score wrong, so the rules stay fixed before the first posting is labeled. If a rule changes partway through, label the finished postings again.
 
 ## How to do it
 
@@ -37,11 +37,13 @@ The two files `examples/labels/*.json` are sample labels for the two fictional p
 
 ## Checking a label
 
-`GoldLabelFileDTO` rejects a label with the wrong shape (a missing required field, a wrong type, a bad date, an unknown field, or a misspelled name inside a language block). `GoldLabel` rejects a label that breaks a business rule (an empty skill, a repeated skill, a skill in both lists, `not_mentioned` with a `level`, or years outside 0..30). This command runs both:
-
 ```powershell
-python -c "import json,sys; from jobwatch_intake.adapters.inbound.dto import GoldLabelFileDTO; print(GoldLabelFileDTO.model_validate(json.load(open(sys.argv[1], encoding='utf-8'))).to_domain().job_id)" data/labels/job-xxxx.json
+python -m jobwatch_intake labels check data/labels
 ```
+
+The command reads every `*.json` file in the directory and names each bad one with its reason, so one broken file does not hide the next. It exits 0 only when at least one file was checked and all of them are valid. `eval` runs the same check and scores nothing while a file is bad.
+
+A label is rejected for the wrong shape (a missing required field, a wrong type, a bad date, an unknown field, or a misspelled name inside a language block), for a broken rule (an empty skill, a repeated skill, a skill in both lists, `not_mentioned` with a `level`, or years outside 0..30), or when the file name is not `<job_id>.json`.
 
 Generate the schema so VS Code reports errors while you type: `python tools/make_schemas.py`, then add this at the top of the label file:
 
@@ -49,4 +51,4 @@ Generate the schema so VS Code reports errors while you type: `python tools/make
 "$schema": "../../schemas/gold_label.schema.json"
 ```
 
-The schema describes the file shape. Business rules live in the domain, not in the schema.
+The label check ignores that one line. The schema describes the file shape. Business rules live in the domain, not in the schema.

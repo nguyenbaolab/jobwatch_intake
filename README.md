@@ -120,7 +120,16 @@ Keys: `source`, `url`, `language` (`fi`, `en`, or `sv`), `title`, `company`, `lo
 | 1 | The posting content is invalid. stderr shows `Invalid job posting (N errors):` and one `  - field: reason` line per error. Shape errors (missing field, wrong type, bad date, bad language, unknown field) are printed first. If the shape is valid and a business rule fails, every error from that pass is printed. |
 | 2 | The draft could not be read or has the wrong shape (missing file, bad UTF-8, no `---` line, or a header line with no `:`). |
 
-Eval of gold labels is unchanged: `python -m jobwatch_intake eval --labels examples/labels --fake gold`.
+## Gold labels and eval
+
+```powershell
+python -m jobwatch_intake labels check data/labels
+python -m jobwatch_intake eval --labels examples/labels --fake gold
+python -m jobwatch_intake eval --labels data/labels --predictions data/predictions
+python -m jobwatch_intake eval --labels data/labels --extractor llm --jobs data/jobs
+```
+
+`labels check` names every bad label file. `eval` scores one of three sources against the labels: a fake extractor, a directory of prediction files, or the model extractor run over saved postings. The extractor never gets a label. Rules: [docs/EVAL_RULES.md](docs/EVAL_RULES.md).
 
 ## Architecture
 

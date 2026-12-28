@@ -11,7 +11,6 @@ from typing import Protocol, Sequence
 
 from jobwatch_intake.application.review_packet import ReviewPacket
 from jobwatch_intake.domain.application import Application
-from jobwatch_intake.domain.gold_label import GoldLabel
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import CoverLetter
 from jobwatch_intake.domain.profile import Profile
@@ -29,11 +28,18 @@ __all__ = [
     "JobRepository",
     "JobSummarizer",
     "LetterDraft",
+    "PredictionFailure",
     "PredictionSource",
+    "Predictions",
     "ProfileRepository",
     "ReviewPacket",
     "ReviewRepository",
+    "UnreadableJob",
 ]
+
+
+class UnreadableJob(Exception):
+    """A stored posting exists but cannot be read back."""
 
 
 class JobRepository(Protocol):
@@ -47,7 +53,7 @@ class JobRepository(Protocol):
         """Write the posting and return the path that was written."""
 
     def get(self, job_id: str) -> JobPosting | None:
-        """Return the saved posting, or None when it is missing."""
+        """Return the saved posting, or None when it is missing. Raise UnreadableJob when damaged."""
 
 
 class Clock(Protocol):
@@ -55,9 +61,26 @@ class Clock(Protocol):
         """The current time. The system clock returns UTC, rounded to the second."""
 
 
+@dataclass(frozen=True)
+class PredictionFailure:
+    """A posting the source tried and could not produce a prediction for."""
+
+    job_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Predictions:
+    items: tuple[Extraction, ...]
+    failures: tuple[PredictionFailure, ...] = ()
+
+
 class PredictionSource(Protocol):
-    def predict(self, labels: Sequence[GoldLabel]) -> Sequence[Extraction]:
-        """Extractions the source can produce. A missing job_id is a missing prediction."""
+    def predict(self, job_ids: Sequence[str]) -> Predictions:
+        """Extractions the source can produce. A missing job_id is a missing prediction.
+
+        The source gets job ids only, so it cannot see the labels it is scored against.
+        """
 
 
 class ProfileRepository(Protocol):

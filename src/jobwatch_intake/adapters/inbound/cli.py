@@ -9,13 +9,17 @@ import argparse
 import logging
 import sys
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 from pydantic import ValidationError
 
 from jobwatch_intake.adapters.inbound.draft_reader import DraftError, read_draft
 from jobwatch_intake.adapters.inbound.dto import JobDraftDTO
-from jobwatch_intake.adapters.inbound.gold_reader import GoldReadError, read_gold_labels
+from jobwatch_intake.adapters.inbound.gold_reader import (
+    GoldReadError,
+    check_gold_labels,
+    read_gold_labels,
+)
 from jobwatch_intake.application.evaluate_extractor import (
     DuplicatePrediction,
     EvaluateExtractor,
@@ -23,6 +27,7 @@ from jobwatch_intake.application.evaluate_extractor import (
 )
 from jobwatch_intake.application.ports import PredictionSource
 from jobwatch_intake.application.save_job import SaveJob
+from jobwatch_intake.domain.gold_label import GoldLabel
 from jobwatch_intake.domain.job_posting import InvalidJobPosting
 
 log = logging.getLogger("save_job")
@@ -81,23 +86,96 @@ def _print_errors(errors: list[tuple[str, str]]) -> None:
         print(f"  - {field}: {message}", file=sys.stderr)
 
 
-def run_eval(argv: list[str] | None, make_source: Callable[[], PredictionSource]) -> int:
+def run_eval(
+    argv: list[str] | None,
+    *,
+    make_fake: Callable[[str, Sequence[GoldLabel]], PredictionSource],
+    make_from_files: Callable[[Path], PredictionSource],
+    make_from_llm: Callable[[Path], PredictionSource],
+) -> int:
     parser = argparse.ArgumentParser(description="Score an extractor against gold labels.")
     parser.add_argument("--labels", type=Path, required=True, help="directory of gold-label JSON files")
-    parser.add_argument("--fake", choices=["gold"], required=True, help="in-memory extractor; gold copies the label")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--fake",
+        choices=["gold", "empty", "shuffled"],
+        help="an in-memory extractor that checks the scorer: gold copies the label, "
+        "shuffled copies it with skills reversed, empty reports nothing",
+    )
+    source.add_argument("--predictions", type=Path, help="directory of <job_id>.json predictions")
+    source.add_argument(
+        "--extractor",
+        choices=["llm"],
+        help="run the model extractor on saved postings; needs --jobs",
+    )
+    parser.add_argument("--jobs", type=Path, help="directory of saved postings, for --extractor")
     args = parser.parse_args(argv)
+    if args.extractor and args.jobs is None:
+        parser.error("--extractor needs --jobs")
+    if args.jobs is not None and not args.extractor:
+        parser.error("--jobs is only used with --extractor")
     try:
         labels = read_gold_labels(args.labels)
     except GoldReadError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    for flag, directory in (("--predictions", args.predictions), ("--jobs", args.jobs)):
+        if directory is None:
+            continue
+        if not directory.is_dir():
+            print(f"{flag} directory does not exist: {directory}", file=sys.stderr)
+            return 1
+        if directory.resolve().is_relative_to(args.labels.resolve()):
+            print(f"{flag} must not be the label directory or inside it.", file=sys.stderr)
+            return 1
+    if args.fake:
+        predictions = make_fake(args.fake, labels)
+    elif args.predictions is not None:
+        predictions = make_from_files(args.predictions)
+    else:
+        predictions = make_from_llm(args.jobs)
     try:
-        result = EvaluateExtractor(make_source()).execute(labels)
+        result = EvaluateExtractor(predictions).execute(labels)
     except DuplicatePrediction as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(_format_evaluation(result))
+    _print_report(_format_evaluation(result))
     return 0
+
+
+def run_labels(argv: list[str] | None) -> int:
+    parser = argparse.ArgumentParser(prog="labels", description="Work with gold-label files.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="check every label file in a directory")
+    check.add_argument("directory", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        result = check_gold_labels(args.directory)
+    except GoldReadError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if result.files == 0:
+        print(f"No *.json label files in {args.directory}", file=sys.stderr)
+        return 1
+    if result.errors:
+        for error in result.errors:
+            print(f"  - {error}", file=sys.stderr)
+        print(f"Checked {result.files} label files: {len(result.errors)} bad.", file=sys.stderr)
+        return 1
+    print(f"Checked {result.files} label files: all valid.")
+    return 0
+
+
+def _print_report(report: str) -> None:
+    # A model can put characters into a value that the console cannot encode.
+    encoding = sys.stdout.encoding or "utf-8"
+    print(report.encode(encoding, "replace").decode(encoding))
+
+
+def _one_line(value: object) -> str:
+    """Model and file text for the report: one line, no control characters."""
+    text = " ".join(str(value).split())
+    return "".join(char if char.isprintable() else "?" for char in text)
 
 
 def _format_evaluation(result: Evaluation) -> str:
@@ -129,6 +207,12 @@ def _format_evaluation(result: Evaluation) -> str:
     else:
         lines.append("(none)")
     lines.append("")
+    lines.append("failed_predictions")
+    if result.failures:
+        lines.extend(f"{_one_line(item.job_id)}: {_one_line(item.reason)}" for item in result.failures)
+    else:
+        lines.append("(none)")
+    lines.append("")
     lines.append("missing_predictions")
     lines.append(_ids(result.missing_predictions))
     lines.append("")
@@ -146,8 +230,7 @@ def _ratio(numerator: int, denominator: int) -> str:
 def _show(value: object) -> str:
     if value is None:
         return "null"
-    raw = getattr(value, "value", value)
-    return str(raw)
+    return _one_line(getattr(value, "value", value))
 
 
 def _ids(job_ids: tuple[str, ...]) -> str:

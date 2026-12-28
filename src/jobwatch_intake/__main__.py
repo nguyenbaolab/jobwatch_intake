@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import sys
 
-from jobwatch_intake.adapters.inbound.cli import run, run_eval
+from jobwatch_intake.adapters.inbound.cli import run, run_eval, run_labels
 from jobwatch_intake.adapters.inbound.demo import repo_examples_dir, run_demo, serve_local
 from jobwatch_intake.composition import (
-    make_echo_gold,
+    make_fake_predictions,
+    make_file_predictions,
+    make_llm_predictions,
     make_prepare_review,
     make_review_app,
     make_save_job,
@@ -20,7 +22,14 @@ from jobwatch_intake.composition import (
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["eval"]:
-        return run_eval(args[1:], make_echo_gold)
+        return run_eval(
+            args[1:],
+            make_fake=make_fake_predictions,
+            make_from_files=make_file_predictions,
+            make_from_llm=make_llm_predictions,
+        )
+    if args[:1] == ["labels"]:
+        return run_labels(args[1:])
     if args[:1] == ["demo"]:
         real = "--real-llm" in args
         examples = repo_examples_dir()

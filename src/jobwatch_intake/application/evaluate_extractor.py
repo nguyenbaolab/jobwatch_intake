@@ -1,5 +1,5 @@
 """Layer: application.
-Role: Join gold labels with predictions and return the score report.
+Role: Join gold labels with predictions and return the score report. Run a real extractor over saved postings.
 Depends on: the standard library, domain, and the ports.
 """
 
@@ -8,7 +8,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
-from jobwatch_intake.application.ports import PredictionSource
+from jobwatch_intake.application.llm import LlmError
+from jobwatch_intake.application.ports import (
+    JobExtractor,
+    JobRepository,
+    PredictionFailure,
+    PredictionSource,
+    Predictions,
+    UnreadableJob,
+)
 from jobwatch_intake.domain.gold_label import GoldLabel
 from jobwatch_intake.domain.scoring import Extraction, ScoreReport, score_pairs
 
@@ -26,6 +34,7 @@ class Evaluation:
     scores: ScoreReport
     missing_predictions: tuple[str, ...]
     unlabeled_predictions: tuple[str, ...]
+    failures: tuple[PredictionFailure, ...] = ()
 
 
 class EvaluateExtractor:
@@ -33,8 +42,9 @@ class EvaluateExtractor:
         self._source = source
 
     def execute(self, labels: Sequence[GoldLabel]) -> Evaluation:
+        predictions = self._source.predict(tuple(label.job_id for label in labels))
         by_id: dict[str, Extraction] = {}
-        for item in self._source.predict(labels):
+        for item in predictions.items:
             if item.job_id in by_id:
                 raise DuplicatePrediction(item.job_id)
             by_id[item.job_id] = item
@@ -46,4 +56,29 @@ class EvaluateExtractor:
             scores=score_pairs(pairs),
             missing_predictions=missing,
             unlabeled_predictions=unlabeled,
+            failures=predictions.failures,
         )
+
+
+class ExtractorPredictions:
+    """Predictions from an extractor reading saved postings. One failure does not stop the rest."""
+
+    def __init__(self, jobs: JobRepository, extractor: JobExtractor):
+        self._jobs = jobs
+        self._extractor = extractor
+
+    def predict(self, job_ids: Sequence[str]) -> Predictions:
+        items: list[Extraction] = []
+        failures: list[PredictionFailure] = []
+        for job_id in job_ids:
+            try:
+                job = self._jobs.get(job_id)
+                if job is None:
+                    failures.append(PredictionFailure(job_id, "no saved posting with this job_id"))
+                elif job.id != job_id:
+                    failures.append(PredictionFailure(job_id, f"the saved posting says it is {job.id}"))
+                else:
+                    items.append(self._extractor.extract(job))
+            except (UnreadableJob, LlmError) as exc:
+                failures.append(PredictionFailure(job_id, str(exc)))
+        return Predictions(tuple(items), tuple(failures))
