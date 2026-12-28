@@ -1,6 +1,9 @@
 """Layer: test.
-Role: Scan imports with ast so the dependency rule between layers holds.
+Role: Scan the source with ast so the dependency rule between layers holds.
 Depends on: the standard library.
+
+domain and application use allow lists: anything not named here is refused, so a new third-party
+package or a new outer module fails without anyone adding it to a ban list first.
 """
 
 from __future__ import annotations
@@ -9,10 +12,40 @@ import ast
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 PACKAGE = SRC / "jobwatch_intake"
 STDLIB = set(sys.stdlib_module_names) | {"__future__"}
+
+# Standard-library modules that reach the network, a database, or another process.
+IO_MODULES = frozenset(
+    {
+        "socket",
+        "socketserver",
+        "ssl",
+        "urllib",
+        "http",
+        "ftplib",
+        "smtplib",
+        "poplib",
+        "imaplib",
+        "xmlrpc",
+        "webbrowser",
+        "sqlite3",
+        "subprocess",
+    }
+)
+
+INNER_LAYERS: dict[str, tuple[str, ...]] = {
+    "domain": ("jobwatch_intake.domain",),
+    "application": ("jobwatch_intake.domain", "jobwatch_intake.application"),
+}
+
+APPROVAL_NAME = "UserApproval"
+APPROVAL_DEFINITION = "jobwatch_intake/domain/application.py"
+APPROVAL_BUILDER = "jobwatch_intake/application/tracker.py"
 
 
 def _python_files(folder: Path) -> list[Path]:
@@ -24,53 +57,170 @@ def _package_parts(path: Path) -> list[str] | None:
         relative = path.relative_to(SRC)
     except ValueError:
         return None
-    parts = list(relative.with_suffix("").parts)
-    if parts[-1] == "__init__":
-        return parts[:-1]
-    return parts[:-1]
+    return list(relative.with_suffix("").parts)[:-1]
 
 
-def _imported(path: Path) -> list[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    package = _package_parts(path)
+def _imports_in(source: str, package: list[str] | None) -> list[str]:
+    """Dotted names a module imports. from x import y counts as x.y, not as x."""
     found: list[str] = []
-    for node in ast.walk(tree):
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             found.extend(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            found.append(node.module)
-        elif isinstance(node, ast.ImportFrom) and node.level:
-            if package is None:
-                raise AssertionError(f"{path} uses a relative import outside src")
-            keep = package[: len(package) - (node.level - 1)]
-            if node.module:
-                found.append(".".join((*keep, node.module)))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                if package is None or node.level - 1 >= len(package):
+                    raise AssertionError("relative import leaves the source package")
+                base = list(package[: len(package) - (node.level - 1)])
+                if node.module:
+                    base.append(node.module)
+                module = ".".join(base)
             else:
-                found.append(".".join(keep))
+                module = node.module or ""
+            found.extend(f"{module}.{alias.name}" for alias in node.names)
     return found
 
 
+def _imported(path: Path) -> list[str]:
+    return _imports_in(path.read_text(encoding="utf-8"), _package_parts(path))
+
+
+def _within(module: str, prefix: str) -> bool:
+    return module == prefix or module.startswith(prefix + ".")
+
+
+def _refused(modules: list[str], layer: str) -> list[str]:
+    refused: list[str] = []
+    for module in modules:
+        top = module.split(".", 1)[0]
+        if top == "jobwatch_intake":
+            if not any(_within(module, prefix) for prefix in INNER_LAYERS[layer]):
+                refused.append(module)
+        elif top not in STDLIB or top in IO_MODULES:
+            refused.append(module)
+    return refused
+
+
+def refused_imports(source: str, layer: str) -> list[str]:
+    """Imports an inner layer may not have, for a module that sits directly inside that layer."""
+    return _refused(_imports_in(source, ["jobwatch_intake", layer]), layer)
+
+
+def approval_uses(source: str) -> tuple[bool, bool]:
+    """(mentions UserApproval, calls it). An import under another name still counts as a mention."""
+    mentions = False
+    calls = False
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom):
+            mentions = mentions or any(alias.name == APPROVAL_NAME for alias in node.names)
+        elif isinstance(node, ast.Name):
+            mentions = mentions or node.id == APPROVAL_NAME
+        elif isinstance(node, ast.Attribute):
+            mentions = mentions or node.attr == APPROVAL_NAME
+        elif isinstance(node, ast.Call):
+            target = node.func
+            name = getattr(target, "id", getattr(target, "attr", None))
+            calls = calls or name == APPROVAL_NAME
+    return mentions, calls
+
+
+def _layer_offenders(layer: str) -> list[tuple[str, str]]:
+    return [
+        (path.relative_to(SRC).as_posix(), module)
+        for path in _python_files(PACKAGE / layer)
+        for module in _refused(_imported(path), layer)
+    ]
+
+
 def test_domain_imports_only_stdlib_and_domain():
-    for path in _python_files(PACKAGE / "domain"):
-        for module in _imported(path):
-            top = module.split(".", 1)[0]
-            assert top in STDLIB or module.startswith("jobwatch_intake.domain"), (path, module)
+    assert _layer_offenders("domain") == []
 
 
-def test_application_does_not_import_adapters_or_pydantic():
-    for path in _python_files(PACKAGE / "application"):
-        for module in _imported(path):
-            assert "pydantic" not in module.split("."), (path, module)
-            assert not module.startswith("jobwatch_intake.adapters"), (path, module)
+def test_application_imports_only_stdlib_domain_and_application():
+    assert _layer_offenders("application") == []
+
+
+@pytest.mark.parametrize("layer", ("domain", "application"))
+@pytest.mark.parametrize(
+    ("source", "refused"),
+    (
+        ("from jobwatch_intake import adapters", "jobwatch_intake.adapters"),
+        ("from jobwatch_intake import composition", "jobwatch_intake.composition"),
+        ("from .. import adapters", "jobwatch_intake.adapters"),
+        ("import requests", "requests"),
+        ("import fastapi", "fastapi"),
+        ("import sqlite3", "sqlite3"),
+    ),
+)
+def test_import_check_refuses_an_outward_import(layer, source, refused):
+    assert refused_imports(source, layer) == [refused]
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        "import socket",
+        "import urllib.request",
+        "from urllib import parse",
+        "from http import client",
+        "import subprocess",
+    ),
+)
+def test_import_check_refuses_io_modules(source):
+    assert refused_imports(source, "domain")
+    assert refused_imports(source, "application")
+
+
+def test_import_check_refuses_a_lookalike_package_and_application_from_domain():
+    assert refused_imports("import jobwatch_intake.domain_extras", "domain")
+    assert refused_imports("from jobwatch_intake.application import ports", "domain")
+    assert refused_imports("from ..application.ports import Clock", "domain")
+
+
+def test_import_check_accepts_the_allowed_imports():
+    source = (
+        "from __future__ import annotations\n"
+        "import re\n"
+        "from dataclasses import dataclass\n"
+        "from jobwatch_intake import domain\n"
+        "from jobwatch_intake.domain.profile import Profile\n"
+        "from . import letter\n"
+    )
+    assert refused_imports(source, "domain") == []
+    assert refused_imports("from ..domain import profile\nfrom .ports import Clock\n", "application") == []
+
+
+def test_only_tracker_builds_user_approval():
+    builders: list[str] = []
+    for path in _python_files(PACKAGE):
+        name = path.relative_to(SRC).as_posix()
+        mentions, calls = approval_uses(path.read_text(encoding="utf-8"))
+        if calls:
+            builders.append(name)
+        if mentions:
+            assert name in {APPROVAL_DEFINITION, APPROVAL_BUILDER}, name
+    assert builders == [APPROVAL_BUILDER]
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        "UserApproval(application_id='a', approved_at=now)",
+        "application.UserApproval(application_id='a', approved_at=now)",
+        "from jobwatch_intake.domain.application import UserApproval as Proof\nProof('a', now)",
+    ),
+)
+def test_approval_check_sees_every_way_of_naming_it(source):
+    mentions, _calls = approval_uses(source)
+    assert mentions
 
 
 def test_inbound_and_outbound_do_not_import_each_other():
     for path in _python_files(PACKAGE / "adapters" / "inbound"):
         for module in _imported(path):
-            assert not module.startswith("jobwatch_intake.adapters.outbound"), (path, module)
+            assert not _within(module, "jobwatch_intake.adapters.outbound"), (path, module)
     for path in _python_files(PACKAGE / "adapters" / "outbound"):
         for module in _imported(path):
-            assert not module.startswith("jobwatch_intake.adapters.inbound"), (path, module)
+            assert not _within(module, "jobwatch_intake.adapters.inbound"), (path, module)
 
 
 LLM_SDKS = {"openai", "httpx", "anthropic", "litellm", "langchain"}
@@ -92,8 +242,6 @@ def test_only_main_imports_composition():
             if path.name == "__main__.py":
                 continue
             for module in _imported(path):
-                if module == "jobwatch_intake.composition" or module.startswith(
-                    "jobwatch_intake.composition."
-                ):
+                if _within(module, "jobwatch_intake.composition"):
                     offenders.append((path, module))
     assert offenders == []
