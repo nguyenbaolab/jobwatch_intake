@@ -8,10 +8,8 @@ from pathlib import Path
 
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
 from jobwatch_intake.adapters.outbound.fit_assessor import ExtractThenScoreAssessor
-from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
-from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
-from jobwatch_intake.application.extract_requirements import parse_extraction
-from jobwatch_intake.application.summarize_job import parse_summary
+from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor, parse_extraction
+from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer, parse_summary
 from jobwatch_intake.domain.gold_label import Level
 from jobwatch_intake.domain.job_posting import JobPosting, Language
 from jobwatch_intake.domain.profile import CvSection, Profile, SectionKind, SpokenLanguage
@@ -81,7 +79,7 @@ def _profile() -> Profile:
 
 
 def test_example_summary_and_extraction_files_are_valid():
-    summary = (EXAMPLES / "summary-junior-data-engineer.txt").read_text(encoding="utf-8")
+    summary = (EXAMPLES / "summary-junior-data-engineer.json").read_text(encoding="utf-8")
     extraction = (EXAMPLES / "extraction-junior-data-engineer.json").read_text(encoding="utf-8")
     parsed_summary = parse_summary(summary)
     parsed_extraction = parse_extraction("job-a1abfcca01d0", extraction)
@@ -92,7 +90,7 @@ def test_example_summary_and_extraction_files_are_valid():
 
 def test_llm_adapters_summarize_extract_and_score_without_the_network():
     summary_llm = FakeLlm(
-        reply=(EXAMPLES / "summary-junior-data-engineer.txt").read_text(encoding="utf-8")
+        reply=(EXAMPLES / "summary-junior-data-engineer.json").read_text(encoding="utf-8")
     )
     extract_llm = FakeLlm(
         reply=(EXAMPLES / "extraction-junior-data-engineer.json").read_text(encoding="utf-8")

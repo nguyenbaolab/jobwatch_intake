@@ -3,7 +3,12 @@ Role: Check the fake LLM and the OpenAI-style adapter without calling the networ
 Depends on: the outbound adapters and application.
 """
 
+import http.client
 import json
+import urllib.error
+import urllib.request
+
+import pytest
 
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
 from jobwatch_intake.adapters.outbound.openai_llm import (
@@ -13,7 +18,7 @@ from jobwatch_intake.adapters.outbound.openai_llm import (
     completions_url,
     llm_settings_from_env,
 )
-from jobwatch_intake.application.llm import LlmMessage
+from jobwatch_intake.application.llm import LlmError, LlmMessage
 
 
 def test_fake_llm_records_the_call_and_returns_the_reply():
@@ -68,3 +73,29 @@ def test_openai_adapter_posts_chat_completions_through_the_injected_transport():
 
 def test_completions_url_accepts_a_base_that_already_ends_with_v1():
     assert completions_url("http://127.0.0.1:8000/v1") == "http://127.0.0.1:8000/v1/chat/completions"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    (
+        TimeoutError("timed out"),
+        urllib.error.URLError("refused"),
+        ConnectionResetError("reset"),
+        http.client.RemoteDisconnected("closed without a reply"),
+        http.client.IncompleteRead(b""),
+    ),
+)
+def test_timeout_raises_llm_error(monkeypatch, failure):
+    """A server that stops answering is an LlmError, whichever way the socket reports it."""
+
+    def fail(request, timeout):
+        raise failure
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    with pytest.raises(LlmError, match="request failed"):
+        OpenAiCompatibleLlm().complete((LlmMessage(role="user", content="hello"),))
+
+
+def test_a_base_url_that_is_not_a_url_raises_llm_error():
+    with pytest.raises(LlmError, match="request failed"):
+        OpenAiCompatibleLlm(base_url="not a url").complete((LlmMessage(role="user", content="hi"),))

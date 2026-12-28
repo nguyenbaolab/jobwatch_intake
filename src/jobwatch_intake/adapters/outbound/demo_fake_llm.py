@@ -32,7 +32,7 @@ class DemoFakeLlm:
         self.calls.append(packed)
         blob = "\n".join(item.content for item in packed).lower()
         if "you summarize one job posting" in blob:
-            text = self._read("llm/summary-junior-data-engineer.txt")
+            text = self._read("llm/summary-junior-data-engineer.json")
         elif "you extract structured requirements" in blob:
             text = self._read("llm/extraction-junior-data-engineer.json")
         else:

@@ -3,12 +3,12 @@ Role: Reproduce the review must-fix and selected should-fix cases.
 Depends on: application, adapters, and domain.
 """
 
+import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
@@ -16,6 +16,7 @@ from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempot
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
 from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
+from jobwatch_intake.adapters.outbound.llm_summarizer import InvalidSummaryOutput, parse_summary
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.assess_fit import score_fit
 from jobwatch_intake.application.prepare_review import PrepareReview
@@ -25,7 +26,6 @@ from jobwatch_intake.application.review import (
     MarkReviewShown,
     ReviewRefused,
 )
-from jobwatch_intake.application.summarize_job import InvalidSummaryOutput, parse_summary
 from jobwatch_intake.application.tracker import ApproveSubmit, OpenApplication, UpdateApplication
 from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplication
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
@@ -44,19 +44,13 @@ FINNISH_TEXT = (
 )
 
 
-def test_summary_keeps_nodejs_and_counts_real_sentences():
-    kept = parse_summary(
-        "The company is hiring. The role uses Node.js daily. The work is hybrid in Helsinki."
-    )
+def test_summary_keeps_nodejs_and_counts_list_items():
+    three = ["The company is hiring.", "The role uses Node.js daily.", "The work is hybrid."]
+    kept = parse_summary(json.dumps({"sentences": three}))
     assert "Node.js" in kept
     assert "Node. js" not in kept
     with pytest.raises(InvalidSummaryOutput, match="got 2"):
-        parse_summary("Node.js role. Apply soon.")
-    five = (
-        "The team builds .NET services. The budget is 3.5k per month. "
-        "The role is hybrid. English is required. Apply in December."
-    )
-    assert parse_summary(five) == five
+        parse_summary(json.dumps({"sentences": ["Node.js role.", "Apply soon."]}))
 
 
 def test_fit_quotes_use_word_boundaries_and_do_not_invent_a_prefix():

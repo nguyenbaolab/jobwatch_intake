@@ -5,9 +5,9 @@ Depends on: the standard library and application.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
-import urllib.error
 import urllib.request
 from typing import Callable, Sequence
 
@@ -39,11 +39,13 @@ def llm_settings_from_env() -> tuple[str, str, str | None]:
 
 
 def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
-    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.read()
-    except urllib.error.URLError as exc:
+    # OSError covers URLError, a read timeout, and a dropped connection.
+    # ValueError is a base URL that is not a URL.
+    except (OSError, http.client.HTTPException, ValueError) as exc:
         raise LlmError(f"LLM request failed: {exc}") from exc
 
 

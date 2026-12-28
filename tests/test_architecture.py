@@ -235,6 +235,38 @@ def test_domain_and_application_do_not_import_an_llm_sdk():
                 assert top != "urllib", (path, module)
 
 
+# Text that only belongs in a prompt. Prompts live in the model adapters.
+PROMPT_PHRASES = ("you summarize", "you extract", "return json", "json object and nothing", "<<<")
+
+
+def prompt_findings(source: str) -> list[str]:
+    """String constants that read like a prompt, and any place that builds an LLM message."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            lowered = node.value.lower()
+            found.extend(phrase for phrase in PROMPT_PHRASES if phrase in lowered)
+        elif isinstance(node, ast.Call):
+            name = getattr(node.func, "id", getattr(node.func, "attr", None))
+            if name == "LlmMessage":
+                found.append(name)
+    return found
+
+
+def test_application_has_no_prompt_text():
+    offenders = {
+        path.name: found
+        for path in _python_files(PACKAGE / "application")
+        if (found := prompt_findings(path.read_text(encoding="utf-8")))
+    }
+    assert offenders == {}
+
+
+def test_prompt_check_sees_a_prompt_and_a_message():
+    assert prompt_findings("SYSTEM = 'You extract requirements. Return JSON.'")
+    assert prompt_findings("llm.LlmMessage(role='user', content=text)")
+
+
 def test_only_main_imports_composition():
     offenders: list[tuple[Path, str]] = []
     for folder in (PACKAGE, ROOT / "tests", ROOT / "tools"):

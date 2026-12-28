@@ -1,5 +1,5 @@
 """Layer: application.
-Role: LLM messages, completions, and the port both later tasks call.
+Role: LLM messages, completions, the client port the model adapters share, and LlmError.
 Depends on: the standard library.
 """
 
@@ -10,7 +10,7 @@ from typing import Protocol, Sequence
 
 
 class LlmError(Exception):
-    """The LLM port could not produce a completion."""
+    """A model-backed port could not produce a result: no server, a timeout, or an invalid reply."""
 
 
 @dataclass(frozen=True)
@@ -27,4 +27,4 @@ class LlmCompletion:
 
 class LlmClient(Protocol):
     def complete(self, messages: Sequence[LlmMessage]) -> LlmCompletion:
-        """Return one completion. Tests use a fake; production uses an OpenAI-style adapter."""
+        """Return one completion or raise LlmError. Production uses an OpenAI-style adapter."""

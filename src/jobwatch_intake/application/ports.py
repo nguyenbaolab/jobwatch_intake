@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, Sequence
 
-from jobwatch_intake.application.llm import LlmClient, LlmCompletion, LlmMessage
 from jobwatch_intake.application.review_packet import ReviewPacket
 from jobwatch_intake.domain.application import Application
 from jobwatch_intake.domain.fit import FitAssessment
@@ -32,9 +31,6 @@ __all__ = [
     "JobRepository",
     "JobSummarizer",
     "LetterDraft",
-    "LlmClient",
-    "LlmCompletion",
-    "LlmMessage",
     "PredictionSource",
     "ProfileRepository",
     "ReviewPacket",
@@ -125,12 +121,12 @@ class IdempotencyStore(Protocol):
 
 class JobExtractor(Protocol):
     def extract(self, job: JobPosting) -> Extraction:
-        """Read one saved posting and return an Extraction."""
+        """Read one saved posting and return an Extraction. Raise LlmError when it cannot."""
 
 
 class JobSummarizer(Protocol):
     def summarize(self, job: JobPosting) -> JobSummary:
-        """Return a short summary of one saved posting."""
+        """Return a short summary of one saved posting. Raise LlmError when it cannot."""
 
 
 class FitAssessor(Protocol):
