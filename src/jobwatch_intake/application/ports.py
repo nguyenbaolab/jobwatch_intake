@@ -35,6 +35,7 @@ __all__ = [
     "ReviewPacket",
     "ReviewRepository",
     "TextDraft",
+    "UnreadableDraft",
     "UnreadableJob",
     "UnreadableProfile",
 ]
@@ -46,6 +47,10 @@ class UnreadableJob(Exception):
 
 class UnreadableProfile(Exception):
     """The profile is missing or its file cannot be parsed. A broken rule raises InvalidProfile."""
+
+
+class UnreadableDraft(Exception):
+    """A stored text draft exists but cannot be read back."""
 
 
 class JobRepository(Protocol):
@@ -159,7 +164,7 @@ class DraftRepository(Protocol):
         """Write the draft internally. This does not send the letter."""
 
     def get_text(self, draft_id: str) -> TextDraft | None:
-        """Return one text draft, or None when it is missing."""
+        """Return one text draft, or None when it is missing. Raise UnreadableDraft when damaged."""
 
     def save_text(self, draft: TextDraft) -> str:
         """Write the text draft internally. This does not send it."""

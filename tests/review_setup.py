@@ -77,7 +77,7 @@ def make_app(data_dir: Path, lifespan=None):
     applications = JsonApplicationRepository(data_dir / "applications")
     clock = SystemClock()
     return create_review_app(
-        LoadReview(reviews, jobs, profiles, applications),
+        LoadReview(reviews, jobs, profiles, applications, JsonDraftRepository(data_dir / "drafts")),
         MarkReviewShown(reviews, clock),
         ApproveFromReview(
             reviews,

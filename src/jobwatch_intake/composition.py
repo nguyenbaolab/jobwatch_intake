@@ -139,7 +139,8 @@ def make_review_app(data_dir: Path, lifespan: Callable[[Any], Any] | None = None
     profiles = JsonProfileRepository(data_dir / "profile.json")
     applications = JsonApplicationRepository(data_dir / "applications")
     clock = SystemClock()
-    load_review = LoadReview(reviews, jobs, profiles, applications)
+    drafts = JsonDraftRepository(data_dir / "drafts")
+    load_review = LoadReview(reviews, jobs, profiles, applications, drafts)
     return create_review_app(
         load_review,
         MarkReviewShown(reviews, clock),

@@ -199,6 +199,25 @@ def _out_of_date(view: ReviewView) -> str:
     )
 
 
+def _text_draft(view: ReviewView) -> str:
+    """Text saved through MCP, apart from the letter and marked as not checked."""
+    heading = "<h2>Draft text saved through MCP — not checked against your CV</h2>"
+    if view.text_draft_unreadable:
+        return (
+            f"<section class='warn'>{heading}"
+            "<p>Text was saved for this application, but it cannot be read.</p></section>"
+        )
+    if view.text_draft is None:
+        return ""
+    return (
+        f"<section class='warn'>{heading}"
+        "<p>Whoever called <code>jobwatch_save_draft</code> wrote this. It is not the letter above, "
+        "and nothing here sends it.</p>"
+        f"<p class='muted'>Saved {escape(view.text_draft.saved_at.isoformat())}</p>"
+        f"<pre>{escape(view.text_draft.text)}</pre></section>"
+    )
+
+
 def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
     job = view.job
     packet = view.packet
@@ -328,6 +347,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <p>Assembled by code from the CV. No language model wrote any line of it.</p>
 <pre>{escape(packet.letter.body)}</pre>
 </section>
+{_text_draft(view)}
 <section>
 <h2>CV sections copied into the letter</h2>
 <table>

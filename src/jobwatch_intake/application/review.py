@@ -1,5 +1,5 @@
 """Layer: application.
-Role: Load a review packet, record that a person opened it, and submit only after that view.
+Role: Load a review packet and any text draft saved beside it, record that a person opened it, and submit only after that view.
 Depends on: domain and the ports.
 """
 
@@ -11,16 +11,20 @@ from jobwatch_intake.application.audit import AuditLog
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
     Clock,
+    DraftRepository,
     IdempotencyStore,
     JobRepository,
     ProfileRepository,
     ReviewRepository,
+    TextDraft,
+    UnreadableDraft,
 )
 from jobwatch_intake.application.review_packet import (
     INTENDED_ACTION,
     LETTER_LIMITATION,
     ReviewPacket,
 )
+from jobwatch_intake.application.save_letter import text_draft_id_for
 from jobwatch_intake.application.tracker import (
     ApplicationNotFound,
     ApproveSubmit,
@@ -62,6 +66,9 @@ class ReviewView:
     application: Application
     intended_action: str = INTENDED_ACTION
     limitation: str = LETTER_LIMITATION
+    # Text a caller saved through jobwatch_save_draft. It is not part of the reviewed letter.
+    text_draft: TextDraft | None = None
+    text_draft_unreadable: bool = False
 
     @property
     def changed(self) -> tuple[str, ...]:
@@ -93,11 +100,13 @@ class LoadReview:
         jobs: JobRepository,
         profiles: ProfileRepository,
         applications: ApplicationRepository,
+        drafts: DraftRepository | None = None,
     ):
         self._reviews = reviews
         self._jobs = jobs
         self._profiles = profiles
         self._applications = applications
+        self._drafts = drafts
 
     def execute(self, application_id: str) -> ReviewView:
         packet = self._reviews.get(application_id)
@@ -107,11 +116,20 @@ class LoadReview:
         application = self._applications.get(application_id)
         if job is None or application is None:
             raise ReviewNotFound(f"review {application_id} is missing its job or application")
+        text_draft = None
+        unreadable = False
+        if self._drafts is not None:
+            try:
+                text_draft = self._drafts.get_text(text_draft_id_for(application.id))
+            except UnreadableDraft:
+                unreadable = True
         return ReviewView(
             packet=packet,
             job=job,
             profile=self._profiles.load(),
             application=application,
+            text_draft=text_draft,
+            text_draft_unreadable=unreadable,
         )
 
     def list_all(self) -> tuple[ReviewView, ...]:

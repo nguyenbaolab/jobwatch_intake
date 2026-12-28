@@ -12,7 +12,7 @@ from jobwatch_intake.adapters.outbound.stored_application_dto import (
     StoredDraftDTO,
     StoredTextDraftDTO,
 )
-from jobwatch_intake.application.ports import LetterDraft, TextDraft
+from jobwatch_intake.application.ports import LetterDraft, TextDraft, UnreadableDraft
 
 
 class JsonDraftRepository:
@@ -36,7 +36,10 @@ class JsonDraftRepository:
         target = self._target(draft_id)
         if not target.exists():
             return None
-        return StoredTextDraftDTO.model_validate(read_json(target)).to_draft()
+        try:
+            return StoredTextDraftDTO.model_validate(read_json(target)).to_draft()
+        except (OSError, ValueError) as exc:
+            raise UnreadableDraft(f"text draft {draft_id} cannot be read") from exc
 
     def save_text(self, draft: TextDraft) -> str:
         payload = StoredTextDraftDTO.from_draft(draft).model_dump(mode="json")
