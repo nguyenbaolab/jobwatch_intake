@@ -8,8 +8,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_routes
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
+from jobwatch_intake.adapters.inbound.web_common import Sessions
+from jobwatch_intake.adapters.outbound.demo_chat_model import COMMANDS, DemoChatModel
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.fake_extractors import (
     EchoGoldExtractor,
@@ -19,6 +22,7 @@ from jobwatch_intake.adapters.outbound.fake_extractors import (
 from jobwatch_intake.adapters.outbound.fake_llm import FakeLlm
 from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
+from jobwatch_intake.adapters.outbound.json_chat_log import JsonChatLog
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
@@ -27,9 +31,18 @@ from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfil
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
 from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
+from jobwatch_intake.adapters.outbound.mcp_tool_gateway import McpToolGateway
+from jobwatch_intake.adapters.outbound.openai_chat_model import OpenAiChatModel
 from jobwatch_intake.adapters.outbound.openai_llm import OpenAiCompatibleLlm
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.audit import MCP_ACTOR
+from jobwatch_intake.application.chat import (
+    PROFILE_TOOL,
+    CancelToolCall,
+    ConfirmToolCall,
+    RunChatTurn,
+    allowed_tools,
+)
 from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
 from jobwatch_intake.application.get_job import GetJob
 from jobwatch_intake.application.llm import LlmClient
@@ -133,7 +146,11 @@ def make_data_applications(data_dir: Path) -> JsonApplicationRepository:
     return JsonApplicationRepository(data_dir / "applications")
 
 
-def make_review_app(data_dir: Path, lifespan: Callable[[Any], Any] | None = None):
+def make_review_app(
+    data_dir: Path,
+    lifespan: Callable[[Any], Any] | None = None,
+    sessions: Sessions | None = None,
+):
     reviews = JsonReviewRepository(data_dir / "reviews")
     jobs = JsonJobRepository(data_dir / "jobs")
     profiles = JsonProfileRepository(data_dir / "profile.json")
@@ -154,6 +171,7 @@ def make_review_app(data_dir: Path, lifespan: Callable[[Any], Any] | None = None
             audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
         DisregardReview(reviews, clock, applications),
+        sessions=sessions,
         lifespan=lifespan,
     )
 
@@ -182,9 +200,35 @@ def make_mcp_server(data_dir: Path):
     )
 
 
-def make_web_app(data_dir: Path, port: int):
-    """The review screen and /mcp in one process, for a server bound to 127.0.0.1:port."""
+def add_chat(
+    app, data_dir: Path, port: int, sessions: Sessions, *, real_llm: bool, share_profile: bool
+) -> None:
+    """/chat calls the tools at this server's own /mcp, like any other MCP client."""
+    model = OpenAiChatModel.from_env() if real_llm else DemoChatModel()
+    gateway = McpToolGateway(f"http://127.0.0.1:{port}/mcp")
+    log = JsonChatLog.from_env(data_dir / "chat_log.jsonl")
+    clock = SystemClock()
+    allowed = allowed_tools(real_llm, share_profile)
+    screen = ChatScreen(
+        model_name=model.name,
+        offers_profile=PROFILE_TOOL in allowed,
+        commands=() if real_llm else COMMANDS,
+    )
+    add_chat_routes(
+        app,
+        sessions,
+        screen,
+        RunChatTurn(model, gateway, log, clock, allowed),
+        ConfirmToolCall(gateway, log, clock),
+        CancelToolCall(),
+    )
+
+
+def make_web_app(data_dir: Path, port: int, real_llm: bool = False, share_profile: bool = False):
+    """The review screen, the chat, and /mcp in one process, bound to 127.0.0.1:port."""
     server = make_mcp_server(data_dir)
-    app = make_review_app(data_dir, lifespan=mcp_lifespan(server))
+    sessions = Sessions()
+    app = make_review_app(data_dir, lifespan=mcp_lifespan(server), sessions=sessions)
+    add_chat(app, data_dir, port, sessions, real_llm=real_llm, share_profile=share_profile)
     mount_mcp(app, server, port)
     return app

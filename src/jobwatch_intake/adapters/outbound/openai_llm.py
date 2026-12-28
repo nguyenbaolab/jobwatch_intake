@@ -49,6 +49,11 @@ def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float)
         raise LlmError(f"LLM request failed: {exc}") from exc
 
 
+def default_poster() -> Poster:
+    """The real HTTP call, shared with the chat model adapter."""
+    return _urllib_post
+
+
 class OpenAiCompatibleLlm:
     def __init__(
         self,

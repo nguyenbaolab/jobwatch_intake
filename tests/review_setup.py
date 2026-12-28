@@ -70,7 +70,7 @@ def make_prepare(data_dir: Path, llm: DemoFakeLlm | None = None) -> PrepareRevie
     )
 
 
-def make_app(data_dir: Path, lifespan=None):
+def make_app(data_dir: Path, lifespan=None, sessions=None):
     reviews = JsonReviewRepository(data_dir / "reviews")
     jobs = JsonJobRepository(data_dir / "jobs")
     profiles = JsonProfileRepository(data_dir / "profile.json")
@@ -89,6 +89,7 @@ def make_app(data_dir: Path, lifespan=None):
             audit=JsonAuditLog(data_dir / "audit.jsonl"),
         ),
         DisregardReview(reviews, clock, applications),
+        sessions=sessions,
         lifespan=lifespan,
     )
 

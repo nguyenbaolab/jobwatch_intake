@@ -64,11 +64,24 @@ def _run_review(argv: list[str]) -> int:
     parser.add_argument("--data", type=Path, default=Path("data/demo"))
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument(
+        "--real-llm",
+        action="store_true",
+        help="let the chat use the OpenAI-compatible model from environment variables",
+    )
+    parser.add_argument(
+        "--share-profile",
+        action="store_true",
+        help="with --real-llm, let the chat model call jobwatch_get_profile",
+    )
     parsed = parser.parse_args(argv)
     if parsed.host != "127.0.0.1":
         print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
         return 2
-    serve_local(make_web_app(parsed.data, parsed.port), "127.0.0.1", parsed.port)
+    app = make_web_app(
+        parsed.data, parsed.port, real_llm=parsed.real_llm, share_profile=parsed.share_profile
+    )
+    serve_local(app, "127.0.0.1", parsed.port)
     return 0
 
 
