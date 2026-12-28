@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobwatch v0.1 – BPMN nháp</title>
+<style>
+:root{
+  --bg:#f7f7f5;--panel:#ffffff;--ink:#1d1d1f;--ink2:#5b5b63;--line:#d6d6dc;
+  --laneA:#fbfbfa;--laneB:#f2f3f5;--strip:#eceef2;--ev-f:#ffffff;--code:#eef0f3;
+  --done-s:#1f8a4c;--done-f:#e8f6ee;--plan-s:#2f6fd1;--plan-f:#eaf1fd;--uns-s:#b7791f;--uns-f:#fdf4e3;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141518;--panel:#1c1d21;--ink:#e8e8ea;--ink2:#a2a3ab;--line:#3a3b42;
+    --laneA:#1a1b1f;--laneB:#202127;--strip:#25262c;--ev-f:#1c1d21;--code:#25262c;
+    --done-s:#4cc38a;--done-f:#13281d;--plan-s:#6ea2ff;--plan-f:#142037;--uns-s:#f0b44c;--uns-f:#2b2111;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141518;--panel:#1c1d21;--ink:#e8e8ea;--ink2:#a2a3ab;--line:#3a3b42;
+  --laneA:#1a1b1f;--laneB:#202127;--strip:#25262c;--ev-f:#1c1d21;--code:#25262c;
+  --done-s:#4cc38a;--done-f:#13281d;--plan-s:#6ea2ff;--plan-f:#142037;--uns-s:#f0b44c;--uns-f:#2b2111;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 4px} h2{font-size:18px;margin:36px 0 10px} h3{font-size:15px;margin:20px 0 6px}
+.sub{color:var(--ink2);margin:0 0 16px}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--ink2)}
+.legend{display:flex;flex-wrap:wrap;gap:14px 22px;font-size:13px;margin-bottom:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+#bpmn{display:block;width:2160px;height:auto}
+#bpmn.fit{width:100%}
+/* SVG */
+svg text{fill:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.lbl{font-size:12px}
+.sm{font-size:11px;fill:var(--ink2)!important}
+.fl{font-size:11px;font-weight:600;fill:var(--ink2)!important}
+.uns-t{fill:var(--uns-s)!important}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}
+.lane-a{fill:var(--laneA)} .lane-b{fill:var(--laneB)} .strip{fill:var(--strip)}
+.frame{fill:none;stroke:var(--line);stroke-width:1.2}
+.lane-title{font-size:13px;font-weight:600}
+.task{stroke-width:2}
+.done{stroke:var(--done-s);fill:var(--done-f);stroke-width:2}
+.plan{stroke:var(--plan-s);fill:var(--plan-f);stroke-width:2;stroke-dasharray:7 4}
+.unsure{stroke:var(--uns-s);fill:var(--uns-f);stroke-width:2.2;stroke-dasharray:2 3}
+.ev{fill:var(--ev-f);stroke:var(--ink)} .ev-start{stroke-width:1.5} .ev-end{stroke-width:3.5}
+.gx{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.seq{fill:none;stroke:var(--ink);stroke-width:1.5}
+.assoc{fill:none;stroke:var(--ink2);stroke-width:1.4;stroke-dasharray:2 4;stroke-linecap:round}
+.assoc.uns-line{stroke:var(--uns-s)}
+.mk{fill:var(--ink)} .mko{fill:none;stroke:var(--ink2);stroke-width:1.4}
+.ico{color:var(--ink)}
+/* Bảng */
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:top}
+th{font-size:12.5px;color:var(--ink2);font-weight:600;background:var(--strip)}
+.badge{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1.5px solid}
+.b-done{color:var(--done-s);background:var(--done-f);border-color:var(--done-s)}
+.b-plan{color:var(--plan-s);background:var(--plan-f);border-color:var(--plan-s);border-style:dashed}
+.b-uns{color:var(--uns-s);background:var(--uns-f);border-color:var(--uns-s);border-style:dotted}
+.tablewrap{overflow-x:auto}
+ul{padding-left:22px} li{margin:4px 0}
+details summary{cursor:pointer;font-weight:600}
+pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-height:520px;font-size:12px;line-height:1.45}
+.copyrow{display:flex;gap:10px;align-items:center;margin:10px 0}
+#copyMsg{font-size:13px;color:var(--done-s)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Jobwatch v0.1 – sơ đồ BPMN (bản nháp)</h1>
+  <p class="sub">Dựng từ báo cáo recon của Cursor trên repo <code>jobwatch_intake</code> (5 commit, 48 test passed), ngày 26/11/2026. Luồng có thứ tự cố định, không có thành phần tự quyết bước tiếp theo, nên đây là <b>workflow</b>. Đường dẫn file tính từ <code>src/jobwatch_intake/</code>, trừ khi ghi khác.</p>
+
+  <div class="legend">
+    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="done"/></svg>ĐÃ CÓ TRONG CODE</span>
+    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="plan"/></svg>DỰ KIẾN CHO V0.1</span>
+    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="unsure"/></svg>KHÔNG CHẮC</span>
+    <span><svg width="22" height="22"><circle cx="11" cy="11" r="8" class="ev ev-start"/></svg>Start event</span>
+    <span><svg width="22" height="22"><circle cx="11" cy="11" r="8" class="ev" style="stroke-width:3"/></svg>End event</span>
+    <span><svg width="20" height="20" class="ico"><use href="#i-user" x="2" y="2" width="16" height="16"/></svg>User task</span>
+    <span><svg width="20" height="20" class="ico"><use href="#i-svc" x="2" y="2" width="16" height="16"/></svg>Service task</span>
+    <span><svg width="26" height="26"><polygon points="13,2 24,13 13,24 2,13" class="ev" style="stroke-width:1.5"/><path d="M9,9 L17,17 M17,9 L9,17" class="gx" style="stroke-width:2"/></svg>Exclusive gateway</span>
+    <span><svg width="24" height="24"><path d="M3,6 V18 A9,3 0 0 0 21,18 V6" class="ev" style="stroke-width:1.4"/><ellipse cx="12" cy="6" rx="9" ry="3" class="ev" style="stroke-width:1.4"/></svg>Data store</span>
+    <span><svg width="40" height="12"><path d="M2,6 H30" class="seq" marker-end="url(#arr)"/></svg>Sequence flow</span>
+    <span><svg width="40" height="12"><path d="M2,6 H30" class="assoc" marker-end="url(#arrOpen)"/></svg>Data association</span>
+  </div>
+
+  <div class="toolbar">
+    <button id="fitBtn" type="button">Vừa khung / 100%</button>
+    <button id="themeBtn" type="button">Đổi sáng / tối</button>
+  </div>
+
+  <div class="scroll">
+<svg id="bpmn" viewBox="0 0 2160 790" width="2160" height="790" role="img" aria-label="Sơ đồ BPMN luồng Jobwatch v0.1, 4 lane">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+    <marker id="arrOpen" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1,1 L10,5 L1,9" class="mko"/></marker>
+    <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.5,15 C2.5,11 5,9.5 8,9.5 C11,9.5 13.5,11 13.5,15 Z" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-svc" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="2.3 1.8"/><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  </defs>
+
+  <!-- Pool & lanes -->
+  <rect x="30" y="0" width="2130" height="190" class="lane-a"/>
+  <rect x="30" y="190" width="2130" height="270" class="lane-b"/>
+  <rect x="30" y="460" width="2130" height="160" class="lane-a"/>
+  <rect x="30" y="620" width="2130" height="160" class="lane-b"/>
+  <rect x="0" y="0" width="30" height="780" class="strip"/>
+  <rect x="30" y="0" width="30" height="780" class="strip" style="opacity:.6"/>
+  <rect x="0" y="0" width="2160" height="780" class="frame"/>
+  <path d="M30,0 V780 M60,0 V780 M30,190 H2160 M30,460 H2160 M30,620 H2160" class="frame"/>
+  <text transform="translate(19,390) rotate(-90)" text-anchor="middle" class="lane-title">Jobwatch v0.1 (workflow)</text>
+  <text transform="translate(49,95) rotate(-90)" text-anchor="middle" class="lane-title">Người dùng</text>
+  <text transform="translate(49,325) rotate(-90)" text-anchor="middle" class="lane-title">Hệ thống intake</text>
+  <text transform="translate(49,540) rotate(-90)" text-anchor="middle" class="lane-title">Extractor</text>
+  <text transform="translate(49,700) rotate(-90)" text-anchor="middle" class="lane-title">Eval</text>
+
+  <!-- Sequence flows -->
+  <path d="M138,80 H170" class="seq" marker-end="url(#arr)"/>
+  <path d="M300,80 H340" class="seq" marker-end="url(#arr)"/>
+  <path d="M405,110 V270" class="seq" marker-end="url(#arr)"/>
+  <path d="M470,300 H498" class="seq" marker-end="url(#arr)"/>
+  <path d="M520,322 V392" class="seq" marker-end="url(#arr)"/>
+  <path d="M542,300 H570" class="seq" marker-end="url(#arr)"/>
+  <path d="M700,300 H728" class="seq" marker-end="url(#arr)"/>
+  <path d="M750,322 V392" class="seq" marker-end="url(#arr)"/>
+  <path d="M772,300 H800" class="seq" marker-end="url(#arr)"/>
+  <path d="M940,300 H968" class="seq" marker-end="url(#arr)"/>
+  <path d="M990,322 V392" class="seq" marker-end="url(#arr)"/>
+  <path d="M1012,300 H1088" class="seq" marker-end="url(#arr)"/>
+  <path d="M1110,322 V392" class="seq" marker-end="url(#arr)"/>
+  <path d="M1132,300 H1170" class="seq" marker-end="url(#arr)"/>
+  <path d="M1300,300 H1375 V110" class="seq" marker-end="url(#arr)"/>
+  <path d="M1440,80 H1580 V270" class="seq" marker-end="url(#arr)"/>
+  <path d="M1645,300 H1673" class="seq" marker-end="url(#arr)"/>
+  <path d="M1695,278 V25 H1400 V50" class="seq" marker-end="url(#arr)"/>
+  <path d="M1717,300 H1810 V510" class="seq" marker-end="url(#arr)"/>
+  <path d="M1810,570 V670" class="seq" marker-end="url(#arr)"/>
+  <path d="M1875,700 H1925" class="seq" marker-end="url(#arr)"/>
+  <path d="M2055,700 H2077" class="seq" marker-end="url(#arr)"/>
+
+  <!-- Flow labels -->
+  <text x="527" y="362" class="fl">Không</text>
+  <text x="556" y="292" text-anchor="middle" class="fl">Có</text>
+  <text x="757" y="362" class="fl">Không</text>
+  <text x="786" y="292" text-anchor="middle" class="fl">Có</text>
+  <text x="997" y="362" class="fl">Không</text>
+  <text x="1050" y="292" text-anchor="middle" class="fl">Có</text>
+  <text x="1117" y="362" class="fl">Có</text>
+  <text x="1151" y="292" text-anchor="middle" class="fl">Không</text>
+  <text x="1338" y="292" text-anchor="middle" class="fl">Saved</text>
+  <text x="1548" y="18" text-anchor="middle" class="fl">Không → sửa nhãn (InvalidGoldLabel)</text>
+  <text x="1752" y="292" text-anchor="middle" class="fl">Có</text>
+
+  <!-- Data associations -->
+  <path d="M235,110 V125" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M235,165 V300 H340" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M1235,330 V370" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M1420,110 V146 H1455" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M1505,146 H1545 V270" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M1235,415 V540 H1745" class="assoc uns-line" marker-end="url(#arrOpen)"/>
+  <text x="1300" y="532" class="sm uns-t">đọc data/jobs? (báo cáo chưa xác nhận)</text>
+  <path d="M1875,540 H1910" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M1935,565 L1862,668" class="assoc" marker-end="url(#arrOpen)"/>
+  <path d="M1710,700 H1745" class="assoc" marker-end="url(#arrOpen)"/>
+
+  <!-- Lane: Người dùng -->
+  <circle cx="120" cy="80" r="18" class="ev ev-start"/>
+  <text x="120" y="118" text-anchor="middle" class="sm">Có tin cần lưu</text>
+
+  <rect x="170" y="50" width="130" height="60" rx="10" class="done"/>
+  <use href="#i-user" x="176" y="55" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="235" y="76">Soạn file draft</tspan><tspan x="235" y="91" class="code">key: value + ---</tspan></text>
+
+  <rect x="340" y="50" width="130" height="60" rx="10" class="done"/>
+  <use href="#i-user" x="346" y="55" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="405" y="76">Chạy CLI</tspan><tspan x="405" y="91" class="code">jobwatch_intake</tspan></text>
+
+  <path d="M210,131 V159 A25,6 0 0 0 260,159 V131" class="done"/>
+  <ellipse cx="235" cy="131" rx="25" ry="6" class="done"/>
+  <text x="268" y="142" class="sm">File draft .txt</text>
+  <text x="268" y="156" class="sm code">examples/*.txt</text>
+
+  <rect x="1310" y="50" width="130" height="60" rx="10" class="plan"/>
+  <use href="#i-user" x="1316" y="55" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1375" y="76">Gán nhãn vàng</tspan><tspan x="1375" y="91">bằng tay</tspan></text>
+
+  <path d="M1455,131 V161 A25,6 0 0 0 1505,161 V131" class="plan"/>
+  <ellipse cx="1480" cy="131" rx="25" ry="6" class="plan"/>
+  <text x="1480" y="182" text-anchor="middle" class="sm code">data/labels/*.json</text>
+
+  <!-- Lane: Hệ thống intake -->
+  <rect x="340" y="270" width="130" height="60" rx="10" class="done"/>
+  <use href="#i-svc" x="346" y="275" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="405" y="296">Đọc draft</tspan><tspan x="405" y="311" class="code">read_draft()</tspan></text>
+
+  <polygon points="520,278 542,300 520,322 498,300" class="done"/>
+  <path d="M512,292 L528,308 M528,292 L512,308" class="gx"/>
+  <text x="520" y="262" text-anchor="middle" class="lbl">Đọc được?</text>
+  <circle cx="520" cy="410" r="18" class="ev ev-end"/>
+  <text x="520" y="446" text-anchor="middle" class="sm">Exit 2</text>
+
+  <rect x="570" y="270" width="130" height="60" rx="10" class="done"/>
+  <use href="#i-svc" x="576" y="275" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="635" y="296">Kiểm tra shape</tspan><tspan x="635" y="311" class="code">JobDraftDTO</tspan></text>
+
+  <polygon points="750,278 772,300 750,322 728,300" class="done"/>
+  <path d="M742,292 L758,308 M758,292 L742,308" class="gx"/>
+  <text x="750" y="262" text-anchor="middle" class="lbl">Shape hợp lệ?</text>
+  <circle cx="750" cy="410" r="18" class="ev ev-end"/>
+  <text x="750" y="446" text-anchor="middle" class="sm">Exit 1</text>
+
+  <rect x="800" y="270" width="140" height="60" rx="10" class="done"/>
+  <use href="#i-svc" x="806" y="275" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="870" y="293">Tạo id, captured_at</tspan><tspan x="870" y="307">+ rule nghiệp vụ</tspan><tspan x="870" y="321" class="code">JobPosting</tspan></text>
+
+  <polygon points="990,278 1012,300 990,322 968,300" class="done"/>
+  <path d="M982,292 L998,308 M998,292 L982,308" class="gx"/>
+  <text x="990" y="262" text-anchor="middle" class="lbl">Rule hợp lệ?</text>
+  <circle cx="990" cy="410" r="18" class="ev ev-end"/>
+  <text x="990" y="446" text-anchor="middle" class="sm">Exit 1</text>
+
+  <polygon points="1110,278 1132,300 1110,322 1088,300" class="done"/>
+  <path d="M1102,292 L1118,308 M1118,292 L1102,308" class="gx"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1110" y="248">Đã tồn tại và</tspan><tspan x="1110" y="262" class="code">không --force?</tspan></text>
+  <circle cx="1110" cy="410" r="18" class="ev ev-end"/>
+  <text x="1110" y="446" text-anchor="middle" class="sm">Exit 0 · exists</text>
+
+  <rect x="1170" y="270" width="130" height="60" rx="10" class="done"/>
+  <use href="#i-svc" x="1176" y="275" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1235" y="296">Ghi JSON nguyên tử</tspan><tspan x="1235" y="311" class="code">JsonJobRepository</tspan></text>
+
+  <path d="M1210,376 V409 A25,6 0 0 0 1260,409 V376" class="done"/>
+  <ellipse cx="1235" cy="376" rx="25" ry="6" class="done"/>
+  <text x="1268" y="392" class="sm code">data/jobs/</text>
+  <text x="1268" y="406" class="sm code">{id}.json</text>
+
+  <rect x="1515" y="270" width="130" height="60" rx="10" class="done"/>
+  <use href="#i-svc" x="1521" y="275" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1580" y="296">Kiểm tra nhãn</tspan><tspan x="1580" y="311" class="code">GoldLabel + DTO</tspan></text>
+
+  <polygon points="1695,278 1717,300 1695,322 1673,300" class="done"/>
+  <path d="M1687,292 L1703,308 M1703,292 L1687,308" class="gx"/>
+  <text x="1695" y="342" text-anchor="middle" class="lbl">Nhãn hợp lệ?</text>
+
+  <!-- Lane: Extractor -->
+  <rect x="1745" y="510" width="130" height="60" rx="10" class="plan"/>
+  <use href="#i-svc" x="1751" y="515" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1810" y="536">Trích xuất trường</tspan><tspan x="1810" y="551">bằng LLM</tspan></text>
+
+  <path d="M1910,526 V559 A25,6 0 0 0 1960,559 V526" class="unsure"/>
+  <ellipse cx="1935" cy="526" rx="25" ry="6" class="unsure"/>
+  <text x="1968" y="540" class="sm">Output</text>
+  <text x="1968" y="554" class="sm">extractor (?)</text>
+
+  <!-- Lane: Eval -->
+  <path d="M1660,684 V714 A25,6 0 0 0 1710,714 V684" class="plan"/>
+  <ellipse cx="1685" cy="684" rx="25" ry="6" class="plan"/>
+  <text x="1685" y="740" text-anchor="middle" class="sm code">data/labels/*.json</text>
+
+  <rect x="1745" y="670" width="130" height="60" rx="10" class="plan"/>
+  <use href="#i-svc" x="1751" y="675" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1810" y="696">So từng field</tspan><tspan x="1810" y="711">với nhãn vàng</tspan></text>
+
+  <rect x="1925" y="670" width="130" height="60" rx="10" class="unsure"/>
+  <use href="#i-svc" x="1931" y="675" width="15" height="15" class="ico"/>
+  <text text-anchor="middle" class="lbl"><tspan x="1990" y="696">Xuất báo cáo</tspan><tspan x="1990" y="711">độ chính xác</tspan></text>
+
+  <circle cx="2095" cy="700" r="18" class="ev ev-end"/>
+  <text x="2095" y="736" text-anchor="middle" class="sm">Có báo cáo</text>
+</svg>
+  </div>
+
+  <h2>Bảng đối chiếu</h2>
+  <p class="sub">16 bước = 11 task + 5 exclusive gateway. Start/end event và data store liệt kê riêng ở cuối bảng.</p>
+  <div class="panel tablewrap">
+  <table>
+    <thead><tr><th>#</th><th>Bước</th><th>Ký hiệu · Lane</th><th>Loại</th><th>File / hàm</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Soạn file draft</td><td>User task · Người dùng</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/draft_reader.py:20-45</code> (định dạng), <code>examples/*.txt</code></td><td>Định dạng <code>key: value</code> + dòng <code>---</code> có trong code; việc soạn là thủ công. Nhịp “mỗi ngày”: không tìm thấy.</td></tr>
+      <tr><td>2</td><td>Chạy CLI</td><td>User task · Người dùng</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>__main__.py:14-19</code>, <code>adapters/inbound/cli.py:24-30</code>, <code>README.md:16-17</code></td><td><code>python -m jobwatch_intake &lt;draft&gt; [--out] [--force] [--verbose]</code>. Không có cron, CI, Makefile.</td></tr>
+      <tr><td>3</td><td>Đọc draft</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/draft_reader.py:20-45</code></td><td>Bỏ dòng <code>#</code>/trống; giá trị rỗng → <code>None</code>; key lặp bị đè (chưa có test).</td></tr>
+      <tr><td>4</td><td>Đọc được?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/cli.py:40-42</code></td><td>Không: <code>OSError</code> / <code>UnicodeDecodeError</code> / <code>DraftError</code> → stderr, exit 2.</td></tr>
+      <tr><td>5</td><td>Kiểm tra shape</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/dto.py:21-32</code>, <code>cli.py:44-48</code></td><td>Pydantic, <code>extra="forbid"</code>, <code>language</code> ∈ fi/en/sv.</td></tr>
+      <tr><td>6</td><td>Shape hợp lệ?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/cli.py:44-48, 62-74</code></td><td>Không: <code>ValidationError</code> → exit 1, dừng trước use case.</td></tr>
+      <tr><td>7</td><td>Tạo id, captured_at + rule nghiệp vụ</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>application/save_job.py:45-58</code>, <code>domain/job_posting.py:33-44, 70-106</code>, <code>adapters/outbound/system_clock.py:12-13</code></td><td>Gộp <code>make_job_id</code>, <code>SystemClock.now</code>, <code>JobPosting.__post_init__</code> thành một task cho gọn. Domain gom mọi lỗi rồi ném một lần.</td></tr>
+      <tr><td>8</td><td>Rule hợp lệ?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>domain/job_posting.py:82-106</code>, <code>cli.py:50-54</code></td><td>Không: <code>InvalidJobPosting</code> → exit 1, không ghi (test <code>test_save_job.py:89-93</code>). <code>SaveJob</code> không bắt, CLI bắt.</td></tr>
+      <tr><td>9</td><td>Đã tồn tại và không <code>--force</code>?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>application/save_job.py:60-63</code>, <code>cli.py:56-57</code></td><td>Có: <code>status="exists"</code>, exit 0, không ghi. Không phải exception.</td></tr>
+      <tr><td>10</td><td>Ghi JSON nguyên tử</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/outbound/json_job_repository.py:32-47</code></td><td><code>.json.tmp</code> rồi <code>os.replace</code>; in <code>Saved: …</code>, exit 0. Lỗi đĩa (<code>OSError</code>) không được bắt.</td></tr>
+      <tr><td>11</td><td>Gán nhãn vàng bằng tay</td><td>User task · Người dùng</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>docs/LABELING.md:5-9</code></td><td>Copy <code>job_id</code>, điền nhãn trước khi xem output model. <code>data/labels/</code> hiện chỉ có <code>.gitkeep</code>; mục tiêu ~100 nhãn.</td></tr>
+      <tr><td>12</td><td>Kiểm tra nhãn</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>domain/gold_label.py:51-110</code>, <code>adapters/inbound/dto.py:61-93</code></td><td>Validator có trong code, nhưng chỉ gọi qua one-liner <code>docs/LABELING.md:42-43</code>; không có CLI riêng, luồng <code>save_job</code> không gọi.</td></tr>
+      <tr><td>13</td><td>Nhãn hợp lệ?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>domain/gold_label.py:109-110</code></td><td>Không: <code>InvalidGoldLabel.errors</code> (list field, reason). Vòng quay lại “sửa nhãn” là hành động của người, suy ra từ docs.</td></tr>
+      <tr><td>14</td><td>Trích xuất trường bằng LLM</td><td>Service task · Extractor</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>README.md:4</code>, <code>docs/LABELING.md:12</code></td><td>Không có port, fake hay lời gọi LLM. Docs chỉ nói extractor đọc tin, không đọc nhãn. Đọc từ <code>data/jobs</code> là chưa xác nhận.</td></tr>
+      <tr><td>15</td><td>So từng field với nhãn vàng</td><td>Service task · Eval</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>docs/LABELING.md:3</code></td><td>Chưa có runner, chưa có quy tắc null, list, chuẩn hoá, macro/micro, tách theo ngôn ngữ.</td></tr>
+      <tr><td>16</td><td>Xuất báo cáo độ chính xác</td><td>Service task · Eval</td><td><span class="badge b-uns">KHÔNG CHẮC</span></td><td>không tìm thấy</td><td>Có trong luồng mục tiêu của bạn, nhưng báo cáo không thấy cả code lẫn dấu vết kế hoạch.</td></tr>
+      <tr><td>–</td><td>Start: Có tin cần lưu · 5 end event (Exit 2, Exit 1 ×2, Exit 0 exists, Có báo cáo)</td><td>Event</td><td>–</td><td><code>cli.py:40-60</code></td><td>Exit code lấy từ CLI. End “Có báo cáo” phụ thuộc bước 16.</td></tr>
+      <tr><td>DS1</td><td>File draft .txt</td><td>Data store · Người dùng</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>examples/*.txt</code></td><td>Đường dẫn do người truyền cho CLI.</td></tr>
+      <tr><td>DS2</td><td><code>data/jobs/{id}.json</code></td><td>Data store · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>json_job_repository.py:23-24</code>, <code>cli.py:27</code></td><td>JSON <code>indent=2</code>, <code>ensure_ascii=False</code>. Gitignore. Không có hàm đọc trong repo.</td></tr>
+      <tr><td>DS3</td><td><code>data/labels/*.json</code> (vẽ 2 lần: lane Người dùng và Eval)</td><td>Data store</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>docs/LABELING.md:7, 12</code>, <code>.gitignore:10-11</code></td><td>Không có code ghi; thư mục rỗng.</td></tr>
+      <tr><td>DS4</td><td>Output extractor</td><td>Data store · Extractor</td><td><span class="badge b-uns">KHÔNG CHẮC</span></td><td>không tìm thấy</td><td>Chưa có thư mục, định dạng hay writer.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Khoảng trống và câu hỏi mở</h2>
+  <div class="panel">
+    <h3>Mâu thuẫn với giả thuyết ban đầu (đã tin báo cáo)</h3>
+    <ul>
+      <li><b>Không có eval runner.</b> Bạn nghĩ đã có khung tính độ chính xác từng trường; báo cáo không thấy module eval nào. Câu hỏi “extractor thật hay giả” vì thế không còn ý nghĩa: cả hai đều chưa có (<code>README.md:4</code>).</li>
+      <li><b>Ngôn ngữ là fi/en/sv, không chỉ FI/EN</b> (<code>domain/job_posting.py:19-22</code>). Hai draft trong git đều <code>language: en</code>, kể cả <code>examples/ohjelmistokehittaja-tampere.txt</code> có tên tiếng Phần Lan: nên kiểm tra lại file này.</li>
+      <li><b>“Lưu tay mỗi ngày”</b>: không có dấu vết. <code>data/jobs/</code> chỉ có 2 file (22/11 và 23/11/2026).</li>
+      <li><b>Tên lớp</b>: repo dùng <code>adapters/inbound</code>, <code>adapters/outbound</code>, <code>composition.py</code>, không có <code>infrastructure</code> hay <code>interface</code>.</li>
+      <li><b>Validator nhãn vàng nằm ngoài luồng <code>save_job</code></b>: chỉ chạy qua one-liner trong docs.</li>
+      <li><code>TRACE.md</code> / <code>TRACE-v2.md</code> (ngoài git) mô tả <code>save_job.py</code> và <code>models.py</code> không có trong <code>git ls-files</code>: tài liệu cũ, dễ gây nhầm.</li>
+    </ul>
+    <h3>Khoảng trống trong code</h3>
+    <ul>
+      <li>Ba bước cuối của luồng (trích xuất → eval → báo cáo) chưa có code; bước báo cáo còn chưa có kế hoạch.</li>
+      <li>Chưa có nhãn vàng thật: <code>data/labels/</code> rỗng, chỉ có nhãn mẫu <code>labeler="example"</code>.</li>
+      <li>Lỗi chưa xử lý: <code>OSError</code> khi ghi JSON, <code>ValueError</code> từ <code>Language(...)</code> nếu gọi use case ngoài CLI → traceback.</li>
+      <li>Chưa test: <code>SystemClock</code>, <code>tools/make_schemas.py</code>, key header bị đè, <code>language: sv</code> qua CLI, lỗi ghi đĩa.</li>
+      <li>Không có cấu hình đường dẫn (env/config); <code>data/jobs</code> hard-code ở CLI.</li>
+    </ul>
+    <h3>Câu hỏi mở cần bạn quyết</h3>
+    <ul>
+      <li>Eval so field theo exact, sau chuẩn hoá (lowercase, strip, dấu ä/ö) hay fuzzy? Null–null tính đúng hay bỏ qua?</li>
+      <li>List skill so theo tập hợp, theo thứ tự hay precision/recall/F1?</li>
+      <li>Extractor gọi model nào, nằm trong repo này hay repo khác, đọc <code>data/jobs</code> hay nguồn khác, ghi output ở đâu?</li>
+      <li>Bộ ~100 tin lấy từ đâu, tỉ lệ fi/en, có lịch thu thập hằng ngày không? <code>sv</code> có thuộc phạm vi v0.1 không?</li>
+      <li>Gán nhãn giữ thủ công hoàn toàn hay cần công cụ điền / lệnh CLI <code>validate-label</code>?</li>
+      <li>Báo cáo eval in stdout hay ghi file, có tách theo ngôn ngữ không?</li>
+      <li>Lỗi đĩa khi ghi JSON có cần exit code riêng?</li>
+    </ul>
+  </div>
+
+  <h2>BPMN 2.0 XML</h2>
+  <details class="panel">
+    <summary>Mở mã XML (dán vào bpmn.io hoặc Camunda Modeler)</summary>
+    <div class="copyrow"><button id="copyBtn" type="button">Sao chép XML</button><span id="copyMsg"></span></div>
+    <pre><code id="xmlView"></code></pre>
+  </details>
+</main>
+
+<script type="text/plain" id="bpmnXml"><?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0"
+  xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0"
+  id="Defs_Jobwatch_v01" targetNamespace="http://jobwatch.local/bpmn/v0.1">
+  <bpmn:collaboration id="Collab_Jobwatch">
+    <bpmn:participant id="Pool_Jobwatch" name="Jobwatch v0.1 (workflow)" processRef="Process_v01" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_v01" name="Jobwatch v0.1" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="Lane_User" name="Người dùng">
+        <bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_SoanDraft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_ChayCLI</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_GanNhan</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Sys" name="Hệ thống intake">
+        <bpmn:flowNodeRef>T_DocDraft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_DocDuoc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_Exit2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Shape</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Shape</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_Exit1Shape</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_Rule</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_Rule</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_Exit1Rule</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_TonTai</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_Exists</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_GhiJson</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_KiemNhan</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_NhanOK</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Ext" name="Extractor">
+        <bpmn:flowNodeRef>T_TrichXuat</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Eval" name="Eval">
+        <bpmn:flowNodeRef>T_SoField</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_BaoCao</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_BaoCao</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="Start_1" name="Có tin cần lưu" />
+    <bpmn:userTask id="T_SoanDraft" name="Soạn file draft (key: value + ---)">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] Định dạng: adapters/inbound/draft_reader.py:20-45. Việc soạn là thủ công.</bpmn:documentation>
+      <bpmn:dataOutputAssociation id="DOA_Draft"><bpmn:targetRef>DS_Draft</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:userTask id="T_ChayCLI" name="Chạy CLI jobwatch_intake">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] __main__.py:14-19, adapters/inbound/cli.py:24-30</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="T_DocDraft" name="Đọc draft (read_draft)">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/draft_reader.py:20-45</bpmn:documentation>
+      <bpmn:property id="P_DocDraft" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Draft"><bpmn:sourceRef>DS_Draft</bpmn:sourceRef><bpmn:targetRef>P_DocDraft</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_DocDuoc" name="Đọc được?">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/cli.py:40-42</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_Exit2" name="Exit 2" />
+    <bpmn:serviceTask id="T_Shape" name="Kiểm tra shape (JobDraftDTO)">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/dto.py:21-32, cli.py:44-48</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_Shape" name="Shape hợp lệ?">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/cli.py:44-48, 62-74</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_Exit1Shape" name="Exit 1" />
+    <bpmn:serviceTask id="T_Rule" name="Tạo id, captured_at + rule nghiệp vụ (JobPosting)">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] application/save_job.py:45-58, domain/job_posting.py:33-44 và 70-106, adapters/outbound/system_clock.py:12-13</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_Rule" name="Rule hợp lệ?">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] domain/job_posting.py:82-106, adapters/inbound/cli.py:50-54</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_Exit1Rule" name="Exit 1" />
+    <bpmn:exclusiveGateway id="G_TonTai" name="Đã tồn tại và không --force?">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] application/save_job.py:60-63, adapters/inbound/cli.py:56-57</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_Exists" name="Exit 0 (exists)" />
+    <bpmn:serviceTask id="T_GhiJson" name="Ghi JSON nguyên tử (JsonJobRepository)">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/outbound/json_job_repository.py:32-47</bpmn:documentation>
+      <bpmn:dataOutputAssociation id="DOA_Jobs"><bpmn:targetRef>DS_Jobs</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="T_GanNhan" name="Gán nhãn vàng bằng tay">
+      <bpmn:documentation>[DỰ KIẾN CHO V0.1] docs/LABELING.md:5-9</bpmn:documentation>
+      <bpmn:dataOutputAssociation id="DOA_Labels"><bpmn:targetRef>DS_Labels</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="T_KiemNhan" name="Kiểm tra nhãn (GoldLabel + DTO)">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] domain/gold_label.py:51-110, adapters/inbound/dto.py:61-93; gọi qua one-liner docs/LABELING.md:42-43</bpmn:documentation>
+      <bpmn:property id="P_KiemNhan" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Labels"><bpmn:sourceRef>DS_Labels</bpmn:sourceRef><bpmn:targetRef>P_KiemNhan</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_NhanOK" name="Nhãn hợp lệ?">
+      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] domain/gold_label.py:109-110</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="T_TrichXuat" name="Trích xuất trường bằng LLM">
+      <bpmn:documentation>[DỰ KIẾN CHO V0.1] README.md:4, docs/LABELING.md:12. Nguồn đầu vào data/jobs: KHÔNG CHẮC.</bpmn:documentation>
+      <bpmn:property id="P_TrichXuat" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Jobs"><bpmn:sourceRef>DS_Jobs</bpmn:sourceRef><bpmn:targetRef>P_TrichXuat</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Out"><bpmn:targetRef>DS_Out</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="T_SoField" name="So từng field với nhãn vàng">
+      <bpmn:documentation>[DỰ KIẾN CHO V0.1] docs/LABELING.md:3</bpmn:documentation>
+      <bpmn:property id="P_SoField" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Out"><bpmn:sourceRef>DS_Out</bpmn:sourceRef><bpmn:targetRef>P_SoField</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Labels2"><bpmn:sourceRef>DS_Labels2</bpmn:sourceRef><bpmn:targetRef>P_SoField</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="T_BaoCao" name="Xuất báo cáo độ chính xác">
+      <bpmn:documentation>[KHÔNG CHẮC] Không tìm thấy trong code hay docs.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="E_BaoCao" name="Có báo cáo" />
+
+    <bpmn:dataStoreReference id="DS_Draft" name="File draft .txt" />
+    <bpmn:dataStoreReference id="DS_Jobs" name="data/jobs/{id}.json" />
+    <bpmn:dataStoreReference id="DS_Labels" name="data/labels/*.json" />
+    <bpmn:dataStoreReference id="DS_Out" name="Output extractor (?)" />
+    <bpmn:dataStoreReference id="DS_Labels2" name="data/labels/*.json" />
+
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="T_SoanDraft" />
+    <bpmn:sequenceFlow id="F2" sourceRef="T_SoanDraft" targetRef="T_ChayCLI" />
+    <bpmn:sequenceFlow id="F3" sourceRef="T_ChayCLI" targetRef="T_DocDraft" />
+    <bpmn:sequenceFlow id="F4" sourceRef="T_DocDraft" targetRef="G_DocDuoc" />
+    <bpmn:sequenceFlow id="F5" name="Không" sourceRef="G_DocDuoc" targetRef="E_Exit2" />
+    <bpmn:sequenceFlow id="F6" name="Có" sourceRef="G_DocDuoc" targetRef="T_Shape" />
+    <bpmn:sequenceFlow id="F7" sourceRef="T_Shape" targetRef="G_Shape" />
+    <bpmn:sequenceFlow id="F8" name="Không" sourceRef="G_Shape" targetRef="E_Exit1Shape" />
+    <bpmn:sequenceFlow id="F9" name="Có" sourceRef="G_Shape" targetRef="T_Rule" />
+    <bpmn:sequenceFlow id="F10" sourceRef="T_Rule" targetRef="G_Rule" />
+    <bpmn:sequenceFlow id="F11" name="Không" sourceRef="G_Rule" targetRef="E_Exit1Rule" />
+    <bpmn:sequenceFlow id="F12" name="Có" sourceRef="G_Rule" targetRef="G_TonTai" />
+    <bpmn:sequenceFlow id="F13" name="Có" sourceRef="G_TonTai" targetRef="E_Exists" />
+    <bpmn:sequenceFlow id="F14" name="Không" sourceRef="G_TonTai" targetRef="T_GhiJson" />
+    <bpmn:sequenceFlow id="F15" name="Saved" sourceRef="T_GhiJson" targetRef="T_GanNhan" />
+    <bpmn:sequenceFlow id="F16" sourceRef="T_GanNhan" targetRef="T_KiemNhan" />
+    <bpmn:sequenceFlow id="F17" sourceRef="T_KiemNhan" targetRef="G_NhanOK" />
+    <bpmn:sequenceFlow id="F18" name="Không, sửa nhãn" sourceRef="G_NhanOK" targetRef="T_GanNhan" />
+    <bpmn:sequenceFlow id="F19" name="Có" sourceRef="G_NhanOK" targetRef="T_TrichXuat" />
+    <bpmn:sequenceFlow id="F20" sourceRef="T_TrichXuat" targetRef="T_SoField" />
+    <bpmn:sequenceFlow id="F21" sourceRef="T_SoField" targetRef="T_BaoCao" />
+    <bpmn:sequenceFlow id="F22" sourceRef="T_BaoCao" targetRef="E_BaoCao" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="Diagram_1">
+    <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Collab_Jobwatch">
+      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool_Jobwatch" isHorizontal="true"><dc:Bounds x="0" y="0" width="2160" height="780" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_User_di" bpmnElement="Lane_User" isHorizontal="true"><dc:Bounds x="30" y="0" width="2130" height="190" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Sys_di" bpmnElement="Lane_Sys" isHorizontal="true"><dc:Bounds x="30" y="190" width="2130" height="270" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Ext_di" bpmnElement="Lane_Ext" isHorizontal="true"><dc:Bounds x="30" y="460" width="2130" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Eval_di" bpmnElement="Lane_Eval" isHorizontal="true"><dc:Bounds x="30" y="620" width="2130" height="160" /></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1"><dc:Bounds x="102" y="62" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_SoanDraft_di" bpmnElement="T_SoanDraft" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="170" y="50" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_ChayCLI_di" bpmnElement="T_ChayCLI" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="340" y="50" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_Draft_di" bpmnElement="DS_Draft" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="210" y="125" width="50" height="40" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_GanNhan_di" bpmnElement="T_GanNhan" bioc:stroke="#2f6fd1" bioc:fill="#eaf1fd" color:background-color="#eaf1fd" color:border-color="#2f6fd1"><dc:Bounds x="1310" y="50" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_Labels_di" bpmnElement="DS_Labels" bioc:stroke="#2f6fd1" bioc:fill="#eaf1fd" color:background-color="#eaf1fd" color:border-color="#2f6fd1"><dc:Bounds x="1455" y="125" width="50" height="42" /></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="T_DocDraft_di" bpmnElement="T_DocDraft" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="340" y="270" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_DocDuoc_di" bpmnElement="G_DocDuoc" isMarkerVisible="true" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="498" y="278" width="44" height="44" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_Exit2_di" bpmnElement="E_Exit2"><dc:Bounds x="502" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Shape_di" bpmnElement="T_Shape" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="570" y="270" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Shape_di" bpmnElement="G_Shape" isMarkerVisible="true" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="728" y="278" width="44" height="44" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_Exit1Shape_di" bpmnElement="E_Exit1Shape"><dc:Bounds x="732" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_Rule_di" bpmnElement="T_Rule" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="800" y="270" width="140" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_Rule_di" bpmnElement="G_Rule" isMarkerVisible="true" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="968" y="278" width="44" height="44" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_Exit1Rule_di" bpmnElement="E_Exit1Rule"><dc:Bounds x="972" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_TonTai_di" bpmnElement="G_TonTai" isMarkerVisible="true" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="1088" y="278" width="44" height="44" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_Exists_di" bpmnElement="E_Exists"><dc:Bounds x="1092" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_GhiJson_di" bpmnElement="T_GhiJson" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="1170" y="270" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_Jobs_di" bpmnElement="DS_Jobs" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="1210" y="370" width="50" height="45" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_KiemNhan_di" bpmnElement="T_KiemNhan" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="1515" y="270" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="G_NhanOK_di" bpmnElement="G_NhanOK" isMarkerVisible="true" bioc:stroke="#1f8a4c" bioc:fill="#e8f6ee" color:background-color="#e8f6ee" color:border-color="#1f8a4c"><dc:Bounds x="1673" y="278" width="44" height="44" /></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="T_TrichXuat_di" bpmnElement="T_TrichXuat" bioc:stroke="#2f6fd1" bioc:fill="#eaf1fd" color:background-color="#eaf1fd" color:border-color="#2f6fd1"><dc:Bounds x="1745" y="510" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DS_Out_di" bpmnElement="DS_Out" bioc:stroke="#b7791f" bioc:fill="#fdf4e3" color:background-color="#fdf4e3" color:border-color="#b7791f"><dc:Bounds x="1910" y="520" width="50" height="45" /></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="DS_Labels2_di" bpmnElement="DS_Labels2" bioc:stroke="#2f6fd1" bioc:fill="#eaf1fd" color:background-color="#eaf1fd" color:border-color="#2f6fd1"><dc:Bounds x="1660" y="678" width="50" height="42" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_SoField_di" bpmnElement="T_SoField" bioc:stroke="#2f6fd1" bioc:fill="#eaf1fd" color:background-color="#eaf1fd" color:border-color="#2f6fd1"><dc:Bounds x="1745" y="670" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T_BaoCao_di" bpmnElement="T_BaoCao" bioc:stroke="#b7791f" bioc:fill="#fdf4e3" color:background-color="#fdf4e3" color:border-color="#b7791f"><dc:Bounds x="1925" y="670" width="130" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="E_BaoCao_di" bpmnElement="E_BaoCao"><dc:Bounds x="2077" y="682" width="36" height="36" /></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="138" y="80" /><di:waypoint x="170" y="80" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="300" y="80" /><di:waypoint x="340" y="80" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3"><di:waypoint x="405" y="110" /><di:waypoint x="405" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4"><di:waypoint x="470" y="300" /><di:waypoint x="498" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5"><di:waypoint x="520" y="322" /><di:waypoint x="520" y="392" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6"><di:waypoint x="542" y="300" /><di:waypoint x="570" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7"><di:waypoint x="700" y="300" /><di:waypoint x="728" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8"><di:waypoint x="750" y="322" /><di:waypoint x="750" y="392" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9"><di:waypoint x="772" y="300" /><di:waypoint x="800" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10"><di:waypoint x="940" y="300" /><di:waypoint x="968" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11"><di:waypoint x="990" y="322" /><di:waypoint x="990" y="392" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12"><di:waypoint x="1012" y="300" /><di:waypoint x="1088" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13"><di:waypoint x="1110" y="322" /><di:waypoint x="1110" y="392" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F14_di" bpmnElement="F14"><di:waypoint x="1132" y="300" /><di:waypoint x="1170" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F15_di" bpmnElement="F15"><di:waypoint x="1300" y="300" /><di:waypoint x="1375" y="300" /><di:waypoint x="1375" y="110" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F16_di" bpmnElement="F16"><di:waypoint x="1440" y="80" /><di:waypoint x="1580" y="80" /><di:waypoint x="1580" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F17_di" bpmnElement="F17"><di:waypoint x="1645" y="300" /><di:waypoint x="1673" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F18_di" bpmnElement="F18"><di:waypoint x="1695" y="278" /><di:waypoint x="1695" y="25" /><di:waypoint x="1400" y="25" /><di:waypoint x="1400" y="50" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F19_di" bpmnElement="F19"><di:waypoint x="1717" y="300" /><di:waypoint x="1810" y="300" /><di:waypoint x="1810" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F20_di" bpmnElement="F20"><di:waypoint x="1810" y="570" /><di:waypoint x="1810" y="670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F21_di" bpmnElement="F21"><di:waypoint x="1875" y="700" /><di:waypoint x="1925" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F22_di" bpmnElement="F22"><di:waypoint x="2055" y="700" /><di:waypoint x="2077" y="700" /></bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="DOA_Draft_di" bpmnElement="DOA_Draft"><di:waypoint x="235" y="110" /><di:waypoint x="235" y="125" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Draft_di" bpmnElement="DIA_Draft"><di:waypoint x="235" y="165" /><di:waypoint x="235" y="300" /><di:waypoint x="340" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Jobs_di" bpmnElement="DOA_Jobs"><di:waypoint x="1235" y="330" /><di:waypoint x="1235" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Labels_di" bpmnElement="DOA_Labels"><di:waypoint x="1420" y="110" /><di:waypoint x="1420" y="146" /><di:waypoint x="1455" y="146" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Labels_di" bpmnElement="DIA_Labels"><di:waypoint x="1505" y="146" /><di:waypoint x="1545" y="146" /><di:waypoint x="1545" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Jobs_di" bpmnElement="DIA_Jobs" bioc:stroke="#b7791f" color:border-color="#b7791f"><di:waypoint x="1235" y="415" /><di:waypoint x="1235" y="540" /><di:waypoint x="1745" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Out_di" bpmnElement="DOA_Out"><di:waypoint x="1875" y="540" /><di:waypoint x="1910" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Out_di" bpmnElement="DIA_Out"><di:waypoint x="1935" y="565" /><di:waypoint x="1862" y="670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Labels2_di" bpmnElement="DIA_Labels2"><di:waypoint x="1710" y="700" /><di:waypoint x="1745" y="700" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+</script>
+
+<script>
+(function(){
+  var xml = document.getElementById('bpmnXml').textContent.replace(/^\s+/, '');
+  document.getElementById('xmlView').textContent = xml;
+
+  document.getElementById('copyBtn').addEventListener('click', function(){
+    var msg = document.getElementById('copyMsg');
+    function ok(){ msg.textContent = 'Đã sao chép.'; setTimeout(function(){ msg.textContent=''; }, 2000); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = xml; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch(e){ msg.textContent = 'Không sao chép được, hãy chọn và copy tay.'; }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(xml).then(ok, fallback);
+    } else { fallback(); }
+  });
+
+  document.getElementById('fitBtn').addEventListener('click', function(){
+    document.getElementById('bpmn').classList.toggle('fit');
+  });
+
+  document.getElementById('themeBtn').addEventListener('click', function(){
+    var root = document.documentElement;
+    var cur = root.getAttribute('data-theme') ||
+      (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    root.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+  });
+})();
+</script>
+</body>
+</html>

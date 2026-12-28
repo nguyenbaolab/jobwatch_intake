@@ -70,8 +70,8 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
   Tests: `tests/application/test_save_job.py::test_invalid_job_raises_and_does_not_save`; `tests/domain/test_job_posting.py::test_bad_id_is_rejected`
 - Đồng hồ và id được gắn lúc lưu.
   Tests: `tests/application/test_save_job.py::test_saves_a_new_job_with_the_fixed_clock`; `tests/adapters/test_cli.py::test_verbose_logs_the_three_steps`
-- Việc người làm tay: thêm draft thật cho đến khoảng 45 file `data/jobs/*.json`. Không có test máy cho số lượng này.
-  Tests: (chưa có) `tests/adapters/test_cli.py::test_saved_job_count_is_not_asserted`
+- Việc người làm tay: thêm draft thật cho đến khoảng 45 file `data/jobs/*.json`.
+  Tests: không có test máy; kiểm bằng lệnh đếm file data/jobs/*.json
 
 **Phụ thuộc.** Không.
 
@@ -153,6 +153,14 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
   Tests: (chưa có) `tests/adapters/test_llm_extractor.py::test_reads_saved_job_and_returns_extraction`
 - Domain và application không import SDK của nhà cung cấp model.
   Tests: (chưa có) `tests/test_architecture.py::test_domain_and_application_do_not_import_an_llm_sdk`
+- Use case chỉ thấy `PredictionSource` và `Extraction`, không import adapter.
+  Tests: `tests/test_architecture.py::test_application_does_not_import_adapters_or_pydantic`
+- `score_pairs` không import adapter, nên đổi adapter LLM không sửa hàm chấm.
+  Tests: `tests/test_architecture.py::test_domain_imports_only_stdlib_and_domain`
+- Adapter extractor không đọc thư mục nhãn.
+  Tests: (chưa có) `tests/adapters/test_llm_extractor.py::test_extractor_does_not_read_the_label_directory`
+- Prediction thiếu key thì nhận default của `Extraction`.
+  Tests: (chưa có) `tests/domain/test_scoring.py::test_extraction_fills_missing_keys_from_defaults`
 
 **Phụ thuộc.** JW-01 để có file tin. JW-02 để có luật chấm.
 
@@ -166,14 +174,14 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 
 **Tiêu chí chấp nhận.**
 
-- Tóm tắt chỉ nói điều có trong text của tin đó.
-- Không thêm lương, quyền lợi, hay kỹ năng mà text không ghi.
-- Không có nguồn tài liệu nào khác cho độ dài hay ngôn ngữ. Xem mục Giả định.
+- v0.1 chỉ kiểm dây nối: hàm tóm tắt nhận một tin đã lưu và trả một chuỗi, qua port, không gọi model trong domain.
+
+Tính trung thực (chỉ nói điều có trong text, không thêm lương, quyền lợi hay kỹ năng) kiểm bằng eval ở Tuần 4. v0.1 không có test cho việc đó.
 
 **Task.**
 
-- Sinh một đoạn từ text đã lưu, qua port, không gọi model trong domain.
-  Tests: (chưa có) `tests/application/test_summarize_job.py::test_summary_uses_only_the_saved_text`
+- Dây nối: port nhận tin đã lưu và trả một chuỗi. Domain không gọi model.
+  Tests: (chưa có) `tests/application/test_summarize_job.py::test_summary_port_returns_a_string_for_a_saved_job`
 
 **Phụ thuộc.** JW-01.
 
@@ -187,15 +195,13 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 
 **Tiêu chí chấp nhận.**
 
-- Mỗi lý do trỏ tới một đoạn trong tin đã lưu hoặc một mục trong hồ sơ.
-- Không có lý do nào không có chỗ trích.
-- Repo chưa có hồ sơ và chưa có CV. Không bịa các mục đó trong spec này.
-- Chưa có công thức điểm. Không dùng điểm tổng của eval extractor.
+- Mỗi trích dẫn trong lý do là chuỗi con nguyên văn của text tin đã lưu.
+- Lý do không có trích dẫn thì bị từ chối.
 
 **Task.**
 
-- Tính điểm chỉ sau khi có tin và hồ sơ thật của user đang đăng nhập.
-  Tests: (chưa có) `tests/application/test_fit.py::test_reason_cites_job_text_or_profile`
+- Trích dẫn phải nằm nguyên văn trong text tin.
+  Tests: (chưa có) `tests/domain/test_fit.py::test_reason_quote_is_a_verbatim_substring_of_the_job_text`
 - Từ chối lý do không có đoạn trích.
   Tests: (chưa có) `tests/domain/test_fit.py::test_reason_without_a_quote_is_rejected`
 
@@ -212,16 +218,20 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 **Tiêu chí chấp nhận.**
 
 - Thư là nháp. Không gửi đi.
-- Mỗi khẳng định về ứng viên có một trích dẫn từ CV.
-- Không có CV trong repo thì không tạo thư mẫu.
-- Lưu nháp bằng tool `jobwatch_save_draft` khi JW-09 có code.
+- Mỗi khẳng định về ứng viên có trích dẫn là chuỗi con nguyên văn của CV.
+- Không có CV thì không tạo thư.
+- Lưu nháp đi qua tool `jobwatch_save_draft`.
 
 **Task.**
 
-- Bỏ câu không trích được từ CV.
-  Tests: (chưa có) `tests/domain/test_letter.py::test_claim_without_a_cv_quote_is_dropped`
-- Lưu nháp không tạo lần gửi.
+- Trích dẫn phải là chuỗi con nguyên văn của CV. Câu không có trích dẫn thì bị bỏ.
+  Tests: (chưa có) `tests/domain/test_letter.py::test_claim_quote_is_a_verbatim_substring_of_the_cv`
+- Không có CV thì không tạo thư.
+  Tests: (chưa có) `tests/domain/test_letter.py::test_letter_is_not_created_without_a_cv`
+- Lưu nháp không gửi ra ngoài.
   Tests: (chưa có) `tests/application/test_save_letter.py::test_draft_is_stored_and_not_sent`
+- Lưu nháp gọi `jobwatch_save_draft`.
+  Tests: (chưa có) `tests/application/test_save_letter.py::test_draft_is_saved_through_jobwatch_save_draft`
 
 **Phụ thuộc.** JW-01, JW-09 (`jobwatch_save_draft`), JW-11. CV chưa có trong repo.
 
@@ -237,20 +247,21 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 
 - Màn hình hiện tin đã lưu, tóm tắt JW-04, lý do JW-05, và thư JW-06.
 - Nút JW-08 không bấm được trước khi màn hình này đã hiện cho đúng đơn đó.
-- Không bịa layout. Chưa có tài liệu giao diện.
-
-## Điều 14 EU AI Act — 5 yêu cầu: điền ở Tuần 2 sau khi đọc văn bản gốc (A19)
 
 **Task.**
 
-- Màn hình từ chối mở khi thiếu tin hoặc thiếu nháp thư.
+- Màn hình liệt kê tin đã lưu, tóm tắt, lý do phù hợp và thư.
   Tests: (chưa có) `tests/adapters/test_review_screen.py::test_screen_lists_job_summary_fit_and_letter`
+- Nút JW-08 không bấm được trước khi màn hình hiện cho đúng đơn.
+  Tests: (chưa có) `tests/adapters/test_review_screen.py::test_submit_button_stays_off_until_the_review_screen_is_shown`
 
 **Phụ thuộc.** JW-04, JW-05, JW-06.
 
 **Tác dụng phụ.** Chỉ đọc. Không đổi trạng thái đơn.
 
 **Người duyệt.** Có. Đây là bước người đọc. Máy không tự xác nhận.
+
+## Điều 14 EU AI Act — 5 yêu cầu: điền ở Tuần 2 sau khi đọc văn bản gốc (A19)
 
 ## JW-08 — Nút "đã nộp"
 
@@ -261,12 +272,17 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 - Bấm nút gọi `jobwatch_update_application` với `new_status=submitted`.
 - Không có lệnh gọi nào khác chuyển đơn sang `submitted`.
 - Chưa bấm nút thì trạng thái không thành `submitted`.
+- Cùng thao tác không gửi thư ra ngoài.
 
 **Task.**
 
-- Chỉ người bấm nút mới đặt `submitted`.
+- Bấm nút gọi `jobwatch_update_application` với `new_status=submitted`.
+  Tests: (chưa có) `tests/application/test_mark_submitted.py::test_button_calls_update_application_with_submitted`
+- Lời gọi không phải nút không đặt `submitted`.
   Tests: (chưa có) `tests/application/test_mark_submitted.py::test_submitted_requires_the_button`
-- Không có tool gửi thư ra ngoài trong cùng thao tác.
+- Chưa bấm nút thì trạng thái không thành `submitted`.
+  Tests: (chưa có) `tests/application/test_mark_submitted.py::test_status_stays_unsubmitted_until_the_button`
+- Cùng thao tác không gửi thư ra ngoài.
   Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_submitted_does_not_send_out`
 
 **Phụ thuộc.** JW-07, JW-09 (`jobwatch_update_application`), JW-10, JW-11.
@@ -293,14 +309,20 @@ Tên dưới đây lấy nguyên từ bảng trong `docs/MCP_TOOLS_v0.1.md`.
 
 - Đăng ký đúng năm tên tool, không tên khác.
   Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_tool_names_match_the_v01_table`
-- `jobwatch_search_jobs` không trả toàn văn.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_search_jobs_concise_omits_the_full_text`
-- `jobwatch_get_profile` bỏ qua `user_id` nếu agent gửi kèm.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_profile_ignores_a_supplied_user_id`
-- `jobwatch_save_draft` không mở kết nối gửi thư.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_save_draft_does_not_send`
-- `jobwatch_update_application` từ chối status lạ và liệt kê status hợp lệ.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_update_application_lists_valid_statuses`
+- `jobwatch_search_jobs` không trả toàn văn. Quá `limit` thì cắt và nhắc thu hẹp.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_search_jobs_concise_omits_the_full_text`; (chưa có) `tests/adapters/test_mcp_tools.py::test_search_jobs_truncates_and_suggests_a_narrower_query`
+- `jobwatch_get_job` trả tiêu đề, công ty, yêu cầu, hạn nộp, ngôn ngữ và link gốc.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_job_returns_the_listed_fields`
+- `jobwatch_get_job` với `job_id` sai thì báo không có và gợi ý `jobwatch_search_jobs`.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_job_unknown_id_suggests_search`
+- Ba tool chỉ đọc không ghi file.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_read_tools_do_not_write`
+- `jobwatch_get_profile` bỏ qua `user_id` nếu agent gửi kèm, và trả hồ sơ user đang đăng nhập.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_profile_ignores_a_supplied_user_id`; (chưa có) `tests/adapters/test_mcp_tools.py::test_get_profile_returns_the_signed_in_user`
+- `jobwatch_save_draft` không gửi ra ngoài, và trả `draft_id`, trạng thái, thời điểm lưu.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_save_draft_does_not_send`; (chưa có) `tests/adapters/test_mcp_tools.py::test_save_draft_returns_id_status_and_time`
+- `jobwatch_update_application` từ chối status lạ và liệt kê status hợp lệ. `submitted` chỉ sau JW-08.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_update_application_lists_valid_statuses`; (chưa có) `tests/adapters/test_mcp_tools.py::test_update_application_rejects_submitted_without_the_button`
 
 **Phụ thuộc.** JW-01 cho tin. JW-06 cho nháp. JW-08 cho `submitted`. Hồ sơ cho `jobwatch_get_profile` chưa có trong repo.
 
@@ -322,8 +344,12 @@ Tên dưới đây lấy nguyên từ bảng trong `docs/MCP_TOOLS_v0.1.md`.
 
 - Ghi một dòng khi đổi trạng thái.
   Tests: (chưa có) `tests/application/test_audit_log.py::test_status_change_appends_who_when_from_to`
+- Dòng audit có bốn mục: ai, lúc nào, trạng thái cũ, trạng thái mới.
+  Tests: (chưa có) `tests/application/test_audit_log.py::test_status_change_appends_who_when_from_to`
 - Gọi lặp cùng idempotency key không thêm dòng audit thứ hai.
   Tests: (chưa có) `tests/application/test_audit_log.py::test_same_idempotency_key_does_not_append_again`
+- Không xóa dòng audit trong v0.1.
+  Tests: (chưa có) `tests/application/test_audit_log.py::test_audit_rows_are_not_deleted`
 
 **Phụ thuộc.** JW-09, JW-11.
 
@@ -351,6 +377,8 @@ Tên dưới đây lấy nguyên từ bảng trong `docs/MCP_TOOLS_v0.1.md`.
   Tests: (chưa có) `tests/application/test_idempotency.py::test_same_key_returns_the_first_draft`
 - Cùng key không ghi hai lần chuyển trạng thái.
   Tests: (chưa có) `tests/application/test_idempotency.py::test_same_key_does_not_apply_status_twice`
+- Ba tool chỉ đọc không nhận `idempotency_key`.
+  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_read_tools_do_not_take_an_idempotency_key`
 
 **Phụ thuộc.** JW-09.
 
@@ -364,6 +392,42 @@ Lưu tin JW-01 đã có "chạy lại không tạo file thứ hai", nhưng đó 
 
 ## Giả định
 
+[CẦN MÌNH QUYẾT] Phụ thuộc vòng: JW-06 và JW-08 phụ thuộc JW-09, còn JW-09 lại ghi phụ thuộc JW-06 và JW-08.
+
+- Phương án A: tách JW-09 thành tool đọc và tool ghi. Thư và nút nộp chỉ phụ thuộc phần ghi. Phần ghi không phụ thuộc thư.
+- Phương án B: giữ một thẻ JW-09. Phụ thuộc chỉ một chiều: JW-06 và JW-08 phụ thuộc JW-09. Xoá chiều ngược.
+- Gợi ý: A. Tool đọc không cần thư. Tool ghi không được chờ chính thư mà nó lưu.
+
+[CẦN MÌNH QUYẾT] Chưa thẻ nào nói thực thể đơn ứng tuyển (`application`): ai tạo, lúc nào, lưu ở đâu. JW-08 và `jobwatch_update_application` đã dùng `application_id`.
+
+- Phương án A: thêm một thẻ. Hệ thống tạo đơn lúc lưu nháp lần đầu. Lưu một file JSON riêng, không ghi vào file tin.
+- Phương án B: để đơn ngoài phạm vi v0.1. JW-08 chưa code được cho đến khi có thẻ đó.
+- Gợi ý: A. Không có chỗ sinh `application_id` thì nút nộp không có id để gửi.
+
+[CẦN MÌNH QUYẾT] Hồ sơ và CV chưa có trong repo. JW-05 và JW-06 cần dữ liệu đó.
+
+- Phương án A: thêm một thẻ nạp và lưu hồ sơ. JW-05 và JW-06 phụ thuộc thẻ đó.
+- Phương án B: ghi hồ sơ/CV ngoài phạm vi v0.1. Hai thẻ đó chỉ là hợp đồng, chưa code trong v0.1.
+- Gợi ý: B cho code tuần này, vì nguồn tài liệu chưa mô tả hồ sơ. A nếu bạn muốn thư truy được về CV ngay trong v0.1.
+
+[CẦN MÌNH QUYẾT] Cách ép "chỉ nút JW-08 mới đặt `submitted`" trong `jobwatch_update_application`. Spec chưa chọn cơ chế.
+
+- Phương án A: tool nhận thêm một cờ xác nhận. `submitted` bị từ chối khi cờ sai. Chỉ nút gửi cờ đúng.
+- Phương án B: tool từ chối `new_status=submitted`. Chỉ một hàm của nút JW-08 được đặt trạng thái đó.
+- Gợi ý: B. Agent không gửi được cờ giả qua tool.
+
+[CẦN MÌNH QUYẾT] Cùng `idempotency_key` nhưng nội dung khác lần đầu. JW-11 chỉ nói cùng key và cùng nội dung.
+
+- Phương án A: trả lỗi, không ghi nội dung mới.
+- Phương án B: trả kết quả cũ và bỏ nội dung mới.
+- Gợi ý: A. Trả kết quả cũ dễ che một lần gọi nhầm.
+
+[CẦN MÌNH QUYẾT] Cột "ai" trong audit log. v0.1 chưa có đăng nhập.
+
+- Phương án A: ghi chuỗi cố định `local-user` cho đến khi có đăng nhập.
+- Phương án B: để trống cột "ai". Test v0.1 chỉ kiểm lúc nào, từ trạng thái nào, sang trạng thái nào.
+- Gợi ý: B. Không bịa tên người dùng.
+
 [CẦN MÌNH QUYẾT] Thứ tự thẻ là JW-01 đến JW-08, rồi JW-09, JW-10, JW-11 gắn với thư và nút nộp. JW-09 không chặn JW-01 hay JW-02.
 
 [CẦN MÌNH QUYẾT] Các thẻ chưa có code vẫn nằm trong spec v0.1. Chúng chưa được code trong ngày này. Ngoài phạm vi code hôm nay: LLM thật, tóm tắt, điểm phù hợp, thư, màn hình, nút nộp, MCP.
@@ -376,7 +440,7 @@ Lưu tin JW-01 đã có "chạy lại không tạo file thứ hai", nhưng đó 
 
 [CẦN MÌNH QUYẾT] Điểm phù hợp chưa có công thức. JW-05 chỉ buộc lý do có chỗ trích. Không chọn thang điểm.
 
-[CẦN MÌNH QUYẾT] JW-04 chưa có độ dài và ngôn ngữ của tóm tắt trong tài liệu nguồn. Spec không chọn số câu.
+[CẦN MÌNH QUYẾT] JW-04 chưa có độ dài và ngôn ngữ của tóm tắt trong tài liệu nguồn. Spec không chọn số câu. Không có nguồn tài liệu nào khác cho độ dài hay ngôn ngữ.
 
 Giả định không đổi phạm vi thẻ:
 

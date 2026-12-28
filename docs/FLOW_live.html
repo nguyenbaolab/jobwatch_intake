@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Jobwatch – Luồng vẽ từng bước</title>
+<style>
+  body { margin:0; font-family: "Segoe UI", sans-serif; background:#16181d; color:#e6e6e6; }
+  .wrap { display:flex; gap:20px; padding:16px; align-items:flex-start; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#9aa; font-size:13px; margin-bottom:12px; }
+  svg { flex:0 0 auto; background:#12141a; border-radius:12px; }
+  .side { flex:1; min-width:300px; position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:auto; }
+  .card { background:#1f232b; border:1px solid #333a45; border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 8px; }
+  .q { background:#fff4c2; color:#222; border-color:#b58900; font-size:15px; }
+  .legend span { display:inline-block; padding:2px 8px; border-radius:6px; margin-right:6px; font-size:12px; color:#000; }
+  ul { margin:0; padding-left:18px; } li { margin-bottom:8px; font-size:14px; padding:4px 6px; border-radius:6px; cursor:pointer; transition:background .3s, opacity .3s; }
+  li:hover { background:#2a303a; }
+  li.hit { background:#5a4a12; outline:2px solid #ffd54a; }
+  li.dim { opacity:.3; }
+  .why { color:#bbb; font-size:13px; margin-top:2px; }
+  .empty { color:#777; font-style:italic; font-size:13px; }
+  .reload { position:fixed; right:16px; top:12px; padding:6px 12px; border-radius:6px; border:1px solid #555; background:#2a2f38; color:#ddd; cursor:pointer; z-index:5; }
+  .hint { color:#9aa; font-size:12px; margin-top:6px; }
+  .file, .chip { cursor:pointer; }
+  .dimmed { opacity:.12; transition:opacity .25s; }
+  .lit line, .lit path { stroke:#fff27a; }
+  .file.focus rect { stroke:#fff; stroke-width:3; }
+</style>
+</head>
+<body>
+<button class="reload" onclick="location.reload()">↻ Tải lại</button>
+<div style="padding:16px 16px 0">
+  <h1>jobwatch_intake · Clean Architecture</h1>
+  <div class="sub">Composition bọc ngoài. Bên trong xếp từ trên xuống: Inbound cạnh Outbound, rồi Application, rồi Domain. Các ô không đè lên nhau.</div>
+  <div class="legend">
+    <span style="background:#7be07b">đúng (đã kiểm tra code)</span>
+    <span style="background:#ff8a8a">đoán sai (giữ để nhớ)</span>
+    <span style="background:#fff4c2">câu hỏi đang chờ</span>
+  </div>
+  <div class="hint">Bấm nhãn vàng: nhảy tới dòng giải thích bên phải. Bấm một file: chỉ giữ sáng các luồng nối thẳng với file đó. Bấm chỗ trống để bỏ chọn.</div>
+</div>
+<div class="wrap">
+  <svg id="map" width="1320" height="820" viewBox="0 0 1320 820"></svg>
+  <div class="side">
+    <div class="card q"><b>❓ Câu hỏi hiện tại</b><div id="question"></div></div>
+    <div class="card"><h2>Luồng đã vẽ</h2><div id="steps"></div></div>
+    <div class="card"><h2>Bạn đoán sai ở đâu</h2><div id="wrongs"></div></div>
+  </div>
+</div>
+
+<script>
+/* ================== DỮ LIỆU (Code Sensei sửa phần này) ================== */
+// ring: "domain" | "application" | "inbound" | "outbound" | "composition"
+// status: "ok" | "sai"   (sai: ghi thêm note = bạn đã đoán gì)
+// Để trống "" = không hiện khung câu hỏi. Chỉ điền khi người học chủ động xin câu hỏi.
+const QUESTION = "";
+
+const FILES = [
+  { id:"cli", name:"cli.py", ring:"inbound", status:"sai", note:"Đoán file đầu tiên, đọc lệnh terminal bằng hàm run. Cửa vào thật là __main__.py (hàm main, ô Composition): đọc sys.argv, chữ eval thì gọi run_eval; run chỉ nhận lệnh lưu tin." },
+  { id:"dto", name:"dto.py", ring:"inbound", status:"ok", note:"" },
+  { id:"draft", name:"draft_reader.py", ring:"inbound", status:"ok", note:"" },
+  { id:"main", name:"__main__.py", ring:"composition", status:"ok", note:"" },
+  { id:"composition", name:"composition.py", ring:"composition", status:"ok", note:"" },
+  { id:"save", name:"save_job.py", ring:"application", status:"ok", note:"" },
+  { id:"ports", name:"ports.py", ring:"application", status:"ok", note:"" },
+  { id:"posting", name:"job_posting.py", ring:"domain", status:"ok", note:"" },
+  { id:"jsonrepo", name:"json_job_repository.py", ring:"outbound", status:"ok", note:"" },
+  { id:"stored", name:"stored_job_dto.py", ring:"outbound", status:"ok", note:"" },
+  { id:"clock", name:"system_clock.py", ring:"outbound", status:"ok", note:"" },
+];
+
+// Mỗi bước luồng: mũi tên từ file này sang file kia, label = lệnh / việc chạy
+const STEPS = [
+  { from:"main", to:"composition", label:"make_save_job()", why:"lắp SaveJob để lưu tin" },
+  { from:"composition", to:"save", label:"class SaveJob", why:"tạo SaveJob, cắm repo và đồng hồ, rồi trả về" },
+  { from:"composition", to:"jsonrepo", label:"class JsonJobRepository", why:"tạo repo ghi file JSON, cắm vào SaveJob làm cổng JobRepository" },
+  { from:"composition", to:"clock", label:"class SystemClock", why:"tạo đồng hồ thật, cắm vào SaveJob làm cổng Clock" },
+  { from:"main", to:"cli", label:"run()", why:"chạy lệnh lưu một tin" },
+  { from:"cli", to:"dto", label:"class JobDraftDTO", why:"kiểm khuôn draft, đổi thành lệnh lưu" },
+  { from:"cli", to:"draft", label:"read_draft()", why:"đọc file draft" },
+  { from:"cli", to:"draft", label:"class DraftError", why:"lỗi khi draft sai khuôn, cli bắt lỗi này" },
+  { from:"cli", to:"save", label:"class SaveJob", why:"use case mà run() nhận để lưu tin" },
+  { from:"cli", to:"posting", label:"class InvalidJobPosting", why:"lỗi khi tin sai luật nghiệp vụ, cli bắt lỗi này" },
+  { from:"dto", to:"save", label:"class SaveJobCommand", why:"lệnh lưu do to_command() tạo ra" },
+  { from:"save", to:"posting", label:"make_job_id()", why:"tạo id ổn định: cùng một tin thì cùng id" },
+  { from:"save", to:"posting", label:"class JobPosting", why:"dựng một tin tuyển; __post_init__() kiểm luật" },
+  { from:"save", to:"ports", label:"class JobRepository", why:"cổng ghi tin: exists, locate, save" },
+  { from:"save", to:"ports", label:"class Clock", why:"cổng đồng hồ: now() ghi giờ chụp tin" },
+  { from:"ports", to:"posting", label:"class JobPosting", why:"save() nhận một tin domain đã dựng, rồi ghi ra" },
+  { from:"jsonrepo", to:"posting", label:"class JobPosting", why:"đọc tin domain rồi ghi ra file JSON" },
+  { from:"jsonrepo", to:"stored", label:"class StoredJobDTO", why:"from_job() đổi tin thành khuôn JSON rồi mới ghi file" },
+  { from:"stored", to:"posting", label:"class JobPosting", why:"from_job() nhận tin domain để chép sang khuôn JSON" },
+];
+/* ======================================================================= */
+
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("map");
+function el(tag, attrs, text, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined && text !== null) e.textContent = text;
+  (parent || svg).appendChild(e);
+  return e;
+}
+
+const defs = el("defs", {});
+defs.innerHTML = `<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd54a"/></marker>`;
+
+// Composition bọc ngoài. Bên trong: Inbound | khe | Outbound, rồi Application, rồi Domain.
+const LAYERS = [
+  { x:16,  y:12,  w:1288, h:796, fill:"#262a33", stroke:"#8a8f99", sw:2 },
+  { x:32,  y:108, w:568,  h:250, fill:"#1e3a5f", stroke:"#5b8fd6", sw:2 },
+  { x:760, y:108, w:528,  h:250, fill:"#5a3b1c", stroke:"#d98b3a", sw:2 },
+  { x:32,  y:380, w:1256, h:160, fill:"#1d4a35", stroke:"#5fd08f", sw:2 },
+  { x:32,  y:560, w:1256, h:232, fill:"#5a1f2c", stroke:"#f07a8f", sw:3 },
+];
+LAYERS.forEach(L => el("rect", { x:L.x, y:L.y, width:L.w, height:L.h, rx:12, fill:L.fill, stroke:L.stroke, "stroke-width":L.sw }));
+
+function label(x, y, fill, size, weight, text){
+  el("text", { x, y, fill, "font-size":size, "font-weight":weight }, text);
+}
+label(32, 34, "#ddd", 16, "bold", "Composition");
+label(32, 52, "#999", 12, "normal", "bọc ngoài · lắp ráp, cửa vào lệnh");
+label(500, 132, "#9cc3ff", 15, "bold", "Inbound");
+label(500, 148, "#9cc3ff", 11, "normal", "nhận yêu cầu vào");
+label(1150, 132, "#ffc48a", 15, "bold", "Outbound");
+label(1150, 148, "#ffc48a", 11, "normal", "ra file / đồng hồ");
+label(48, 404, "#9be8bb", 15, "bold", "Application");
+label(48, 420, "#9be8bb", 11, "normal", "use case + port");
+label(48, 584, "#ffc0cb", 15, "bold", "Domain");
+label(48, 600, "#ffc0cb", 11, "normal", "luật nghiệp vụ");
+
+// Vị trí từng ô (xếp tay). Đường nào trùng cặp file thì dùng chung một đường, nhãn xếp dọc theo đường.
+const AT = {
+  main:[150,80], composition:[680,80],
+  cli:[150,200], dto:[440,200], draft:[150,330],
+  jsonrepo:[1050,190], stored:[1170,310], clock:[860,310],
+  ports:[200,460], save:[620,460],
+  posting:[620,710],
+};
+// Chỗ đặt nhãn trên đường (0 = đầu, 1 = cuối). Không ghi thì chia đều.
+const T_AT = {
+  "cli>posting": [0.38],
+  "jsonrepo>posting": [0.3],
+  "stored>posting": [0.62],
+  "save>ports": [0.3, 0.75],
+  "composition>jsonrepo": [0.6],
+};
+
+const pos = {};
+FILES.forEach(f => {
+  const p = AT[f.id] || [660, 470];
+  pos[f.id] = { x:p[0], y:p[1], w:Math.max(72, f.name.length * 7.4 + 18), h:24 };
+});
+
+function rim(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const ax = Math.abs(dx) || 1e-6, ay = Math.abs(dy) || 1e-6;
+  const t = Math.min((a.w / 2 + 3) / ax, (a.h / 2 + 3) / ay);
+  return [a.x + dx * t, a.y + dy * t];
+}
+
+// Gom bước theo cặp file -> một đường
+const pairs = {};
+STEPS.forEach((st, i) => {
+  const k = st.from + ">" + st.to;
+  (pairs[k] = pairs[k] || { from:st.from, to:st.to, idx:[] }).idx.push(i);
+});
+
+const gLines = el("g", {}), gFiles = el("g", {}), gChips = el("g", {});
+const lineOf = {}, chipOf = {};
+for (const k in pairs) {
+  const P = pairs[k], a = pos[P.from], b = pos[P.to];
+  if (!a || !b) continue;
+  const [x1, y1] = rim(a, b), [x2, y2] = rim(b, a);
+  const g = el("g", { "data-from":P.from, "data-to":P.to }, null, gLines);
+  el("line", { x1, y1, x2, y2, stroke:"#ffd54a", "stroke-width":2.5, "marker-end":"url(#arr)" }, null, g);
+  lineOf[k] = g;
+  const n = P.idx.length;
+  const ts = T_AT[k] || P.idx.map((_, j) => (j + 1) / (n + 1));
+  P.idx.forEach((i, j) => {
+    const t = ts[j], mx = x1 + (x2 - x1) * t, my = y1 + (y2 - y1) * t;
+    const tag = STEPS[i].label, tw = tag.length * 6.9 + 16;
+    const c = el("g", { class:"chip", "data-step":i, "data-from":P.from, "data-to":P.to }, null, gChips);
+    el("rect", { x:mx - tw / 2, y:my - 11, width:tw, height:22, rx:6, fill:"#ffd54a", stroke:"#000", "stroke-width":0.5 }, null, c);
+    el("text", { x:mx, y:my + 4, "text-anchor":"middle", "font-size":12, "font-weight":"bold", fill:"#000" }, tag, c);
+    chipOf[i] = c;
+  });
+}
+
+const fileG = {};
+FILES.forEach(f => {
+  const p = pos[f.id];
+  const g = el("g", { class:"file", "data-id":f.id }, null, gFiles);
+  el("rect", {
+    x:p.x - p.w / 2, y:p.y - p.h / 2, width:p.w, height:p.h, rx:6,
+    fill: f.status === "sai" ? "#ff8a8a" : "#7be07b", stroke:"#000", "stroke-width":0.6
+  }, null, g);
+  el("text", { x:p.x, y:p.y + 4, "text-anchor":"middle", "font-size":12, fill:"#000", "font-family":"Consolas,monospace" }, f.name, g);
+  fileG[f.id] = g;
+});
+
+/* ---------- Khung bên phải ---------- */
+document.getElementById("question").textContent = QUESTION;
+if (!QUESTION) document.querySelector(".card.q").style.display = "none";
+document.getElementById("steps").innerHTML = STEPS.length
+  ? "<ul>" + STEPS.map((s, i) => `<li id="step-${i}" data-step="${i}"><code>${s.from}</code> → <code>${s.to}</code>: ${s.label}${s.why ? `<div class="why">(${s.why})</div>` : ""}</li>`).join("") + "</ul>"
+  : '<div class="empty">Chưa có mũi tên. Khi bạn đoán bước đúng, mũi tên sẽ ghi file nào chạy sang file nào.</div>';
+const wr = FILES.filter(f => f.status === "sai");
+document.getElementById("wrongs").innerHTML = wr.length
+  ? "<ul>" + wr.map(f => `<li><code>${f.name}</code>: ${f.note}</li>`).join("") + "</ul>"
+  : '<div class="empty">Chưa có.</div>';
+
+/* ---------- Bấm ---------- */
+const allLi = [...document.querySelectorAll("#steps li")];
+function clearAll() {
+  svg.querySelectorAll(".dimmed").forEach(e => e.classList.remove("dimmed"));
+  svg.querySelectorAll(".lit").forEach(e => e.classList.remove("lit"));
+  svg.querySelectorAll(".focus").forEach(e => e.classList.remove("focus"));
+  allLi.forEach(li => li.classList.remove("hit", "dim"));
+}
+function focusSteps(keep, keepFiles) {
+  for (const k in lineOf) {
+    const on = pairs[k].idx.some(i => keep.has(i));
+    lineOf[k].classList.toggle("dimmed", !on);
+    lineOf[k].classList.toggle("lit", on);
+  }
+  for (const i in chipOf) chipOf[i].classList.toggle("dimmed", !keep.has(+i));
+  for (const id in fileG) fileG[id].classList.toggle("dimmed", !keepFiles.has(id));
+  allLi.forEach(li => li.classList.toggle("dim", !keep.has(+li.dataset.step)));
+}
+function pickStep(i) {
+  clearAll();
+  const s = STEPS[i];
+  focusSteps(new Set([i]), new Set([s.from, s.to]));
+  const li = document.getElementById("step-" + i);
+  li.classList.add("hit");
+  li.scrollIntoView({ behavior:"smooth", block:"center", inline:"nearest" });
+}
+function pickFile(id) {
+  clearAll();
+  const keep = new Set(), files = new Set([id]);
+  STEPS.forEach((s, i) => { if (s.from === id || s.to === id) { keep.add(i); files.add(s.from); files.add(s.to); } });
+  focusSteps(keep, files);
+  fileG[id].classList.add("focus");
+}
+svg.addEventListener("click", e => {
+  const chip = e.target.closest(".chip"), file = e.target.closest(".file");
+  if (chip) pickStep(+chip.dataset.step);
+  else if (file) pickFile(file.dataset.id);
+  else clearAll();
+});
+allLi.forEach(li => li.addEventListener("click", () => {
+  pickStep(+li.dataset.step);
+  chipOf[li.dataset.step].scrollIntoView({ behavior:"smooth", block:"center", inline:"nearest" });
+}));
+</script>
+</body>
+</html>
