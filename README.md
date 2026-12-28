@@ -5,7 +5,7 @@ Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-
 
 ## Quickstart
 
-Python 3.10 or newer.
+Python 3.11 or newer.
 
 Windows (PowerShell):
 
@@ -44,6 +44,24 @@ To reopen a prepared review later:
 ```powershell
 python -m jobwatch_intake review --data data/demo
 ```
+
+## MCP tools
+
+`demo` and `review` also serve an MCP server at `http://127.0.0.1:8765/mcp` (Streamable HTTP, no sessions), over the same `--data` directory.
+
+| Tool | Writes | What it does |
+|---|---|---|
+| `jobwatch_search_jobs` | no | Find saved postings by words, location, and language (`fi` or `en`) |
+| `jobwatch_get_job` | no | One posting; requirements appear after a review is prepared |
+| `jobwatch_get_profile` | no | Skills, languages, experience, and CV sections of the local profile |
+| `jobwatch_save_draft` | yes | Save your own draft text, apart from the letter code assembles |
+| `jobwatch_update_application` | yes | Record `interview`, `rejected`, or `offer` after you submitted |
+
+Both write tools need an `idempotency_key` and add a row to the audit log. No tool can set `submitted`, and no tool sends anything. At most 120 tool calls a minute are accepted.
+
+There is no login: **any program running on this computer can call these tools**, including the write tools and the profile. The server accepts only its own `127.0.0.1` and `localhost` address as `Host` and `Origin`. Run one server per `--data` directory; two processes writing the same directory are not protected against each other.
+
+The review screen does not show draft text saved through `jobwatch_save_draft` yet.
 
 ## Real model
 

@@ -26,6 +26,7 @@ flowchart TB
 - Only `__main__.py` imports `composition`.
 - Only `application/tracker.py` builds a `UserApproval`, the proof needed to set `submitted`.
 - `application` holds no prompt text.
+- Only the `mcp_*` adapters import the MCP SDK.
 
 ## Where the language model is
 
@@ -87,6 +88,37 @@ sequenceDiagram
 The button records a status. No code sends a letter or opens an employer page.
 
 A review packet stores a fingerprint of the posting (title, company, location, URL, language, deadline, publication date, text; not `captured_at`) and of the profile (skills, languages, years, location, sections, CV text). When either differs, the screen says the review is out of date and hides the submit button, and a submit request gets 409.
+
+## MCP tools
+
+`adapters/inbound/mcp_server.py` is a second way in, beside the command line and the review screen. Each of its five tools checks the input, calls one use case, and maps a refusal to a message the caller can act on. `composition.make_web_app` serves `/mcp` and the review screen from one process on `127.0.0.1`.
+
+```mermaid
+sequenceDiagram
+  participant Client as MCP client
+  participant Server as mcp_server
+  participant UC as use cases
+  participant Store as JSON files
+
+  Client->>Server: POST /mcp tools/call
+  Server->>Server: Host, Origin, rate limit, argument schema
+  Server->>UC: execute
+  alt write tool
+    UC->>Store: replay_or_run with key mcp:<idempotency_key>
+    UC->>Store: write, then one audit row
+  else read tool
+    UC->>Store: read only
+  end
+  Server-->>Client: structured result, or isError with a reason
+```
+
+- There is no session: protocol 2026-07-28 has none, and `stateless_http=True` gives older clients none either.
+- Every tool is `async`, so tool calls and the review screen touch the files one at a time on the event loop. That holds inside one process only.
+- `submitted` is refused by `UpdateApplication`, as before. A tool cannot change the status of a draft application at all.
+- Stored keys of tool calls carry the prefix `mcp:`, so a tool call cannot take the key of the submit button.
+- `jobwatch_save_draft` stores a `TextDraft` with the id `draft-<hex>-text`. The letter that code assembles keeps its own file, and the submit check still rebuilds that letter.
+- The requirements in `jobwatch_get_job` come from the stored review, and only while the posting still matches its fingerprint. Read tools call no model and write nothing.
+- There is no login. Any local process can call the tools.
 
 ## Eval
 
@@ -150,16 +182,18 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `application/llm.py` | LLM message types, the client Protocol, `LlmError` |
 | `application/save_job.py` | Save one posting once |
 | `application/load_profile.py` | Load the profile through its port |
+| `application/search_jobs.py`, `get_job.py` | Find postings; one posting with its current requirements |
 | `application/prepare_review.py` | The pipeline above |
-| `application/draft_letter.py`, `suggest_cv.py`, `save_letter.py` | The letter, suggestion, and draft-storing steps |
+| `application/draft_letter.py`, `suggest_cv.py`, `save_letter.py` | The letter, suggestion, and draft-storing steps, including a caller's text draft |
 | `application/review_packet.py` | What a review holds, including what is missing |
 | `application/review.py` | Load, mark shown, disregard, submit |
 | `application/tracker.py` | Open an application, change status, approve submit |
-| `application/idempotency.py`, `audit.py` | Replay a repeated write; status-change rows |
+| `application/idempotency.py`, `audit.py` | Replay a repeated write; one row per tracker write |
 | `application/evaluate_extractor.py` | Eval, and running an extractor over saved postings |
 | `adapters/inbound/cli.py` | Save, `eval`, `labels check`, `prepare`: arguments, messages, exit codes |
 | `adapters/inbound/demo.py` | The one-command demo and the local server |
 | `adapters/inbound/review_app.py` | The review screen (127.0.0.1, CSRF, Host check, no framing) |
+| `adapters/inbound/mcp_server.py` | The five MCP tools, their limits, and `/mcp` |
 | `adapters/inbound/draft_reader.py`, `dto.py`, `gold_reader.py` | Read drafts and label files |
 | `adapters/outbound/openai_llm.py` | OpenAI-style chat completions over `urllib` |
 | `adapters/outbound/llm_prompt.py`, `llm_json.py` | Data markers, one retry, JSON parsing |
@@ -179,10 +213,10 @@ Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tool
   profile.json        your CV and skill list
   jobs/               one saved posting per file
   applications/       status of each application
-  drafts/             letter drafts
+  drafts/             letter drafts and text drafts
   reviews/            review packets (format 5)
-  idempotency.json    repeated-submit records
-  audit.jsonl         status changes, without CV or letter text
+  idempotency.json    repeated-write records
+  audit.jsonl         tracker writes (actor, action, statuses), without CV, letter, or draft text
 ```
 
 A review packet written in an older format is listed as one that cannot be shown; prepare it again.
@@ -201,7 +235,7 @@ The `job_id` comes from the normalized URL (strip, drop the `#` fragment and a t
 
 Postgres, for example, without editing the domain:
 
-1. Write `PostgresJobRepository` in `adapters/outbound` with the `JobRepository` operations `exists`, `locate`, `save`, and `get`. `get` raises `UnreadableJob` when a stored row cannot be read.
+1. Write `PostgresJobRepository` in `adapters/outbound` with the `JobRepository` operations `exists`, `locate`, `save`, `get`, and `list_all`. `get` raises `UnreadableJob` when a stored row cannot be read.
 2. Leave the use cases, `ports.py`, and the command line as they are.
 3. Change `composition.py` to build the new repository.
 4. Run `python -m pytest -q`.
