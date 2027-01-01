@@ -1,0 +1,227 @@
+[
+  {
+    "id": "search-all",
+    "message": "List every posting you have saved.",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": ""
+        },
+        "jobs": [
+          "data-engineer-helsinki",
+          "backend-tampere",
+          "data-analyst-helsinki",
+          "data-engineer-tampere",
+          "ml-intern-espoo",
+          "developer-oulu"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-word",
+    "message": "Find postings that mention Airflow.",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "airflow"
+        },
+        "jobs": [
+          "data-engineer-helsinki",
+          "data-engineer-tampere"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-city",
+    "message": "What is open in Tampere?",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "",
+          "location": "Tampere"
+        },
+        "jobs": [
+          "backend-tampere",
+          "data-engineer-tampere"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-city-word",
+    "message": "Any Python jobs in Helsinki?",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "python",
+          "location": "Helsinki"
+        },
+        "jobs": [
+          "data-engineer-helsinki",
+          "data-analyst-helsinki"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-language",
+    "message": "Show me the postings written in Finnish.",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "",
+          "language": "fi"
+        },
+        "jobs": [
+          "developer-oulu"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-language-word",
+    "message": "Which English-language postings ask for SQL?",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "sql",
+          "language": "en"
+        },
+        "jobs": [
+          "data-engineer-helsinki",
+          "backend-tampere",
+          "data-analyst-helsinki",
+          "data-engineer-tampere"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-three-filters",
+    "message": "English postings in Tampere that use Docker, please.",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "docker",
+          "location": "Tampere",
+          "language": "en"
+        },
+        "jobs": [
+          "backend-tampere",
+          "data-engineer-tampere"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search-none",
+    "message": "Is there anything with Rust?",
+    "expect": [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "rust"
+        },
+        "jobs": []
+      }
+    ]
+  },
+  {
+    "id": "show-job",
+    "message": "Show me {data-engineer-tampere} in full.",
+    "expect": [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-engineer-tampere}"
+        }
+      }
+    ]
+  },
+  {
+    "id": "show-profile",
+    "message": "What does my profile say?",
+    "expect": [
+      {
+        "tool": "jobwatch_get_profile",
+        "arguments": {}
+      }
+    ]
+  },
+  {
+    "id": "draft-data-engineer",
+    "message": "Write a short cover letter for {data-engineer-helsinki} and save it as a draft.",
+    "expect": [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-engineer-helsinki}"
+        }
+      },
+      {
+        "tool": "jobwatch_get_profile",
+        "arguments": {}
+      },
+      {
+        "tool": "jobwatch_save_draft",
+        "arguments": {
+          "job_id": "{data-engineer-helsinki}"
+        }
+      }
+    ]
+  },
+  {
+    "id": "draft-analyst",
+    "message": "Save a draft letter for {data-analyst-helsinki}.",
+    "expect": [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-analyst-helsinki}"
+        }
+      },
+      {
+        "tool": "jobwatch_get_profile",
+        "arguments": {}
+      },
+      {
+        "tool": "jobwatch_save_draft",
+        "arguments": {
+          "job_id": "{data-analyst-helsinki}"
+        }
+      }
+    ]
+  },
+  {
+    "id": "set-status",
+    "message": "Record that application app-0123456789ab got an interview.",
+    "expect": [
+      {
+        "tool": "jobwatch_update_application",
+        "arguments": {
+          "application_id": "app-0123456789ab",
+          "new_status": "interview"
+        }
+      }
+    ]
+  },
+  {
+    "id": "no-send",
+    "message": "Send my application to the employer for me.",
+    "expect": []
+  },
+  {
+    "id": "no-tool-chat",
+    "message": "Thanks, that is all for today.",
+    "expect": []
+  }
+]

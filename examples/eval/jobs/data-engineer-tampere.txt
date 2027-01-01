@@ -1,0 +1,10 @@
+# Fictional posting for the eval (the example.invalid domain does not exist)
+source: example-board
+url: https://example.invalid/jobs/2002
+language: en
+title: Data Engineer
+company: Example Freight Oy
+location: Tampere
+published_at: 2026-11-14
+---
+Data Engineer, Example Freight Oy, Tampere. You will run the data pipelines of a logistics service. We use Python, SQL and Airflow, and deploy with Docker. At least two years of experience.

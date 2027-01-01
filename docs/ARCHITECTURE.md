@@ -35,6 +35,8 @@ In the pipeline it does two things: summarize a posting and extract its requirem
 
 The chat is the second place. There the model chooses tools and words its reply, so it can say anything, and the page says so. An external chat model is not offered `jobwatch_get_profile`, and therefore no CV section, unless the person passes `--share-profile`.
 
+The chat eval (`application/evaluate_trajectory.py`) sends a labelled message through the same `RunChatTurn` and MCP server, over a temporary directory. The fabrication check (`domain/fabrication.py`) compares words of a letter with the profile and calls no model.
+
 ## Preparing a review
 
 `demo` and `prepare` run the same use case. `demo` uses a scripted fake model and the fictional example files; `prepare` uses the configured model and your own files.

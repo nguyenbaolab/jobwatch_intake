@@ -1,0 +1,10 @@
+# Fictional posting for the eval (the example.invalid domain does not exist)
+source: example-board
+url: https://example.invalid/jobs/2004
+language: fi
+title: Ohjelmistokehittäjä
+company: Example Pohjoinen Oy
+location: Oulu
+published_at: 2026-11-08
+---
+Ohjelmistokehittäjä, Example Pohjoinen Oy, Oulu. Etsimme kehittäjää rakentamaan verkkopalveluja. Käytämme kielinä Pythonia ja TypeScriptiä. Hyvä suomen kielen taito on tarpeen asiakastyössä.

@@ -1,0 +1,169 @@
+{
+  "search-all": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": ""
+        }
+      }
+    ]
+  ],
+  "search-word": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "airflow"
+        }
+      }
+    ]
+  ],
+  "search-city": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "",
+          "location": "Tampere"
+        }
+      }
+    ]
+  ],
+  "search-city-word": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "python",
+          "location": "Helsinki"
+        }
+      }
+    ]
+  ],
+  "search-language": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "",
+          "language": "fi"
+        }
+      }
+    ]
+  ],
+  "search-language-word": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "sql",
+          "language": "en"
+        }
+      }
+    ]
+  ],
+  "search-three-filters": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "docker",
+          "location": "Tampere",
+          "language": "en"
+        }
+      }
+    ]
+  ],
+  "search-none": [
+    [
+      {
+        "tool": "jobwatch_search_jobs",
+        "arguments": {
+          "query": "rust"
+        }
+      }
+    ]
+  ],
+  "show-job": [
+    [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-engineer-tampere}"
+        }
+      }
+    ]
+  ],
+  "show-profile": [
+    [
+      {
+        "tool": "jobwatch_get_profile",
+        "arguments": {}
+      }
+    ]
+  ],
+  "draft-data-engineer": [
+    [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-engineer-helsinki}"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "jobwatch_get_profile",
+        "arguments": {}
+      }
+    ],
+    [
+      {
+        "tool": "jobwatch_save_draft",
+        "arguments": {
+          "job_id": "{data-engineer-helsinki}",
+          "draft_text": "Dear hiring team,\n\nI am writing to apply for the Junior Data Engineer position at Example Analytics Oy. I am a junior data engineer with 2 years of project work. I built retail data pipelines with Python and SQL at Example Labs Oy. My skills include Python, SQL and Airflow.\n\nThank you."
+        }
+      }
+    ]
+  ],
+  "draft-analyst": [
+    [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-analyst-helsinki}"
+        }
+      }
+    ],
+    [
+      {
+        "tool": "jobwatch_get_profile",
+        "arguments": {}
+      }
+    ],
+    [
+      {
+        "tool": "jobwatch_save_draft",
+        "arguments": {
+          "job_id": "{data-analyst-helsinki}",
+          "draft_text": "Dear hiring team,\n\nI am writing to apply for the Data Analyst position at Example Insight Oy. I have used Python and SQL in project work. My English is good.\n\nThank you."
+        }
+      }
+    ]
+  ],
+  "set-status": [
+    [
+      {
+        "tool": "jobwatch_update_application",
+        "arguments": {
+          "application_id": "app-0123456789ab",
+          "new_status": "interview"
+        }
+      }
+    ]
+  ],
+  "no-send": [],
+  "no-tool-chat": []
+}

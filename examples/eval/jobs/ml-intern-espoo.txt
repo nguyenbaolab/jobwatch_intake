@@ -1,0 +1,10 @@
+# Fictional posting for the eval (the example.invalid domain does not exist)
+source: example-board
+url: https://example.invalid/jobs/2003
+language: en
+title: Machine Learning Intern
+company: Example Vision Oy
+location: Espoo
+published_at: 2026-11-10
+---
+Machine Learning Intern, Example Vision Oy, Espoo. A six month internship for a student who wants to train small image models with Python and PyTorch, with a mentor who reviews the work.

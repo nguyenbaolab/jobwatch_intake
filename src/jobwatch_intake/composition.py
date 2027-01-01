@@ -12,6 +12,7 @@ from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_route
 from jobwatch_intake.adapters.inbound.eval_cli import RunTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
+from jobwatch_intake.adapters.inbound.trajectory_cli import EvalTools
 from jobwatch_intake.adapters.inbound.web_common import Sessions
 from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
 from jobwatch_intake.adapters.outbound.incomplete_drafts import IncompleteDrafts
@@ -46,6 +47,7 @@ from jobwatch_intake.adapters.outbound.openai_llm import (
     OpenAiCompatibleLlm,
     llm_settings_from_env,
 )
+from jobwatch_intake.adapters.outbound.replay_model import NoChatLog, ReplayModel
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.audit import MCP_ACTOR
 from jobwatch_intake.application.chat import (
@@ -56,6 +58,7 @@ from jobwatch_intake.application.chat import (
     allowed_tools,
 )
 from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
+from jobwatch_intake.application.evaluate_trajectory import RunTrajectoryCase
 from jobwatch_intake.application.get_job import GetJob
 from jobwatch_intake.application.llm import LlmClient
 from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
@@ -142,6 +145,23 @@ def make_run_tools() -> RunTools:
         model_name=lambda: llm_settings_from_env()[1],
         default_prompt=USER_INSTRUCTIONS,
         clock=SystemClock(),
+    )
+
+
+def make_eval_tools() -> EvalTools:
+    """The chat eval calls the real MCP server in this process, over a temporary directory."""
+    return EvalTools(
+        make_save_job=make_save_job,
+        make_jobs=make_job_repository,
+        make_profiles=make_profile_repository,
+        make_drafts=make_draft_repository,
+        make_runner=lambda data_dir: RunTrajectoryCase(
+            McpToolGateway(make_mcp_server(data_dir)), NoChatLog(), SystemClock()
+        ),
+        make_replay=ReplayModel,
+        make_model=lambda prompt: OpenAiChatModel.from_env()
+        if prompt is None
+        else OpenAiChatModel.from_env(system_prompt=prompt),
     )
 
 

@@ -105,3 +105,16 @@ def test_lone_surrogates_from_the_model_are_replaced():
     assert reply.text == "half ? pair" and reply.model == "m?"
     assert request.name == "jobwatch_?"
     assert request.arguments == {"job_id": "job-?", "k?": ["?"]}
+
+
+def test_the_system_prompt_can_be_replaced_and_asks_for_the_profile_before_a_letter():
+    sent: list[dict] = []
+
+    def post(url, headers, body, timeout):
+        sent.append(json.loads(body))
+        return json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
+
+    OpenAiChatModel(post=post).reply([ChatMessage("user", "hi")], [])
+    OpenAiChatModel(post=post, system_prompt="other").reply([ChatMessage("user", "hi")], [])
+    assert "jobwatch_get_profile. Say about the person only" in sent[0]["messages"][0]["content"]
+    assert sent[1]["messages"][0]["content"] == "other"

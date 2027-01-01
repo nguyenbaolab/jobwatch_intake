@@ -33,15 +33,19 @@ def _reason(error: BaseException) -> str:
 
 
 class McpToolGateway:
-    def __init__(self, url: str, timeout: float = TOOL_TIMEOUT_SECONDS):
-        self._url = url
+    def __init__(self, server: str | Any, timeout: float = TOOL_TIMEOUT_SECONDS):
+        """server is the /mcp URL, or a server object in this process (used by the eval)."""
+        self._server = server
         self._timeout = timeout
 
     def _run(self, action: Callable[[Client], Awaitable[Result]]) -> Result:
         async def go() -> Result:
             with anyio.fail_after(self._timeout):
+                if not isinstance(self._server, str):
+                    async with Client(self._server, read_timeout_seconds=self._timeout) as client:
+                        return await action(client)
                 async with httpx2.AsyncClient(trust_env=False, timeout=self._timeout) as http:
-                    transport = streamable_http_client(self._url, http_client=http)
+                    transport = streamable_http_client(self._server, http_client=http)
                     async with Client(transport, read_timeout_seconds=self._timeout) as client:
                         return await action(client)
 

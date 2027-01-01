@@ -129,7 +129,7 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 
 **Phụ thuộc.** JW-01 khi nhãn gắn với tin đã lưu. Eval ví dụ chạy trên `examples/labels/` không cần `data/jobs/`.
 
-**Tác dụng phụ.** Đọc `labels/*.json`. In báo cáo ra stdout. Không ghi file điểm.
+**Tác dụng phụ.** Đọc `labels/*.json`. In báo cáo ra stdout. (Changed 2027-01-01, decision D10) Each run from `--predictions` or `--extractor` also writes `<run folder>/report.json` and `predictions/<job_id>.json` under `eval_runs/` beside the label directory, so two runs can be compared. `--no-save` turns this off; `--runs DIR` changes the place; a `--fake` run is saved only with `--runs`. An earlier run is never overwritten, and no posting text is stored. Rules: `docs/EVAL_RULES.md` section 10.
 
 **Người duyệt.** Có. Người gán nhãn trước khi xem output của model (`docs/LABELING.md`). Nhãn không hợp lệ thì người sửa rồi kiểm lại.
 

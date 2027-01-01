@@ -122,6 +122,32 @@ To measure again: `python tools/measure_demo.py --note "what else was running"`.
 
 The fake model answers without any language processing, so the chat timings above are the cost of the app and MCP on one machine. Each tool call by the chat opens a new MCP connection, and that is included. The first search and the first turn of a run are several times slower than the rest; the other large maximums are single slow calls whose cause was not looked into. These numbers say nothing about the quality or speed of a real model.
 
+## Quality numbers (v0.2)
+
+| Number | On fake data | With a real model |
+|---|---|---|
+| Extraction accuracy per field | not reported: a score of made-up predictions only checks the scorer | not measured |
+| Matching, precision@10 | not reported: same reason | not measured |
+| Fabrication rate of letter text | 0.000 in letters assembled by code (6 fake postings) and in 2 hand-written chat drafts | not measured |
+| Chat trajectory: tools / filters | 1.000 / 1.000 on 15 fake messages with hand-written replies | not measured |
+
+The fake-data numbers say that the app and the scorers work as written. They say nothing about how good a language model is. The fabrication scorer itself, on 27 hand-labelled sentences of a fake CV, has precision 0.812 and recall 0.929, so a rate from it is an estimate: [docs/EVAL_RULES.md](docs/EVAL_RULES.md), sections 14 to 16. Extraction and matching tables: [docs/EVAL_REPORT_v0.2.md](docs/EVAL_REPORT_v0.2.md).
+
+The chat prompt now asks the model to read the posting and the profile before writing a draft and to claim nothing the profile does not say. Whether that lowers the rate has **not** been measured.
+
+```powershell
+python -m jobwatch_intake eval gate
+```
+
+Checklist for v0.2:
+
+- [x] Gold label format, extraction eval, saved runs, precision@10
+- [x] Fabrication scorer for letter text
+- [x] Labelled chat messages and a trajectory eval
+- [x] Eval gate in CI that fails on a drop
+- [ ] Hand labels on real postings, and the extraction and precision@10 numbers
+- [ ] Fabrication and trajectory numbers with a real model, before and after the prompt change
+
 ## Real model
 
 The demo uses the fake LLM unless you pass `--real-llm`. Environment variables alone do not switch the demo onto a network model. `--real-llm` (also accepted by `review`) switches the chat to that model too.
@@ -299,7 +325,7 @@ pyproject.toml          project metadata
 src/jobwatch_intake/    library: domain, application, adapters, composition
 tools/                  generate JSON Schema from the DTOs; measure the demo
 schemas/                generated schema for a saved posting and a label
-examples/               fictional drafts, labels, CV, alert emails, and LLM fixtures
+examples/               fictional drafts, labels, CV, alert emails, LLM fixtures, and the eval set
 data/                   runtime JSON (gitignored)
 docs/                   architecture, labeling and eval rules, lessons, Article 14 draft
 tests/                  domain, application, adapter, and architecture tests
