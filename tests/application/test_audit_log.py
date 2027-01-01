@@ -7,6 +7,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
@@ -69,6 +70,7 @@ def test_save_draft_appends_one_row_without_the_text(tmp_path: Path):
         JsonIdempotencyStore(tmp_path / "idempotency.json"),
         SystemClock(),
         JsonAuditLog(tmp_path / "audit.jsonl"),
+        JsonProfileRepository(tmp_path / "profile.json"),
         actor="mcp-client",
     ).execute(job_id, "A very private sentence.", "k")
     added = rows(tmp_path)[len(before) :]

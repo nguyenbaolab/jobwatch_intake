@@ -16,12 +16,16 @@ from jobwatch_intake.application.ports import (
     IdempotencyStore,
     JobRepository,
     LetterDraft,
+    ProfileRepository,
     TextDraft,
+    UnreadableProfile,
 )
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
 from jobwatch_intake.domain.application import ApplicationStatus
-from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN
+from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN, JobPosting
 from jobwatch_intake.domain.letter import CoverLetter
+from jobwatch_intake.domain.profile import InvalidProfile
+from jobwatch_intake.domain.skill_guard import unsupported_skills
 
 MAX_DRAFT_CHARS = 10_000
 
@@ -32,6 +36,17 @@ class InvalidTextDraft(Exception):
 
 class DraftRefused(Exception):
     """The application is no longer a draft, so its draft is not changed."""
+
+
+class UnsupportedSkills(DraftRefused):
+    """The draft claims skills the profile does not list."""
+
+    def __init__(self, skills: tuple[str, ...]):
+        self.skills = skills
+        super().__init__(
+            f"the draft claims skills that are not on your profile: {', '.join(skills)}. "
+            "Take them out, or add them to the profile if they are true"
+        )
 
 
 def draft_id_for(application_id: str) -> str:
@@ -84,6 +99,7 @@ class SaveTextDraft:
         idempotency: IdempotencyStore,
         clock: Clock,
         audit: AuditLog,
+        profiles: ProfileRepository,
         actor: str = LOCAL_ACTOR,
     ):
         self._jobs = jobs
@@ -92,6 +108,7 @@ class SaveTextDraft:
         self._idempotency = idempotency
         self._clock = clock
         self._audit = audit
+        self._profiles = profiles
         self._actor = actor
 
     def execute(self, job_id: str, text: str, idempotency_key: str) -> SavedTextDraft:
@@ -107,6 +124,9 @@ class SaveTextDraft:
             # The pattern check keeps a made-up id from naming a file outside the job store.
             if JOB_ID_PATTERN.fullmatch(job_id) is None:
                 raise JobNotFound(f"job {job_id} does not exist")
+            job = self._jobs.get(job_id)
+            if job is not None:
+                self._refuse_made_up_skills(job, text)
             opened = OpenApplication(
                 self._applications, self._jobs, self._clock, self._audit, self._actor
             ).execute(job_id)
@@ -144,3 +164,13 @@ class SaveTextDraft:
         payload = {"action": "save_draft", "job_id": job_id, "draft_text": text}
         result = replay_or_run(self._idempotency, idempotency_key, payload, run)
         return SavedTextDraft(replayed=not ran, **result)
+
+    def _refuse_made_up_skills(self, job: JobPosting, text: str) -> None:
+        try:
+            skills = self._profiles.load().skills
+        except (UnreadableProfile, InvalidProfile):
+            # Without a profile no skill can be shown to be true.
+            skills = ()
+        claimed = unsupported_skills(text, skills, job.title, job.company)
+        if claimed:
+            raise UnsupportedSkills(claimed)

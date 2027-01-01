@@ -33,13 +33,18 @@ from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplica
 from jobwatch_intake.domain.cv_advice import CvSuggestion
 from jobwatch_intake.domain.evidence import verified_evidence
 from jobwatch_intake.domain.fit import score_fit
-from jobwatch_intake.domain.job_posting import JobPosting
+from jobwatch_intake.domain.job_posting import JobPosting, Language
 from jobwatch_intake.domain.profile import Profile
 from jobwatch_intake.domain.scoring import Extraction
+from jobwatch_intake.domain.skill_guard import keep_named_skills
 from jobwatch_intake.domain.summary import InvalidSummary, JobSummary
 
 log = logging.getLogger("prepare_review")
 MAX_REASON_CHARS = 300
+LEFT_OUT = (
+    'The model reported "{skill}", which the posting does not name as a skill, so it is left out '
+    "of the score, the letter, and the suggestions. Check the posting."
+)
 
 
 def _reason(exc: Exception) -> str:
@@ -102,7 +107,14 @@ class PrepareReview:
         extraction = self._extractor.extract(job)
         # Only quotes that are really in the posting are kept and stored.
         extraction = replace(extraction, evidence=verified_evidence(job.text, extraction.evidence))
+        # A made-up skill must not reach the score or a sentence that code writes.
+        extraction, dropped = keep_named_skills(
+            extraction, f"{job.title}\n{job.text}", inflected=job.language == Language.fi
+        )
         fit = score_fit(job, profile, extraction)
+        if dropped:
+            warnings = tuple(LEFT_OUT.format(skill=skill) for skill in dropped)
+            fit = replace(fit, warnings=warnings + fit.warnings)
         letter = DraftLetter().execute(job, profile, extraction)
         suggestions, suggestions_error = self._suggest(profile, extraction)
         opened = OpenApplication(

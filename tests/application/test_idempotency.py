@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
@@ -32,6 +33,7 @@ def test_same_key_returns_the_first_draft(tmp_path: Path):
         JsonIdempotencyStore(tmp_path / "idempotency.json"),
         SystemClock(),
         JsonAuditLog(tmp_path / "audit.jsonl"),
+        JsonProfileRepository(tmp_path / "profile.json"),
     )
     job_id = job_of(tmp_path, application_id)
     first = save.execute(job_id, "First.", "k")
