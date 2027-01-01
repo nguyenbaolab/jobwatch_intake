@@ -9,7 +9,9 @@ the same server.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Sequence
@@ -38,9 +40,21 @@ from jobwatch_intake.application.chat import (
     SkippedTool,
     Turn,
 )
+from jobwatch_intake.application.chat_checkpoint import (
+    CheckpointError,
+    CheckpointStore,
+    about_to_confirm,
+    from_state,
+    to_state,
+)
 
 # Where the browser lands after a post: at the newest turn and the message box.
 AFTER_POST = "/chat#end"
+NOT_SAVED = (
+    "This conversation could not be saved, so a restart now would lose it or bring back an "
+    "older one."
+)
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -131,15 +145,27 @@ def _button_form(action: str, label: str, token: str, proposal_id: str = "") -> 
     )
 
 
+def _thread_id(session_id: str) -> str:
+    """The store keys a thread by a hash, so it holds no cookie value."""
+    return hashlib.sha256(session_id.encode("utf-8")).hexdigest()
+
+
 def _pending(pending: PendingCall, token: str) -> str:
     rows = "".join(
         f"<tr><th>{escape(visible(name))}</th><td><pre>{escape(visible(value))}</pre></td></tr>"
         for name, value in pending.arguments.items()
     )
+    attempted = (
+        "<p><strong>A Confirm was already sent and no answer was kept, so this may already be "
+        "written.</strong> Confirm sends the same key, so it cannot be written twice.</p>"
+        if pending.attempted
+        else ""
+    )
     return (
         "<section class='warn'><h2>Confirm this write</h2>"
         f"<p>The model asks to call <strong>{escape(pending.name)}</strong>. It has not run. "
         "Read every value: the model chose them, except the idempotency key, which the app made.</p>"
+        f"{attempted}"
         f"<table>{rows}</table>"
         f"{_button_form('/chat/confirm', 'Confirm', token, pending.id)}"
         f"{_button_form('/chat/cancel', 'Cancel', token, pending.id)}"
@@ -187,12 +213,48 @@ def add_chat_routes(
     run_turn: RunChatTurn,
     confirm: ConfirmToolCall,
     cancel: CancelToolCall,
+    checkpoints: CheckpointStore | None = None,
 ) -> None:
     """Add /chat to the review app. Call it before /mcp is mounted."""
     states: dict[str, _State] = {}
 
     def _state(session: Session) -> _State:
-        return states.setdefault(session.id, _State())
+        if session.id in states:
+            return states[session.id]
+        state = _State()
+        if checkpoints is not None:
+            # Raises when the store cannot be read: an empty chat would overwrite the stored one.
+            stored = checkpoints.load(_thread_id(session.id))
+            if stored is not None:
+                state.conversation = from_state(stored, screen.model_name, screen.offers_profile)
+        return states.setdefault(session.id, state)
+
+    def _known(session_id: str) -> bool:
+        try:
+            return checkpoints.load(_thread_id(session_id)) is not None
+        except CheckpointError:
+            # Keep the browser's id; the chat page reports the problem.
+            return True
+
+    if checkpoints is not None:
+        sessions.known = _known
+
+    def _save(session: Session, conversation: Conversation) -> bool:
+        if checkpoints is None:
+            return True
+        try:
+            checkpoints.save(
+                _thread_id(session.id),
+                to_state(conversation, screen.model_name, screen.offers_profile),
+            )
+        except CheckpointError as exc:
+            _log.warning("checkpoint not saved: %s", exc)
+            return False
+        return True
+
+    @app.exception_handler(CheckpointError)
+    def _unavailable(request: Request, exc: CheckpointError) -> Response:
+        return PlainTextResponse(f"The chat cannot be opened: {exc}. Nothing was changed.", 503)
 
     def _show(session: Session, state: _State, message: str = "", status: int = 200) -> Response:
         response = HTMLResponse(
@@ -232,28 +294,39 @@ def add_chat_routes(
                 run_turn.execute(state.conversation, form.get("message", ""))
             except MessageRefused as exc:
                 return _show(session, state, str(exc), status=409)
+            if not _save(session, state.conversation):
+                return _show(session, state, NOT_SAVED)
         return RedirectResponse(AFTER_POST, status_code=303)
 
-    def _decide(request: Request, form: dict[str, str], action: Any) -> Response:
+    def _decide(request: Request, form: dict[str, str], action: Any, writes: bool) -> Response:
         refused = _refused(request, form)
         if refused is not None:
             return refused
         session = sessions.open(request)
         state = _state(session)
         with state.lock:
+            proposal_id = form.get("proposal_id", "")
+            waiting = state.conversation.pending
+            # Stored before the write runs; without that the write does not run.
+            if writes and waiting is not None and waiting.id == proposal_id:
+                if not _save(session, about_to_confirm(state.conversation)):
+                    message = "The write did not run: the conversation could not be saved first."
+                    return _show(session, state, message, status=503)
             try:
-                action.execute(state.conversation, form.get("proposal_id", ""))
+                action.execute(state.conversation, proposal_id)
             except NothingWaiting as exc:
                 return _show(session, state, str(exc), status=409)
+            if not _save(session, state.conversation):
+                return _show(session, state, NOT_SAVED)
         return RedirectResponse(AFTER_POST, status_code=303)
 
     @app.post("/chat/confirm")
     def confirm_write(request: Request, form: dict[str, str] = Depends(read_form)) -> Response:
-        return _decide(request, form, confirm)
+        return _decide(request, form, confirm, writes=True)
 
     @app.post("/chat/cancel")
     def cancel_write(request: Request, form: dict[str, str] = Depends(read_form)) -> Response:
-        return _decide(request, form, cancel)
+        return _decide(request, form, cancel, writes=False)
 
     @app.post("/chat/reset")
     def reset(request: Request, form: dict[str, str] = Depends(read_form)) -> Response:
@@ -263,5 +336,7 @@ def add_chat_routes(
         session = sessions.open(request)
         state = _state(session)
         with state.lock:
+            if checkpoints is not None:
+                checkpoints.delete(_thread_id(session.id))
             state.conversation = Conversation()
         return RedirectResponse("/chat", status_code=303)

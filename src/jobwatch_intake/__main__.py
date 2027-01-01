@@ -21,6 +21,9 @@ from jobwatch_intake.adapters.inbound.eval_cli import (
     run_match,
 )
 from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
+from jobwatch_intake.adapters.inbound.routing_eval import run_routing_eval
+from jobwatch_intake.adapters.inbound.task_queue import run_queue
+from jobwatch_intake.adapters.inbound.usage_screen import run_usage
 from jobwatch_intake.adapters.inbound.search_cli import run_find_jobs, run_search_eval
 from jobwatch_intake.adapters.inbound.sql_cli import run_ask, run_sql_eval, run_sql_load
 from jobwatch_intake.adapters.inbound.trajectory_cli import COMMANDS, run_trajectory_eval
@@ -48,6 +51,10 @@ from jobwatch_intake.composition import (
     make_ranker,
     make_sql_tools,
     make_web_app,
+    make_queue_app,
+    make_report_costs,
+    make_routing_models,
+    setup_checkpoints,
 )
 
 
@@ -58,6 +65,14 @@ def main(argv: list[str] | None = None) -> int:
         return run_eval_report(args[1:], tools=make_run_tools(), make_jobs=make_job_repository)
     if args[:1] == ["eval"] and args[1:2] and args[1] in COMMANDS:
         return run_trajectory_eval(args[1:], tools=make_eval_tools())
+    if args[:2] == ["eval", "routing"]:
+        return run_routing_eval(
+            args[2:],
+            make_jobs=make_job_repository,
+            make_from_files=make_file_predictions,
+            make_from_models=make_routing_models,
+            make_fake=make_fake_predictions,
+        )
     if args[:2] == ["eval", "search"]:
         return run_search_eval(
             args[2:],
@@ -135,6 +150,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args[:1] == ["review"]:
         return _run_review(args[1:])
+    if args[:1] == ["usage"]:
+        return run_usage(args[1:], make_report=make_report_costs)
+    if args[:1] in (["worker"], ["enqueue"]):
+        return run_queue(args[0], args[1:], make_app=make_queue_app)
+    if args == ["checkpoint-setup"]:
+        return _run_checkpoint_setup()
     return run(args, make_save_job)
 
 
@@ -156,14 +177,36 @@ def _run_review(argv: list[str]) -> int:
         action="store_true",
         help="with --real-llm, let the chat model call jobwatch_get_profile",
     )
+    parser.add_argument(
+        "--checkpoint",
+        action="store_true",
+        help="keep the chat in the PostgreSQL database of JOBWATCH_CHECKPOINT_*",
+    )
     parsed = parser.parse_args(argv)
     if parsed.host != "127.0.0.1":
         print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
         return 2
-    app = make_web_app(
-        parsed.data, parsed.port, real_llm=parsed.real_llm, share_profile=parsed.share_profile
-    )
+    try:
+        app = make_web_app(
+            parsed.data,
+            parsed.port,
+            real_llm=parsed.real_llm,
+            share_profile=parsed.share_profile,
+            checkpoint=parsed.checkpoint,
+        )
+    except Exception as exc:
+        print(f"Could not start: {exc}", file=sys.stderr)
+        return 1
     serve_local(app, "127.0.0.1", parsed.port)
+    return 0
+
+
+def _run_checkpoint_setup() -> int:
+    try:
+        print(setup_checkpoints())
+    except Exception as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     return 0
 
 

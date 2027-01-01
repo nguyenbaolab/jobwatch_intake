@@ -303,11 +303,18 @@ CHAT_MODULES = (
     "adapters/outbound/demo_chat_model.py",
     "adapters/outbound/openai_chat_model.py",
     "adapters/outbound/json_chat_log.py",
+    "application/chat_checkpoint.py",
+    "adapters/outbound/metered_chat_model.py",
+    "adapters/outbound/chat_turn_times.py",
 )
 CHAT_MAY_IMPORT = (
     "jobwatch_intake.application.chat",
     "jobwatch_intake.domain.pii",
     "jobwatch_intake.application.llm",
+    "jobwatch_intake.application.chat_checkpoint",
+    # Budget and cost of the chat's model calls. It reads and writes no job data.
+    "jobwatch_intake.application.usage",
+    "jobwatch_intake.domain.usage",
     "jobwatch_intake.application.ports.Clock",
     "jobwatch_intake.adapters.inbound.web_common",
     "jobwatch_intake.adapters.outbound.openai_llm",

@@ -12,7 +12,7 @@ import logging
 from dataclasses import replace
 
 from jobwatch_intake.application.draft_letter import DraftLetter
-from jobwatch_intake.application.llm import LlmError
+from jobwatch_intake.application.llm import LlmError, LlmUnavailable
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
     Clock,
@@ -74,7 +74,9 @@ class PrepareReview:
         self._clock = clock
         self._audit = audit
 
-    def execute(self, job_id: str) -> ReviewPacket:
+    def execute(self, job_id: str, retry_summary: bool = False) -> ReviewPacket:
+        """retry_summary: a caller that will try again gets LlmUnavailable from the summary step
+        instead of a review without a summary."""
         job = self._jobs.get(job_id)
         if job is None:
             raise JobNotFound(f"job {job_id} does not exist")
@@ -103,7 +105,7 @@ class PrepareReview:
                 )
             return packet
         profile: Profile = self._profiles.load()
-        summary, summary_error = self._summarize(job)
+        summary, summary_error = self._summarize(job, retry_summary)
         extraction = self._extractor.extract(job)
         # Only quotes that are really in the posting are kept and stored.
         extraction = replace(extraction, evidence=verified_evidence(job.text, extraction.evidence))
@@ -142,9 +144,13 @@ class PrepareReview:
         self._reviews.save(packet)
         return packet
 
-    def _summarize(self, job: JobPosting) -> tuple[JobSummary | None, str]:
+    def _summarize(self, job: JobPosting, retry: bool) -> tuple[JobSummary | None, str]:
         try:
             return self._summarizer.summarize(job), ""
+        except LlmUnavailable as exc:
+            if retry:
+                raise
+            return None, _reason(exc)
         except (LlmError, InvalidSummary) as exc:
             return None, _reason(exc)
 

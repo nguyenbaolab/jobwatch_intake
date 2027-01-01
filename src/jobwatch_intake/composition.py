@@ -15,6 +15,8 @@ from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
+from jobwatch_intake.adapters.inbound.task_queue import broker_settings, make_celery_app
+from jobwatch_intake.adapters.inbound.usage_screen import add_usage_route
 from jobwatch_intake.adapters.inbound.trajectory_cli import EvalTools
 from jobwatch_intake.adapters.inbound.web_common import Sessions, sessions_for_port
 from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
@@ -28,6 +30,14 @@ from jobwatch_intake.adapters.outbound.document_readers import FileDocumentReade
 from jobwatch_intake.adapters.outbound.hash_embedder import HashEmbedder
 from jobwatch_intake.adapters.outbound.html_job_page import HtmlJobPageParser
 from jobwatch_intake.adapters.outbound.memory_chunk_store import MemoryChunkStore
+from jobwatch_intake.adapters.outbound.chat_turn_times import ChatTurnTimes
+from jobwatch_intake.adapters.outbound.json_reply_cache import JsonReplyCache
+from jobwatch_intake.adapters.outbound.json_usage_ledger import JsonUsageLedger
+from jobwatch_intake.adapters.outbound.metered_chat_model import MeteredChatModel
+from jobwatch_intake.adapters.outbound.pg_checkpoint_store import (
+    PgCheckpointStore,
+    create_checkpoint_schema,
+)
 from jobwatch_intake.adapters.outbound.demo_chat_model import COMMANDS, DemoChatModel
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.fake_extractors import (
@@ -80,6 +90,10 @@ from jobwatch_intake.application.chat import (
 from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
 from jobwatch_intake.application.evaluate_trajectory import RunTrajectoryCase
 from jobwatch_intake.application.get_job import GetJob
+from jobwatch_intake.application.chat_checkpoint import CheckpointError
+from jobwatch_intake.application.reply_cache import PostingReplies
+from jobwatch_intake.application.routing import RoutedExtractor, RoutedSummarizer
+from jobwatch_intake.application.usage import CostMeter, MeteredLlm, ReportCosts
 from jobwatch_intake.application.llm import LlmClient
 from jobwatch_intake.application.import_cv import ImportCv
 from jobwatch_intake.application.import_job_page import ImportJobPage
@@ -101,8 +115,169 @@ from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
 from jobwatch_intake.application.text_to_sql import QueryFailed
 from jobwatch_intake.application.tracker import ApproveSubmit, UpdateApplication
+from jobwatch_intake.domain.chunking import InvalidUser, check_user_id
 from jobwatch_intake.domain.gold_label import GoldLabel
 from jobwatch_intake.domain.scoring import Extraction
+from jobwatch_intake.domain.usage import Prices
+
+DEFAULT_USER = "user-local"
+
+
+def _env(name: str) -> str:
+    return os.environ.get(name, "").strip()
+
+
+def _amount(name: str) -> float | None:
+    """A setting about money that cannot be read stops the run; it is never ignored."""
+    raw = _env(name)
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value < float("inf"):
+        raise ValueError(f"{name} must be a number, 0 or more")
+    return value
+
+
+def _prices(real: bool, small: bool = False) -> Prices | None:
+    """None when a real model has no price. The fake model costs nothing."""
+    prefix = "JOBWATCH_LLM_SMALL_PRICE" if small else "JOBWATCH_LLM_PRICE"
+    price_in = _amount(f"{prefix}_IN_PER_MTOK")
+    price_out = _amount(f"{prefix}_OUT_PER_MTOK")
+    if small and price_in is None and price_out is None:
+        return _prices(real)
+    if price_in is None or price_out is None:
+        return None if real else Prices(0.0, 0.0)
+    return Prices(price_in, price_out)
+
+
+def _user_id() -> str:
+    try:
+        return check_user_id(_env("JOBWATCH_USER_ID") or DEFAULT_USER)
+    except InvalidUser as exc:
+        raise ValueError(f"JOBWATCH_USER_ID: {exc}") from exc
+
+
+def _shared_dir(data_dir: Path) -> Path:
+    """Where the reply cache and the usage ledger live. Users of one machine may share it."""
+    configured = _env("JOBWATCH_SHARED_DIR")
+    return Path(configured) if configured else data_dir
+
+
+def _meter(data_dir: Path) -> CostMeter:
+    return CostMeter(
+        JsonUsageLedger(_shared_dir(data_dir) / "usage.jsonl"),
+        _user_id(),
+        SystemClock(),
+        _amount("JOBWATCH_MONTHLY_BUDGET_USD"),
+    )
+
+
+def make_report_costs(data_dir: Path) -> ReportCosts:
+    return ReportCosts(
+        _meter(data_dir),
+        JsonUsageLedger(_shared_dir(data_dir) / "usage.jsonl"),
+        ChatTurnTimes(data_dir / "chat_log.jsonl"),
+        SystemClock(),
+    )
+
+
+def _small_model_llm() -> tuple[OpenAiCompatibleLlm, str] | None:
+    name = _env("JOBWATCH_LLM_SMALL_MODEL")
+    if not name:
+        return None
+    base_url, _, api_key = llm_settings_from_env()
+    base_url = _env("JOBWATCH_LLM_SMALL_BASE_URL") or base_url
+    return OpenAiCompatibleLlm(base_url=base_url, model=name, api_key=api_key), name
+
+
+def _pipeline_steps(data_dir: Path, real: bool, examples_dir: Path | None):
+    """The summarizer and the extractor, each metered, cached, and routed when a small model is set."""
+    meter = _meter(data_dir)
+    store = JsonReplyCache(_shared_dir(data_dir) / "llm_cache")
+    cached = _env("JOBWATCH_LLM_CACHE").lower() != "off"
+
+    def build(llm: LlmClient, model: str, prices: Prices | None):
+        def parts(step: str):
+            replies = PostingReplies(store, step, model, meter) if cached else None
+            return MeteredLlm(llm, meter, step, model, prices), replies
+
+        summary_llm, summary_cache = parts("summary")
+        extract_llm, extract_cache = parts("extraction")
+        return (
+            LlmJobSummarizer(summary_llm, summary_cache),
+            LlmJobExtractor(extract_llm, cache=extract_cache),
+        )
+
+    name = llm_settings_from_env()[1] if real else "fake-demo"
+    summarizer, extractor = build(make_pipeline_llm(real, examples_dir), name, _prices(real))
+    small = _small_model_llm() if real else None
+    if small is None:
+        return summarizer, extractor
+    small_summarizer, small_extractor = build(small[0], small[1], _prices(real, small=True))
+    return (
+        RoutedSummarizer(small_summarizer, summarizer),
+        RoutedExtractor(small_extractor, extractor),
+    )
+
+
+def make_routing_models(jobs_dir: Path) -> tuple[PredictionSource, PredictionSource]:
+    """The two extractors without cache or router, for eval routing."""
+    small = _small_model_llm()
+    if small is None:
+        raise ValueError("set JOBWATCH_LLM_SMALL_MODEL to compare two models")
+    jobs = JsonJobRepository(jobs_dir)
+    return (
+        ExtractorPredictions(jobs, LlmJobExtractor(small[0])),
+        ExtractorPredictions(jobs, LlmJobExtractor(make_llm())),
+    )
+
+
+def make_queue_app(data_dir: Path):
+    broker, folder = broker_settings()
+    return make_celery_app(broker, lambda: make_own_prepare(data_dir), folder=folder)
+
+
+_CHECKPOINT_VARIABLES = (
+    "JOBWATCH_CHECKPOINT_HOST",
+    "JOBWATCH_CHECKPOINT_PORT",
+    "JOBWATCH_CHECKPOINT_DATABASE",
+)
+
+
+def _checkpoint_connect(user_variable: str, password_variable: str):
+    return _connect(user_variable, password_variable, _CHECKPOINT_VARIABLES)
+
+
+def make_checkpoint_store() -> PgCheckpointStore:
+    """Settings are checked now and the table is asked once, so a mistake stops the start."""
+    _require(*_CHECKPOINT_VARIABLES, "JOBWATCH_CHECKPOINT_USER")
+    store = PgCheckpointStore(
+        lambda: _checkpoint_connect("JOBWATCH_CHECKPOINT_USER", "JOBWATCH_CHECKPOINT_PASSWORD"),
+        _user_id(),
+    )
+    try:
+        store.check()
+    except CheckpointError as exc:
+        raise DatabaseSettingsError(f"{exc}; run checkpoint-setup first") from exc
+    return store
+
+
+def setup_checkpoints() -> str:
+    """Create the table. The application role must already exist."""
+    _require(*_CHECKPOINT_VARIABLES, "JOBWATCH_CHECKPOINT_ADMIN", "JOBWATCH_CHECKPOINT_USER")
+    import pg8000.exceptions
+
+    admin = _checkpoint_connect("JOBWATCH_CHECKPOINT_ADMIN", "JOBWATCH_CHECKPOINT_ADMIN_PASSWORD")
+    try:
+        create_checkpoint_schema(admin, os.environ["JOBWATCH_CHECKPOINT_USER"])
+    except (pg8000.exceptions.Error, ValueError) as exc:
+        raise DatabaseSettingsError(f"could not set up the database: {exc}") from exc
+    finally:
+        admin.close()
+    return "The chat_checkpoints table is ready."
 
 
 def make_save_job(out_dir: Path) -> SaveJob:
@@ -137,8 +312,10 @@ def _require(*variables: str) -> None:
         )
 
 
-def _connect(user_variable: str, password_variable: str):
-    _require(*_SERVER_VARIABLES, user_variable)
+def _connect(
+    user_variable: str, password_variable: str, server: tuple[str, str, str] = _SERVER_VARIABLES
+):
+    _require(*server, user_variable)
     try:
         import pg8000.native
     except ImportError as exc:
@@ -148,9 +325,9 @@ def _connect(user_variable: str, password_variable: str):
             os.environ[user_variable],
             # "" and not None: the driver crashes on None when the server asks for a password.
             password=os.environ.get(password_variable, ""),
-            host=os.environ["JOBWATCH_SQL_HOST"],
-            port=int(os.environ["JOBWATCH_SQL_PORT"]),
-            database=os.environ["JOBWATCH_SQL_DATABASE"],
+            host=os.environ[server[0]],
+            port=int(os.environ[server[1]]),
+            database=os.environ[server[2]],
             timeout=30,
         )
     except (pg8000.exceptions.Error, OSError, ValueError) as exc:
@@ -182,7 +359,15 @@ def make_sql_tools() -> SqlTools:
     return SqlTools(
         load=_load_database,
         make_reader=_reader,
-        make_writer=lambda: LlmSqlWriter(make_llm()),
+        make_writer=lambda: LlmSqlWriter(
+            MeteredLlm(
+                make_llm(),
+                _meter(Path("data")),
+                "sql",
+                llm_settings_from_env()[1],
+                _prices(real=True),
+            )
+        ),
         make_replay=ReplaySqlWriter,
         make_jobs=make_job_repository,
         make_applications=make_application_repository,
@@ -342,15 +527,15 @@ def make_prepare_review(
     real_llm: bool = False,
     examples_dir: Path | None = None,
 ) -> PrepareReview:
-    llm = make_pipeline_llm(real_llm, examples_dir)
+    summarizer, extractor = _pipeline_steps(data_dir, real_llm, examples_dir)
     return PrepareReview(
         jobs=JsonJobRepository(data_dir / "jobs"),
         profiles=JsonProfileRepository(data_dir / "profile.json"),
         applications=JsonApplicationRepository(data_dir / "applications"),
         drafts=JsonDraftRepository(data_dir / "drafts"),
         reviews=JsonReviewRepository(data_dir / "reviews"),
-        summarizer=LlmJobSummarizer(llm),
-        extractor=LlmJobExtractor(llm),
+        summarizer=summarizer,
+        extractor=extractor,
         clock=SystemClock(),
         audit=JsonAuditLog(data_dir / "audit.jsonl"),
     )
@@ -377,7 +562,7 @@ def make_review_app(
     clock = SystemClock()
     drafts = JsonDraftRepository(data_dir / "drafts")
     load_review = LoadReview(reviews, jobs, profiles, applications, drafts)
-    return create_review_app(
+    app = create_review_app(
         load_review,
         MarkReviewShown(reviews, clock),
         ApproveFromReview(
@@ -393,6 +578,8 @@ def make_review_app(
         sessions=sessions,
         lifespan=lifespan,
     )
+    add_usage_route(app, lambda: make_report_costs(data_dir).execute())
+    return app
 
 
 def make_mcp_server(data_dir: Path):
@@ -421,10 +608,21 @@ def make_mcp_server(data_dir: Path):
 
 
 def add_chat(
-    app, data_dir: Path, port: int, sessions: Sessions, *, real_llm: bool, share_profile: bool
+    app,
+    data_dir: Path,
+    port: int,
+    sessions: Sessions,
+    *,
+    real_llm: bool,
+    share_profile: bool,
+    checkpoint: bool = False,
 ) -> None:
     """/chat calls the tools at this server's own /mcp, like any other MCP client."""
-    model = OpenAiChatModel.from_env() if real_llm else DemoChatModel()
+    model = MeteredChatModel(
+        OpenAiChatModel.from_env() if real_llm else DemoChatModel(),
+        _meter(data_dir),
+        _prices(real_llm),
+    )
     gateway = McpToolGateway(f"http://127.0.0.1:{port}/mcp")
     log = JsonChatLog.from_env(data_dir / "chat_log.jsonl")
     clock = SystemClock()
@@ -441,14 +639,29 @@ def add_chat(
         RunChatTurn(model, gateway, log, clock, allowed),
         ConfirmToolCall(gateway, log, clock),
         CancelToolCall(),
+        make_checkpoint_store() if checkpoint else None,
     )
 
 
-def make_web_app(data_dir: Path, port: int, real_llm: bool = False, share_profile: bool = False):
+def make_web_app(
+    data_dir: Path,
+    port: int,
+    real_llm: bool = False,
+    share_profile: bool = False,
+    checkpoint: bool = False,
+):
     """The review screen, the chat, and /mcp in one process, bound to 127.0.0.1:port."""
     server = make_mcp_server(data_dir)
     sessions = sessions_for_port(port)
     app = make_review_app(data_dir, lifespan=mcp_lifespan(server), sessions=sessions)
-    add_chat(app, data_dir, port, sessions, real_llm=real_llm, share_profile=share_profile)
+    add_chat(
+        app,
+        data_dir,
+        port,
+        sessions,
+        real_llm=real_llm,
+        share_profile=share_profile,
+        checkpoint=checkpoint,
+    )
     mount_mcp(app, server, port)
     return app

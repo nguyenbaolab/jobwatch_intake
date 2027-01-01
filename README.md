@@ -3,6 +3,7 @@
 Intake step of Jobwatch. It reads a job-posting draft, validates it, and stores one JSON file per posting.
 Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-letter draft, CV suggestions, and a review screen. A language model reads the posting; the letter and the CV suggestions are assembled by code. The system never submits an application and never opens an employer page.
 Week 3 (v0.1) adds five MCP tools over the saved data and a local chat that calls them: see [v0.1 demo](#v01-demo-chat-over-mcp) and [v0.1 numbers](#v01-numbers).
+v0.5 adds a shared reply cache, model routing, a cost budget, a retry queue, and a restart-safe chat: see [v0.5](#v05-cost-cache-retries-and-restarts).
 
 ## Quickstart
 
@@ -217,6 +218,89 @@ Checklist for the rest of v0.4:
 - [ ] Both red-team parts with a real model
 - [ ] Red team by someone who did not write the code
 
+## v0.5: cost, cache, retries, and restarts
+
+Everything here was tested with fake data, a scripted model or a stub server, and temporary PostgreSQL clusters. **No real model, Redis, or real bill has been used.**
+
+### One posting, read once
+
+The summary and requirement requests are built from the posting alone, never from a profile. An accepted reply is stored in `llm_cache/` under a hash of the whole request (step, model, every message), and the next person with the same posting gets it without a model call. A stored reply goes through the same checks as a new one, and the score, the letter, and the suggestions are still made from your own profile.
+
+| Variable | Meaning |
+|---|---|
+| `JOBWATCH_SHARED_DIR` | Directory of the cache and the usage ledger. Default: your `--data` directory, so **nothing is shared until you set it** |
+| `JOBWATCH_USER_ID` | Who you are in the ledger, `user-...`. Default `user-local` |
+| `JOBWATCH_LLM_CACHE=off` | Ask the model again |
+
+Limits: whoever can write the shared directory can plant a reply or edit the ledger, so share it only with people you trust. A person who has the same posting can tell from the speed or the ledger that somebody read it before. There is still no login: the user id is whatever the variable says.
+
+### Small and large model
+
+Set `JOBWATCH_LLM_SMALL_MODEL` (and, for another server, `JOBWATCH_LLM_SMALL_BASE_URL`) to use two models with `--real-llm`, `prepare`, and the worker. Summaries go to the small one. Requirements go to the small one only for an English posting of at most 2500 characters; these are first guesses. A small reply that cannot be parsed moves on to the large model. The chat uses the large model.
+
+```powershell
+python -m jobwatch_intake eval routing --labels data/labels --jobs data/jobs --real-llm
+python -m jobwatch_intake eval routing --labels data/labels --jobs data/jobs --small <run>/predictions --large <run>/predictions
+```
+
+It prints accuracy per field for the small model, the large model, and the routed mix, and how many postings the router sends to the large one. `--fake` only checks the command. **No quality comparison has been made.**
+
+### Cost and monthly budget
+
+Every model call of the review pipeline, the chat, and `ask` adds a line of numbers to `usage.jsonl`. Cost is tokens times your prices; when a server sends no token counts they are estimated as one token per four characters. Eval commands are not counted.
+
+| Variable | Meaning |
+|---|---|
+| `JOBWATCH_LLM_PRICE_IN_PER_MTOK`, `..._OUT_PER_MTOK` | US dollars per million tokens |
+| `JOBWATCH_LLM_SMALL_PRICE_IN_PER_MTOK`, `..._OUT_PER_MTOK` | The same for the small model. Default: the prices above |
+| `JOBWATCH_MONTHLY_BUDGET_USD` | Limit for one user and one UTC month. Unset: no limit |
+
+At the limit no model is called; stored replies still work. With a limit set and no price for a real model, the call is refused. The check happens before a call and the cost is known after it, so the last call, or calls running at the same time, can end over the limit. This stops accidents; it is not a security boundary.
+
+`/usage` on the review server shows your calls, cache hits, tokens, cost, budget left, and the p95 time of chat turns this month. `python -m jobwatch_intake usage --data data` prints the same for every user in the ledger. A chat turn ends when a write starts waiting, so your thinking time is not in the p95.
+
+### Queue with retries
+
+```powershell
+pip install -e ".[queue]"
+$env:JOBWATCH_CELERY_BROKER = "filesystem://"
+$env:JOBWATCH_CELERY_FOLDER = "data/queue"
+python -m jobwatch_intake enqueue job-0123456789ab --data data
+python -m jobwatch_intake worker --data data
+```
+
+The worker prepares reviews with the configured model. When the server does not answer (timeout, 408, 429, 5xx) the task is tried again after 10, 30, and 90 seconds; a refused request or an unusable reply is not. A message holds only the posting id. The broker has no default. The `filesystem://` broker is for trying on one computer: **a retry that is waiting can be lost if the worker is killed**. A Redis broker needs Redis and the `redis` package and has not been tried.
+
+### Drafts waiting for Confirm survive a restart
+
+By default the chat lives in memory. With `--checkpoint` it is stored in PostgreSQL after every step, including the write waiting for your Confirm. Use an empty database, a login role that is not its owner or a superuser, and an admin for the setup. No setting has a default.
+
+```powershell
+pip install -e ".[postgres]"
+$env:JOBWATCH_CHECKPOINT_HOST = "127.0.0.1"
+$env:JOBWATCH_CHECKPOINT_PORT = "5432"
+$env:JOBWATCH_CHECKPOINT_DATABASE = "jobwatch_chat"
+$env:JOBWATCH_CHECKPOINT_ADMIN = "postgres"      # setup only
+$env:JOBWATCH_CHECKPOINT_USER = "jobwatch_app"   # the role the app uses
+# JOBWATCH_CHECKPOINT_PASSWORD and JOBWATCH_CHECKPOINT_ADMIN_PASSWORD when the server asks
+python -m jobwatch_intake checkpoint-setup
+python -m jobwatch_intake demo --checkpoint
+```
+
+After a restart, reload `/chat` in the same browser: the conversation and the waiting write are back. The page must be reloaded because its CSRF token is new. Before a confirmed write runs, the app records that it is about to; if it stops in the middle, the restored box says the write may already be done, and Confirm sends the same idempotency key. If that record cannot be stored, the write does not run. A test kills the real app while a write is waiting, starts it again, confirms, and finds exactly one draft.
+
+The stored rows hold what you typed and what the tools returned, in plain text, behind row level security per user id. "Start over" deletes them; nothing expires. Closing the browser drops the cookie and with it the way back to the thread. If you restart with another model, or without `--share-profile` after using it, the earlier history is not sent to the model again. Run one server per database user.
+
+Checklist for v0.5:
+
+- [x] Shared cache of summaries and requirements, with no private data in the request
+- [x] Small and large model routing, and a command that compares them
+- [x] Usage ledger, monthly budget per user, Celery retries
+- [x] PostgreSQL checkpoint of the waiting write, tested by killing the app
+- [x] Cost per user and month, chat p95
+- [ ] The comparison of the two models with real models and real labels
+- [ ] A Redis broker, and cost figures from a server that bills
+
 ## v0.1 demo: chat over MCP
 
 One command starts everything on `127.0.0.1`: the review screen, the chat, and the MCP server. The model is a scripted fake that knows five commands, so this shows the plumbing and the confirmations, not language understanding.
@@ -268,7 +352,7 @@ The chat at `/chat` calls every tool through `/mcp`, as any other MCP client wou
 - A tool marked read-only runs at once. Any other tool waits: the page shows its name and every argument, and it runs only when you press **Confirm**. The app makes the `idempotency_key`; the model never sees that parameter. If no answer comes back, pressing Confirm again sends the same key, so nothing is written twice.
 - Text in a job posting can try to give the model orders. Code does not let it write on its own: a write needs your click, `submitted` is refused by the tool, no tool sends anything, and the page renders all text as plain text (no markdown, links, or images). A model can still be talked into *proposing* a wrong write or into saying something false, so read the Confirm box and check replies against the tool results.
 - One turn makes at most 5 model calls and 6 tool calls and takes at most 90 seconds, checked between steps. A tool call times out after 10 seconds and a model request after 30. A message has at most 4000 characters, the model sees at most 6000 characters of one tool result, and it gets the last 6 turns. These limits are first guesses.
-- The conversation is kept in memory only. Restarting the server forgets it, together with any write still waiting.
+- The conversation is kept in memory. Restarting the server forgets it, together with any write still waiting, unless you use `--checkpoint` (see [v0.5](#v05-cost-cache-retries-and-restarts)).
 
 Each model call, tool call, and turn adds one line to `<data>/chat_log.jsonl`: time, seconds, names, counts, token counts, and cost. No message text, arguments, or results are written. `cost_usd` is filled in only when the server reports token counts **and** you set both prices (US dollars per million tokens) in `JOBWATCH_LLM_PRICE_IN_PER_MTOK` and `JOBWATCH_LLM_PRICE_OUT_PER_MTOK`; otherwise it is `null`. The fake model reports no tokens.
 
@@ -510,7 +594,7 @@ python -m pytest -q
 
 `tests/test_architecture.py` parses imports with `ast`. Domain may import only the standard library and other domain modules; application may import only those and application modules. Neither may reach the network, a database, or another process. Inbound and outbound adapters may not import each other. Nothing except `__main__.py` may import `composition`.
 
-The row level security tests start a temporary PostgreSQL cluster of their own (127.0.0.1, trust authentication, deleted afterwards) from the server programs in `JOBWATCH_PG_BIN`, on `PATH`, or in the usual install directory, and skip when there are none. No running service or existing cluster is used. `JOBWATCH_REQUIRE_POSTGRES=1` makes a missing server a failure, as in CI.
+The row level security and chat checkpoint tests start a temporary PostgreSQL cluster of their own (127.0.0.1, trust authentication, deleted afterwards) from the server programs in `JOBWATCH_PG_BIN`, on `PATH`, or in the usual install directory, and skip when there are none. No running service or existing cluster is used. `JOBWATCH_REQUIRE_POSTGRES=1` makes a missing server a failure, as in CI.
 
 After a DTO description changes, regenerate the schema:
 

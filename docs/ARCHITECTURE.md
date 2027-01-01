@@ -334,3 +334,12 @@ Postgres, for example, without editing the domain:
 - `domain/job_search.py` (BM25, reciprocal rank fusion) and `application/job_search.py` (three methods and their comparison) use the `Embedder` port from retrieval. Full text is computed in memory, not in PostgreSQL.
 - `domain/sql_guard.py` holds the whitelist of views, columns, and functions. `application/text_to_sql.py` has two ports, `SqlWriter` and `ReadOnlyDatabase`; the model prompt lives in `adapters/outbound/llm_sql_writer.py`.
 - `adapters/outbound/pg_job_database.py` owns the schema, the grants, and the read-only executor. The JSON files stay the source; PostgreSQL holds a copy made by `sql-load`.
+
+## v0.5: cache, routing, cost, queue, checkpoint
+
+- `application/reply_cache.py` keys an accepted reply by the step, the model, and the whole request. `llm_prompt.ask` is the only place that reads or writes it, so only the summary and extraction steps use it.
+- `domain/routing.py` holds the rule; `application/routing.py` wraps two summarizers or extractors behind the same ports.
+- `application/usage.py` holds the budget and the ledger port. `MeteredLlm` wraps the pipeline model and `adapters/outbound/metered_chat_model.py` the chat model.
+- `adapters/inbound/task_queue.py` is the only module that imports Celery, and only when a queue command runs.
+- `application/chat_checkpoint.py` turns a conversation into plain data. `adapters/inbound/chat_web.py` stores it around each step; the turn logic in `application/chat.py` is unchanged. `adapters/outbound/pg_checkpoint_store.py` opens one connection per call. LangGraph is not used.
+

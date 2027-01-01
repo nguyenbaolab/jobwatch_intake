@@ -89,7 +89,9 @@ def running(app, port: int) -> Iterator[None]:
         thread.join(timeout=10)
 
 
-def make_chat_web(data_dir: Path, port: int, model=None, allowed: frozenset[str] = CHAT_TOOLS):
+def make_chat_web(
+    data_dir: Path, port: int, model=None, allowed: frozenset[str] = CHAT_TOOLS, checkpoints=None
+):
     """The same wiring as composition.make_web_app, with a model the test chooses."""
     model = model or DemoChatModel()
     server = make_server(data_dir)
@@ -106,6 +108,7 @@ def make_chat_web(data_dir: Path, port: int, model=None, allowed: frozenset[str]
         RunChatTurn(model, gateway, log, clock, allowed),
         ConfirmToolCall(gateway, log, clock),
         CancelToolCall(),
+        checkpoints,
     )
     mount_mcp(app, server, port)
     return app

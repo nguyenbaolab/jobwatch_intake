@@ -8,10 +8,16 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import urllib.error
 import urllib.request
 from typing import Any, Callable, Sequence
 
-from jobwatch_intake.application.llm import LlmCompletion, LlmError, LlmMessage
+from jobwatch_intake.application.llm import (
+    LlmCompletion,
+    LlmError,
+    LlmMessage,
+    LlmUnavailable,
+)
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 DEFAULT_MODEL = "colibri/qwen4-35b-a3b-colibri"
@@ -53,14 +59,25 @@ def llm_settings_from_env() -> tuple[str, str, str | None]:
     return base_url, model, api_key
 
 
+def token_count(usage: Any, key: str) -> int | None:
+    value = usage.get(key) if isinstance(usage, dict) else None
+    return value if type(value) is int and value >= 0 else None
+
+
 def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
     try:
         request = urllib.request.Request(url, data=body, headers=headers, method="POST")
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.read()
+    except urllib.error.HTTPError as exc:
+        # A busy or broken server may answer later; any other refusal will be refused again.
+        again = exc.code in (408, 429) or exc.code >= 500
+        raise (LlmUnavailable if again else LlmError)(f"LLM request failed: {exc}") from exc
     # OSError covers URLError, a read timeout, and a dropped connection.
+    except (OSError, http.client.HTTPException) as exc:
+        raise LlmUnavailable(f"LLM request failed: {exc}") from exc
     # ValueError is a base URL that is not a URL.
-    except (OSError, http.client.HTTPException, ValueError) as exc:
+    except ValueError as exc:
         raise LlmError(f"LLM request failed: {exc}") from exc
 
 
@@ -111,7 +128,10 @@ class OpenAiCompatibleLlm:
         if not isinstance(text, str):
             raise LlmError("LLM response content was not a string")
         model = data.get("model") if isinstance(data, dict) else None
+        usage = data.get("usage")
         return LlmCompletion(
             text=well_formed(text),
             model=well_formed(model) if isinstance(model, str) else self._model,
+            prompt_tokens=token_count(usage, "prompt_tokens"),
+            completion_tokens=token_count(usage, "completion_tokens"),
         )

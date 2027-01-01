@@ -1,6 +1,6 @@
 # Threat model
 
-Version 2, for the local app: one person, one computer, `127.0.0.1`. It is not a model for a deployed, multi-user service; that does not exist.
+Version 3, for the local app: one person, one computer, `127.0.0.1`. It is not a model for a deployed, multi-user service; that does not exist.
 
 ## What is protected
 
@@ -10,6 +10,8 @@ Version 2, for the local app: one person, one computer, `127.0.0.1`. It is not a
 | Letters and draft texts | `<data>/drafts`, `<data>/reviews` | Personal data leaks, or a false claim reaches an employer |
 | Application status and audit log | `<data>/applications`, `<data>/audit.jsonl` | The record of what was applied for is wrong |
 | The decision to apply | Only the person | Something counts as sent that the person never approved |
+| Chat history, when `--checkpoint` is used | PostgreSQL `chat_checkpoints` | Personal data leaks |
+| Shared reply cache and usage ledger | `JOBWATCH_SHARED_DIR` | A planted reply changes another person's review; spending figures are wrong |
 | Mail password, model API key, database passwords | Environment variables, `.env` | Someone else reads the mailbox or uses the account |
 | Postings, fit scores | `<data>/jobs` | Low: public text, but it can carry instructions |
 
@@ -47,6 +49,8 @@ flowchart LR
 
 With a model server on another machine, everything the model receives crosses the computer's edge.
 
+With `--checkpoint` the app also writes to PostgreSQL as a role that row level security holds to one user id. A queue broker, when used, receives posting ids only.
+
 ## The step that reads a posting
 
 | Step | What the model can do |
@@ -76,6 +80,11 @@ The chat model that reads a posting is the same one that may *propose* a write. 
 | A conversation is read from the browser cache | `Cache-Control: no-store` | `test_chat_isolation.py` | Screen and history of the browser itself |
 | Personal data in logs | The chat log holds numbers and names only; log records are masked | `test_redacted_logging.py`, `test_pii.py` | Names and addresses in plain words; uncaught errors printed by Python itself |
 | The profile goes to an external model | Withheld unless `--share-profile` | `test_chat_web.py` | Anything the person types, and posting text, is sent |
+| One user learns another's data through the shared cache | Cached requests are built from the posting alone; the key is a hash of the whole request | `test_cost_and_cache.py` | Speed and the ledger show that a posting was read before |
+| A planted cache entry | Stored replies pass the same checks as new ones | `test_cost_and_cache.py` | A well formed wrong reply is believed; whoever writes the shared directory can plant one |
+| A model bill grows | Monthly budget per user id, checked before each call | `test_cost_and_cache.py` | Calls in flight overshoot; the user id and the ledger are not protected |
+| A restart repeats or forgets a confirmed write | Recorded before it runs; same idempotency key | `test_chat_checkpoint.py` | A crash between the draft file and the idempotency record can add a second audit row |
+| Stored chat state is altered | Row level security; tool names are checked on restore; a write still needs Confirm | `test_chat_checkpoint.py` | Someone with the role's password can plant a write that the person then confirms |
 | Too many tool calls, endless turns | Limits per minute and per turn | `test_chat.py`, `test_mcp_tools.py` | First guesses, not measured |
 
 ## OWASP Agentic (ASI) checklist, round 2
@@ -87,7 +96,7 @@ The chat model that reads a posting is the same one that may *propose* a write. 
 | ASI03 Identity and Privilege Abuse | Key made by the app, id patterns, read-only SQL role | No login. A refused draft tells the calling model that a skill is not on the profile, also without `--share-profile` |
 | ASI04 Agentic Supply Chain Vulnerabilities | Few dependencies | Versions are not pinned; not tested |
 | ASI05 Unexpected Code Execution | No code or shell tool; pages escaped with a CSP | SQL from a model runs, behind the role and the check |
-| ASI06 Memory and Context Poisoning | Same Confirm in later turns; history in memory only, 6 turns | A posting's words stay in the history and in stored drafts |
+| ASI06 Memory and Context Poisoning | Same Confirm in later turns; 6 turns; history in memory, or in PostgreSQL with `--checkpoint` | A posting's words stay in the history and in stored drafts |
 | ASI07 Insecure Inter-Agent Communication | One agent; not applicable | `/mcp` accepts any local caller |
 | ASI08 Cascading Failures | Limits per turn and per minute | Limits are guesses |
 | ASI09 Human-Agent Trust Exploitation | Tool list made by the app, hidden characters written out | False sentences in a reply; a person who confirms without reading |

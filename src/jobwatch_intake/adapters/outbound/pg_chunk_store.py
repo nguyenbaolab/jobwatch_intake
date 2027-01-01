@@ -15,6 +15,13 @@ import re
 from contextlib import contextmanager
 from typing import Any, Iterator, Sequence
 
+from jobwatch_intake.adapters.outbound.pg_rls import (
+    UnsafeDatabaseRole,
+    as_user,
+    own_rows_policy,
+    require_rls,
+)
+
 from jobwatch_intake.application.retrieval import Hit, rank
 from jobwatch_intake.domain.chunking import Chunk, DocumentKind, check_user_id
 
@@ -29,17 +36,8 @@ _SCHEMA = (
         body text NOT NULL,
         embedding double precision[] NOT NULL,
         PRIMARY KEY (user_id, doc_id, ordinal))""",
-    f"ALTER TABLE {TABLE} ENABLE ROW LEVEL SECURITY",
-    f"ALTER TABLE {TABLE} FORCE ROW LEVEL SECURITY",
-    f"DROP POLICY IF EXISTS own_rows ON {TABLE}",
-    f"""CREATE POLICY own_rows ON {TABLE}
-        USING (user_id = current_setting('app.user_id', true))
-        WITH CHECK (user_id = current_setting('app.user_id', true))""",
+    *own_rows_policy(TABLE),
 )
-
-
-class UnsafeDatabaseRole(Exception):
-    """The connection would not be held back by row level security."""
 
 
 def create_schema(owner: Any, app_role: str) -> None:
@@ -53,37 +51,14 @@ def create_schema(owner: Any, app_role: str) -> None:
 
 class PgChunkStore:
     def __init__(self, connection: Any):
-        row = connection.run(
-            # A member of a role can SET ROLE to it, so every role this one belongs to counts.
-            # The table owner can switch row level security off, so it may not be the app role.
-            "SELECT EXISTS (SELECT 1 FROM pg_roles r"
-            "     WHERE pg_has_role(current_user, r.oid, 'MEMBER')"
-            "     AND (r.rolsuper OR r.rolbypassrls)),"
-            " c.relrowsecurity, c.relforcerowsecurity,"
-            " pg_has_role(current_user, c.relowner, 'MEMBER')"
-            " FROM pg_class c WHERE c.oid = to_regclass(:table)",
-            table=TABLE,
-        )
-        bypasses, enabled, forced, owns = row[0] if row else (True, False, False, True)
-        if bypasses or not enabled or not forced or owns:
-            raise UnsafeDatabaseRole(
-                f"{TABLE} needs forced row level security, and a role that neither owns the "
-                "table nor can become a role that bypasses the policy"
-            )
+        require_rls(connection, TABLE)
         self._connection = connection
 
     @contextmanager
     def _as_user(self, user_id: str) -> Iterator[Any]:
         check_user_id(user_id)
-        self._connection.run("BEGIN")
-        try:
-            # true: the setting ends with this transaction, so it cannot leak to the next call.
-            self._connection.run("SELECT set_config('app.user_id', :user_id, true)", user_id=user_id)
-            yield self._connection
-        except BaseException:
-            self._connection.run("ROLLBACK")
-            raise
-        self._connection.run("COMMIT")
+        with as_user(self._connection, user_id) as db:
+            yield db
 
     def replace(
         self, user_id: str, doc_id: str, items: Sequence[tuple[Chunk, Sequence[float]]]

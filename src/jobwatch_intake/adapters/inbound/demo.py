@@ -95,6 +95,11 @@ def run_demo(
         action="store_true",
         help="with --real-llm, let the chat model call jobwatch_get_profile",
     )
+    parser.add_argument(
+        "--checkpoint",
+        action="store_true",
+        help="keep the chat in the PostgreSQL database of JOBWATCH_CHECKPOINT_*",
+    )
     args = parser.parse_args(argv)
     if args.host != DEFAULT_HOST:
         print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
@@ -117,9 +122,14 @@ def run_demo(
         return 0
     print(f"Chat: http://127.0.0.1:{args.port}/chat")
     print(f"MCP endpoint: http://127.0.0.1:{args.port}/mcp")
-    app = make_app(
-        data_dir, args.port, real_llm=args.real_llm, share_profile=args.share_profile
-    )
+    extra = {"checkpoint": True} if args.checkpoint else {}
+    try:
+        app = make_app(
+            data_dir, args.port, real_llm=args.real_llm, share_profile=args.share_profile, **extra
+        )
+    except Exception as exc:
+        print(f"Demo could not start: {exc}", file=sys.stderr)
+        return 1
     serve(app, DEFAULT_HOST, args.port)
     return 0
 

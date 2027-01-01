@@ -251,6 +251,9 @@ def run_prepare(
     except (UnreadableJob, UnreadableProfile, InvalidProfile, InvalidApplication) as exc:
         print(f"No review was prepared: {exc}", file=sys.stderr)
         return 1
+    except ValueError as exc:
+        print(f"No review was prepared, check the settings: {_one_line(exc)}", file=sys.stderr)
+        return 1
     application = make_applications(args.data).get(packet.application_id)
     if application is not None and application.status != ApplicationStatus.draft:
         print(

@@ -12,6 +12,7 @@ from typing import Any
 from jobwatch_intake.adapters.outbound.llm_json import InvalidLlmReply, parse_llm_object
 from jobwatch_intake.adapters.outbound.llm_prompt import ask, posting_block
 from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.reply_cache import PostingReplies
 from jobwatch_intake.domain.evidence import Evidence, skill_requirement
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
 from jobwatch_intake.domain.job_posting import JobPosting
@@ -229,11 +230,17 @@ def parse_extraction(job_id: str, text: str) -> Extraction:
 
 
 class LlmJobExtractor:
-    def __init__(self, llm: LlmClient, instructions: str = USER_INSTRUCTIONS):
+    def __init__(
+        self,
+        llm: LlmClient,
+        instructions: str = USER_INSTRUCTIONS,
+        cache: PostingReplies | None = None,
+    ):
         """instructions replaces only the task text. The system prompt, the data markers around
         the posting, and the checks on the reply stay the same."""
         self._llm = llm
         self._instructions = instructions
+        self._cache = cache
 
     def extract(self, job: JobPosting) -> Extraction:
         return ask(
@@ -241,4 +248,5 @@ class LlmJobExtractor:
             SYSTEM_PROMPT,
             self._instructions.rstrip("\n") + "\n\n" + posting_block(job),
             lambda text: parse_extraction(job.id, text),
+            self._cache,
         )
