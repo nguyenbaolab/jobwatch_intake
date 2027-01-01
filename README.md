@@ -57,13 +57,13 @@ python -m jobwatch_intake eval html
 python -m jobwatch_intake eval retrieval
 ```
 
-**CV.** `import-cv` reads `.pdf`, `.docx`, `.txt`, or `.md` and writes `<data>/profile.json` only when the result passes the profile rules. It expects your name on the first line, `Location: ...` and `Years of experience: N` lines, and the headings Summary, Skills, Languages (`English good, Finnish basic`), Experience, and Education. What it cannot find is reported, not guessed. A CV laid out in columns or tables, or scanned, will not read well; there is no OCR. `--dry-run` only checks. PDF text comes from `pypdf` (pure Python, BSD); DOCX needs no library.
+**CV.** `import-cv` reads `.pdf`, `.docx`, `.txt`, or `.md` and writes `<data>/profile.json` only when the result passes the profile rules. It expects your name on the first line, `Location: ...` and `Years of experience: N` lines, and the headings Summary, Skills, Languages (`English good, Finnish basic`), Experience, and Education. What it cannot find is reported, not guessed. A CV laid out in columns or tables, or scanned, will not read well; there is no OCR. It has been tried only on PDF and DOCX files that the tests build themselves, **not on a file exported by Word, Google Docs, or another real tool**. `--dry-run` only checks. PDF text comes from `pypdf` (pure Python, BSD); DOCX needs no library.
 
 **Job pages.** `import-html` reads a page you saved yourself; it opens no link. It uses the page's schema.org `JobPosting` data, then labelled lines and headings, and refuses a page that gives no title, company, or language.
 
 **Search.** `retrieve` splits your CV sections, saved drafts, and `<data>/notes/*.txt` into pieces and ranks them. The "embedding" is a stand-in that hashes words, so it finds shared words, not shared meaning. Everything is held in memory for that one command. No file over 5 MB is read, whether it is a CV, a page, or a note.
 
-**Two users.** A PostgreSQL store with row level security implements the same port and is tested for isolation between two users. No command uses it yet, there is no login, and the local app still has one user.
+**Two users.** A PostgreSQL store with row level security implements the same port and is tested for isolation between two users. It refuses a table without forced row level security, the table owner, and a role that can become one that bypasses the policy. No command uses it yet, there is no login, and the local app still has one user.
 
 | Number, on fake data written with the code | Value |
 |---|---|
@@ -73,6 +73,72 @@ python -m jobwatch_intake eval retrieval
 | Hits from another user's documents | 0 |
 
 These say nothing about real job sites or a real embedding model. The definition-list layout was added to the parser after a fake page showed it was missing, so the HTML numbers are optimistic.
+
+## v0.3, part 2: job search and questions over your data
+
+### Search saved postings
+
+```powershell
+python -m jobwatch_intake find-jobs "python pipelines" --data data
+python -m jobwatch_intake find-jobs --data data --method fulltext
+python -m jobwatch_intake eval search
+python -m jobwatch_intake eval search --fit data/fit_labels.csv --data data
+```
+
+`find-jobs` ranks the saved postings three ways: `fulltext` (BM25, written in Python), `vector` (cosine of embeddings), and `rrf` (the two merged by reciprocal rank fusion, the default). Without a query it uses the skills in your profile. **The embedding is still the word-hash stand-in**, so `vector` also matches only words spelled the same, and two different words can land in the same slot and match by accident. Nothing here searches by meaning. The chat tool `jobwatch_search_jobs` is unchanged.
+
+| Fake set: 18 postings, 6 made-up people | precision@5 | recall@5 | MRR |
+|---|---|---|---|
+| full text | 0.467 | 0.944 | 1.000 |
+| vector (word hash) | 0.467 | 0.944 | 1.000 |
+| RRF | 0.467 | 0.944 | 1.000 |
+
+The three are equal here, so this comparison **says nothing about which method is better**: both rankers see the same words, and the queries repeat words of the postings. Precision@5 cannot reach 1 because each person has only 2 or 3 fitting postings. The set was written with the code. With your own `fit / not fit` sheet (see `fit-labels`), `eval search --fit` compares the three on the labelled postings; that has not been done.
+
+### Ask a question in plain words (text-to-SQL)
+
+```powershell
+pip install -e ".[dev]"
+python tools/sql_sandbox.py "ask --sql 'SELECT location, count(*) FROM jobs GROUP BY location'"
+python tools/sql_sandbox.py "eval sql --replace-rows"
+```
+
+The sandbox script needs the PostgreSQL server programs. It starts a throwaway cluster with fake rows, runs the commands, and deletes it. For your own database, make an **empty database used for nothing else**, create a login role, and set the variables below. The admin must be a superuser, because setup takes rights away from `PUBLIC`.
+
+**None has a default.** When one that a command needs is not set, the command stops with one line and opens no connection.
+
+| Variable | Needed by |
+|---|---|
+| `JOBWATCH_SQL_HOST`, `JOBWATCH_SQL_PORT`, `JOBWATCH_SQL_DATABASE` | `ask`, `sql-load`, `eval sql` |
+| `JOBWATCH_SQL_ADMIN` (a superuser) | `sql-load`, `eval sql` |
+| `JOBWATCH_SQL_READER` (the login role) | `ask`, `sql-load`, `eval sql` |
+| `JOBWATCH_SQL_ADMIN_PASSWORD`, `JOBWATCH_SQL_READER_PASSWORD` | only when the server asks for one |
+
+```powershell
+python -m jobwatch_intake sql-load --data data
+python -m jobwatch_intake ask "How many applications per status?"   # needs the model, see "Real model"
+```
+
+How a question is answered: the model gets the question and the column names of two views, and writes one statement. Code checks it, runs it, and prints the rows; a rejected statement goes back to the model with the reason, at most three tries. No model writes a sentence about the result.
+
+What stops a write or a wider read:
+
+1. **The database role**, which is the barrier that counts. It has `SELECT` on the views `jobs` and `applications` and no other grant: no table, no temporary table, no large object. Posting text, links, your profile, and drafts are not in the views. Queries run in a read-only transaction with a 3 second limit and at most 50 rows. The app refuses to use a role that has more rights.
+2. **A check in code** that accepts one `SELECT` built from known words, views, columns, and functions, and refuses everything else.
+
+Tests try 30 attack texts against the check, and again against the database with the check skipped, plus write statements with the session's read-only default switched off. These are the attacks that were thought of, not a proof. The role can still read PostgreSQL's public catalogs if the check were bypassed, and a heavy query can load the server until the time limit.
+
+`eval sql` runs 12 fake questions and compares the rows with those of a hand-written statement. With the recorded replies it scores 12/12, which only shows that the pipeline works: the replies were written by the same hand. **No model has been measured.** Use `eval sql --replace-rows --real-llm` for that.
+
+Checklist for v0.3:
+
+- [x] CV and saved pages read, per-field numbers on fake pages
+- [x] Retrieval through ports, row level security between two users
+- [x] Full-text, vector, and RRF search, compared on a fake labelled set
+- [x] Read-only role, whitelisted views, text-to-SQL agent, eval, write-blocking tests
+- [ ] A real embedding model and pgvector
+- [ ] The search comparison on your own labels, and `eval sql` with a real model
+- [ ] Invite 20 students to try it. **Not done and not decided:** it needs a deployment, accounts, a privacy notice, and the owner's decision
 
 ## v0.1 demo: chat over MCP
 

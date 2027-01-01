@@ -5,6 +5,7 @@ Depends on: application and both adapter packages.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -12,6 +13,7 @@ from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_route
 from jobwatch_intake.adapters.inbound.eval_cli import RunTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
+from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
 from jobwatch_intake.adapters.inbound.trajectory_cli import EvalTools
 from jobwatch_intake.adapters.inbound.web_common import Sessions
 from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
@@ -45,11 +47,18 @@ from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfil
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
 from jobwatch_intake.adapters.outbound.llm_extractor import USER_INSTRUCTIONS, LlmJobExtractor
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
+from jobwatch_intake.adapters.outbound.llm_sql_writer import LlmSqlWriter, ReplaySqlWriter
 from jobwatch_intake.adapters.outbound.mcp_tool_gateway import McpToolGateway
 from jobwatch_intake.adapters.outbound.openai_chat_model import OpenAiChatModel
 from jobwatch_intake.adapters.outbound.openai_llm import (
     OpenAiCompatibleLlm,
     llm_settings_from_env,
+)
+from jobwatch_intake.adapters.outbound.pg_job_database import (
+    PgReadOnlyDatabase,
+    UnsafeDatabaseRole,
+    create_sql_schema,
+    load_rows,
 )
 from jobwatch_intake.adapters.outbound.replay_model import NoChatLog, ReplayModel
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
@@ -68,6 +77,7 @@ from jobwatch_intake.application.llm import LlmClient
 from jobwatch_intake.application.import_cv import ImportCv
 from jobwatch_intake.application.import_job_page import ImportJobPage
 from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
+from jobwatch_intake.application.job_search import RankPostings
 from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.measure_matching import MeasureMatching
 from jobwatch_intake.application.ports import PredictionSource
@@ -82,6 +92,7 @@ from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
+from jobwatch_intake.application.text_to_sql import QueryFailed
 from jobwatch_intake.application.tracker import UpdateApplication
 from jobwatch_intake.domain.gold_label import GoldLabel
 
@@ -96,6 +107,79 @@ def make_import_cv(data_dir: Path) -> ImportCv:
 
 def make_import_job_page(out_dir: Path) -> ImportJobPage:
     return ImportJobPage(HtmlJobPageParser(), make_save_job(out_dir))
+
+
+def make_ranker() -> RankPostings:
+    return RankPostings(HashEmbedder())
+
+
+class DatabaseSettingsError(Exception):
+    """The PostgreSQL connection settings are missing, or the server cannot be reached."""
+
+
+_SERVER_VARIABLES = ("JOBWATCH_SQL_HOST", "JOBWATCH_SQL_PORT", "JOBWATCH_SQL_DATABASE")
+
+
+def _require(*variables: str) -> None:
+    """No setting has a default: a guess could reach, and change, a server that is not ours."""
+    missing = [name for name in variables if not os.environ.get(name, "").strip()]
+    if missing:
+        raise DatabaseSettingsError(
+            f"not configured, no connection was made; set {', '.join(missing)}"
+        )
+
+
+def _connect(user_variable: str, password_variable: str):
+    _require(*_SERVER_VARIABLES, user_variable)
+    try:
+        import pg8000.native
+    except ImportError as exc:
+        raise DatabaseSettingsError('install the PostgreSQL driver: pip install -e ".[postgres]"') from exc
+    try:
+        return pg8000.native.Connection(
+            os.environ[user_variable],
+            # "" and not None: the driver crashes on None when the server asks for a password.
+            password=os.environ.get(password_variable, ""),
+            host=os.environ["JOBWATCH_SQL_HOST"],
+            port=int(os.environ["JOBWATCH_SQL_PORT"]),
+            database=os.environ["JOBWATCH_SQL_DATABASE"],
+            timeout=30,
+        )
+    except (pg8000.exceptions.Error, OSError, ValueError) as exc:
+        raise DatabaseSettingsError(f"cannot connect to PostgreSQL: {exc}") from exc
+
+
+def _load_database(jobs, applications) -> None:
+    # The reader role is named here too, so it is checked before anything is opened or changed.
+    _require(*_SERVER_VARIABLES, "JOBWATCH_SQL_ADMIN", "JOBWATCH_SQL_READER")
+    import pg8000.exceptions
+
+    admin = _connect("JOBWATCH_SQL_ADMIN", "JOBWATCH_SQL_ADMIN_PASSWORD")
+    try:
+        create_sql_schema(admin, os.environ["JOBWATCH_SQL_READER"])
+        load_rows(admin, jobs, applications)
+    except (pg8000.exceptions.Error, ValueError) as exc:
+        raise DatabaseSettingsError(f"could not set up the database: {exc}") from exc
+    finally:
+        admin.close()
+
+
+def _reader() -> PgReadOnlyDatabase:
+    return PgReadOnlyDatabase(
+        _connect("JOBWATCH_SQL_READER", "JOBWATCH_SQL_READER_PASSWORD")
+    )
+
+
+def make_sql_tools() -> SqlTools:
+    return SqlTools(
+        load=_load_database,
+        make_reader=_reader,
+        make_writer=lambda: LlmSqlWriter(make_llm()),
+        make_replay=ReplaySqlWriter,
+        make_jobs=make_job_repository,
+        make_applications=make_application_repository,
+        errors=(DatabaseSettingsError, UnsafeDatabaseRole, QueryFailed, OSError, ValueError),
+    )
 
 
 def make_retrieval() -> tuple[IndexDocument, Retrieve]:
@@ -181,6 +265,7 @@ def make_eval_tools() -> EvalTools:
         make_replay=ReplayModel,
         make_page_parser=HtmlJobPageParser,
         make_retrieval=make_retrieval,
+        make_ranker=make_ranker,
         make_model=lambda prompt: OpenAiChatModel.from_env()
         if prompt is None
         else OpenAiChatModel.from_env(system_prompt=prompt),

@@ -126,3 +126,35 @@ def test_a_failed_write_is_rolled_back_and_leaves_no_user_behind(app):
 def test_a_role_that_bypasses_the_policy_is_refused(cluster):
     with pytest.raises(UnsafeDatabaseRole):
         PgChunkStore(cluster(OWNER))
+
+
+def test_a_table_without_forced_row_security_is_refused(cluster, app):
+    owner = cluster(OWNER)
+    owner.run(f"ALTER TABLE {TABLE} NO FORCE ROW LEVEL SECURITY")
+    try:
+        with pytest.raises(UnsafeDatabaseRole):
+            PgChunkStore(app)
+    finally:
+        owner.run(f"ALTER TABLE {TABLE} FORCE ROW LEVEL SECURITY")
+    PgChunkStore(app)
+
+
+def test_a_member_of_a_superuser_role_is_refused(cluster):
+    owner = cluster(OWNER)
+    owner.run(f"CREATE ROLE sneaky_app LOGIN IN ROLE {OWNER}")
+    try:
+        with pytest.raises(UnsafeDatabaseRole):
+            PgChunkStore(cluster("sneaky_app"))
+    finally:
+        owner.run("ALTER ROLE sneaky_app NOLOGIN")
+
+
+def test_the_owner_of_the_table_is_refused(cluster):
+    owner = cluster(OWNER)
+    owner.run("CREATE ROLE plain_owner LOGIN")
+    owner.run(f"ALTER TABLE {TABLE} OWNER TO plain_owner")
+    try:
+        with pytest.raises(UnsafeDatabaseRole):
+            PgChunkStore(cluster("plain_owner"))
+    finally:
+        owner.run(f"ALTER TABLE {TABLE} OWNER TO {OWNER}")

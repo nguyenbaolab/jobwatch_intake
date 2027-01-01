@@ -21,6 +21,8 @@ from jobwatch_intake.adapters.inbound.eval_cli import (
     run_match,
 )
 from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
+from jobwatch_intake.adapters.inbound.search_cli import run_find_jobs, run_search_eval
+from jobwatch_intake.adapters.inbound.sql_cli import run_ask, run_sql_eval, run_sql_load
 from jobwatch_intake.adapters.inbound.trajectory_cli import COMMANDS, run_trajectory_eval
 from jobwatch_intake.composition import (
     make_data_applications,
@@ -42,6 +44,8 @@ from jobwatch_intake.composition import (
     make_own_prepare,
     make_prepare_review,
     make_save_job,
+    make_ranker,
+    make_sql_tools,
     make_web_app,
 )
 
@@ -52,6 +56,26 @@ def main(argv: list[str] | None = None) -> int:
         return run_eval_report(args[1:], tools=make_run_tools(), make_jobs=make_job_repository)
     if args[:1] == ["eval"] and args[1:2] and args[1] in COMMANDS:
         return run_trajectory_eval(args[1:], tools=make_eval_tools())
+    if args[:2] == ["eval", "search"]:
+        return run_search_eval(
+            args[2:],
+            make_ranker=make_ranker,
+            make_jobs=make_job_repository,
+            make_profiles=make_profile_repository,
+        )
+    if args[:2] == ["eval", "sql"]:
+        return run_sql_eval(args[2:], tools=make_sql_tools())
+    if args[:1] == ["find-jobs"]:
+        return run_find_jobs(
+            args[1:],
+            make_ranker=make_ranker,
+            make_jobs=make_job_repository,
+            make_profiles=make_profile_repository,
+        )
+    if args[:1] == ["sql-load"]:
+        return run_sql_load(args[1:], tools=make_sql_tools())
+    if args[:1] == ["ask"]:
+        return run_ask(args[1:], tools=make_sql_tools())
     if args[:1] == ["match"]:
         return run_match(
             args[1:],

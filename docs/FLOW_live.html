@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Jobwatch – Luồng vẽ từng bước</title>
+<title>Jobwatch – The flow drawn step by step</title>
 <style>
   body { margin:0; font-family: "Segoe UI", sans-serif; background:#16181d; color:#e6e6e6; }
   .wrap { display:flex; gap:20px; padding:16px; align-items:flex-start; }
@@ -29,35 +29,35 @@
 </style>
 </head>
 <body>
-<button class="reload" onclick="location.reload()">↻ Tải lại</button>
+<button class="reload" onclick="location.reload()">↻ Reload</button>
 <div style="padding:16px 16px 0">
   <h1>jobwatch_intake · Clean Architecture</h1>
-  <div class="sub">Composition bọc ngoài. Bên trong xếp từ trên xuống: Inbound cạnh Outbound, rồi Application, rồi Domain. Các ô không đè lên nhau.</div>
+  <div class="sub">Composition wraps the outside. Inside, from the top: Inbound beside Outbound, then Application, then Domain. Boxes do not overlap.</div>
   <div class="legend">
-    <span style="background:#7be07b">đúng (đã kiểm tra code)</span>
-    <span style="background:#ff8a8a">đoán sai (giữ để nhớ)</span>
-    <span style="background:#fff4c2">câu hỏi đang chờ</span>
+    <span style="background:#7be07b">right (checked in the code)</span>
+    <span style="background:#ff8a8a">wrong guess (kept to remember)</span>
+    <span style="background:#fff4c2">question waiting</span>
   </div>
-  <div class="hint">Bấm nhãn vàng: nhảy tới dòng giải thích bên phải. Bấm một file: chỉ giữ sáng các luồng nối thẳng với file đó. Bấm chỗ trống để bỏ chọn.</div>
+  <div class="hint">Click a yellow label to jump to its explanation on the right. Click a file to keep only the flows directly linked to it lit. Click empty space to deselect.</div>
 </div>
 <div class="wrap">
   <svg id="map" width="1320" height="820" viewBox="0 0 1320 820"></svg>
   <div class="side">
-    <div class="card q"><b>❓ Câu hỏi hiện tại</b><div id="question"></div></div>
-    <div class="card"><h2>Luồng đã vẽ</h2><div id="steps"></div></div>
-    <div class="card"><h2>Bạn đoán sai ở đâu</h2><div id="wrongs"></div></div>
+    <div class="card q"><b>❓ Current question</b><div id="question"></div></div>
+    <div class="card"><h2>Flows drawn</h2><div id="steps"></div></div>
+    <div class="card"><h2>Where you guessed wrong</h2><div id="wrongs"></div></div>
   </div>
 </div>
 
 <script>
-/* ================== DỮ LIỆU (Code Sensei sửa phần này) ================== */
+/* ================== DATA (the tutoring tool edits this part) ================== */
 // ring: "domain" | "application" | "inbound" | "outbound" | "composition"
-// status: "ok" | "sai"   (sai: ghi thêm note = bạn đã đoán gì)
-// Để trống "" = không hiện khung câu hỏi. Chỉ điền khi người học chủ động xin câu hỏi.
+// status: "ok" | "sai"   (sai means wrong; add note = what you guessed)
+// Empty "" = no question box. Fill it only when the learner asks for a question.
 const QUESTION = "";
 
 const FILES = [
-  { id:"cli", name:"cli.py", ring:"inbound", status:"sai", note:"Đoán file đầu tiên, đọc lệnh terminal bằng hàm run. Cửa vào thật là __main__.py (hàm main, ô Composition): đọc sys.argv, chữ eval thì gọi run_eval; run chỉ nhận lệnh lưu tin." },
+  { id:"cli", name:"cli.py", ring:"inbound", status:"sai", note:"Guessed as the first file, reading the terminal command with the function run. The real entrance is __main__.py (function main, Composition box): it reads sys.argv and calls run_eval for eval; run only takes the save command." },
   { id:"dto", name:"dto.py", ring:"inbound", status:"ok", note:"" },
   { id:"draft", name:"draft_reader.py", ring:"inbound", status:"ok", note:"" },
   { id:"main", name:"__main__.py", ring:"composition", status:"ok", note:"" },
@@ -70,27 +70,27 @@ const FILES = [
   { id:"clock", name:"system_clock.py", ring:"outbound", status:"ok", note:"" },
 ];
 
-// Mỗi bước luồng: mũi tên từ file này sang file kia, label = lệnh / việc chạy
+// Each flow step: an arrow from one file to another, label = the call or work done
 const STEPS = [
-  { from:"main", to:"composition", label:"make_save_job()", why:"lắp SaveJob để lưu tin" },
-  { from:"composition", to:"save", label:"class SaveJob", why:"tạo SaveJob, cắm repo và đồng hồ, rồi trả về" },
-  { from:"composition", to:"jsonrepo", label:"class JsonJobRepository", why:"tạo repo ghi file JSON, cắm vào SaveJob làm cổng JobRepository" },
-  { from:"composition", to:"clock", label:"class SystemClock", why:"tạo đồng hồ thật, cắm vào SaveJob làm cổng Clock" },
-  { from:"main", to:"cli", label:"run()", why:"chạy lệnh lưu một tin" },
-  { from:"cli", to:"dto", label:"class JobDraftDTO", why:"kiểm khuôn draft, đổi thành lệnh lưu" },
-  { from:"cli", to:"draft", label:"read_draft()", why:"đọc file draft" },
-  { from:"cli", to:"draft", label:"class DraftError", why:"lỗi khi draft sai khuôn, cli bắt lỗi này" },
-  { from:"cli", to:"save", label:"class SaveJob", why:"use case mà run() nhận để lưu tin" },
-  { from:"cli", to:"posting", label:"class InvalidJobPosting", why:"lỗi khi tin sai luật nghiệp vụ, cli bắt lỗi này" },
-  { from:"dto", to:"save", label:"class SaveJobCommand", why:"lệnh lưu do to_command() tạo ra" },
-  { from:"save", to:"posting", label:"make_job_id()", why:"tạo id ổn định: cùng một tin thì cùng id" },
-  { from:"save", to:"posting", label:"class JobPosting", why:"dựng một tin tuyển; __post_init__() kiểm luật" },
-  { from:"save", to:"ports", label:"class JobRepository", why:"cổng ghi tin: exists, locate, save" },
-  { from:"save", to:"ports", label:"class Clock", why:"cổng đồng hồ: now() ghi giờ chụp tin" },
-  { from:"ports", to:"posting", label:"class JobPosting", why:"save() nhận một tin domain đã dựng, rồi ghi ra" },
-  { from:"jsonrepo", to:"posting", label:"class JobPosting", why:"đọc tin domain rồi ghi ra file JSON" },
-  { from:"jsonrepo", to:"stored", label:"class StoredJobDTO", why:"from_job() đổi tin thành khuôn JSON rồi mới ghi file" },
-  { from:"stored", to:"posting", label:"class JobPosting", why:"from_job() nhận tin domain để chép sang khuôn JSON" },
+  { from:"main", to:"composition", label:"make_save_job()", why:"wire SaveJob to save a posting" },
+  { from:"composition", to:"save", label:"class SaveJob", why:"create SaveJob, plug in the repository and clock, return it" },
+  { from:"composition", to:"jsonrepo", label:"class JsonJobRepository", why:"create the JSON file repository and plug it into SaveJob as the JobRepository port" },
+  { from:"composition", to:"clock", label:"class SystemClock", why:"create the real clock and plug it into SaveJob as the Clock port" },
+  { from:"main", to:"cli", label:"run()", why:"run the save-one-posting command" },
+  { from:"cli", to:"dto", label:"class JobDraftDTO", why:"check the draft shape, turn it into a save command" },
+  { from:"cli", to:"draft", label:"read_draft()", why:"read the draft file" },
+  { from:"cli", to:"draft", label:"class DraftError", why:"error for a badly shaped draft; cli catches it" },
+  { from:"cli", to:"save", label:"class SaveJob", why:"the use case run() receives to save a posting" },
+  { from:"cli", to:"posting", label:"class InvalidJobPosting", why:"error for a posting that breaks a business rule; cli catches it" },
+  { from:"dto", to:"save", label:"class SaveJobCommand", why:"the save command made by to_command()" },
+  { from:"save", to:"posting", label:"make_job_id()", why:"make a stable id: the same posting gets the same id" },
+  { from:"save", to:"posting", label:"class JobPosting", why:"build a posting; __post_init__() checks the rules" },
+  { from:"save", to:"ports", label:"class JobRepository", why:"the port that stores postings: exists, locate, save" },
+  { from:"save", to:"ports", label:"class Clock", why:"the clock port: now() stamps when the posting was captured" },
+  { from:"ports", to:"posting", label:"class JobPosting", why:"save() takes a built domain posting and writes it" },
+  { from:"jsonrepo", to:"posting", label:"class JobPosting", why:"read the domain posting and write the JSON file" },
+  { from:"jsonrepo", to:"stored", label:"class StoredJobDTO", why:"from_job() turns the posting into the JSON shape before writing" },
+  { from:"stored", to:"posting", label:"class JobPosting", why:"from_job() takes the domain posting to copy into the JSON shape" },
 ];
 /* ======================================================================= */
 
@@ -107,7 +107,7 @@ function el(tag, attrs, text, parent){
 const defs = el("defs", {});
 defs.innerHTML = `<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd54a"/></marker>`;
 
-// Composition bọc ngoài. Bên trong: Inbound | khe | Outbound, rồi Application, rồi Domain.
+// Composition wraps the outside. Inside: Inbound | gap | Outbound, then Application, then Domain.
 const LAYERS = [
   { x:16,  y:12,  w:1288, h:796, fill:"#262a33", stroke:"#8a8f99", sw:2 },
   { x:32,  y:108, w:568,  h:250, fill:"#1e3a5f", stroke:"#5b8fd6", sw:2 },
@@ -121,17 +121,17 @@ function label(x, y, fill, size, weight, text){
   el("text", { x, y, fill, "font-size":size, "font-weight":weight }, text);
 }
 label(32, 34, "#ddd", 16, "bold", "Composition");
-label(32, 52, "#999", 12, "normal", "bọc ngoài · lắp ráp, cửa vào lệnh");
+label(32, 52, "#999", 12, "normal", "outer ring · wiring, command entrance");
 label(500, 132, "#9cc3ff", 15, "bold", "Inbound");
-label(500, 148, "#9cc3ff", 11, "normal", "nhận yêu cầu vào");
+label(500, 148, "#9cc3ff", 11, "normal", "takes requests in");
 label(1150, 132, "#ffc48a", 15, "bold", "Outbound");
-label(1150, 148, "#ffc48a", 11, "normal", "ra file / đồng hồ");
+label(1150, 148, "#ffc48a", 11, "normal", "out to files / clock");
 label(48, 404, "#9be8bb", 15, "bold", "Application");
 label(48, 420, "#9be8bb", 11, "normal", "use case + port");
 label(48, 584, "#ffc0cb", 15, "bold", "Domain");
-label(48, 600, "#ffc0cb", 11, "normal", "luật nghiệp vụ");
+label(48, 600, "#ffc0cb", 11, "normal", "business rules");
 
-// Vị trí từng ô (xếp tay). Đường nào trùng cặp file thì dùng chung một đường, nhãn xếp dọc theo đường.
+// Position of each box (placed by hand). Steps with the same pair of files share one line, labels stacked along it.
 const AT = {
   main:[150,80], composition:[680,80],
   cli:[150,200], dto:[440,200], draft:[150,330],
@@ -139,7 +139,7 @@ const AT = {
   ports:[200,460], save:[620,460],
   posting:[620,710],
 };
-// Chỗ đặt nhãn trên đường (0 = đầu, 1 = cuối). Không ghi thì chia đều.
+// Where labels sit on a line (0 = start, 1 = end). Spread evenly when not given.
 const T_AT = {
   "cli>posting": [0.38],
   "jsonrepo>posting": [0.3],
@@ -161,7 +161,7 @@ function rim(a, b) {
   return [a.x + dx * t, a.y + dy * t];
 }
 
-// Gom bước theo cặp file -> một đường
+// Group steps by pair of files -> one line
 const pairs = {};
 STEPS.forEach((st, i) => {
   const k = st.from + ">" + st.to;
@@ -201,18 +201,18 @@ FILES.forEach(f => {
   fileG[f.id] = g;
 });
 
-/* ---------- Khung bên phải ---------- */
+/* ---------- Right-hand panel ---------- */
 document.getElementById("question").textContent = QUESTION;
 if (!QUESTION) document.querySelector(".card.q").style.display = "none";
 document.getElementById("steps").innerHTML = STEPS.length
   ? "<ul>" + STEPS.map((s, i) => `<li id="step-${i}" data-step="${i}"><code>${s.from}</code> → <code>${s.to}</code>: ${s.label}${s.why ? `<div class="why">(${s.why})</div>` : ""}</li>`).join("") + "</ul>"
-  : '<div class="empty">Chưa có mũi tên. Khi bạn đoán bước đúng, mũi tên sẽ ghi file nào chạy sang file nào.</div>';
+  : '<div class="empty">No arrows yet. When you guess a step right, an arrow shows which file calls which.</div>';
 const wr = FILES.filter(f => f.status === "sai");
 document.getElementById("wrongs").innerHTML = wr.length
   ? "<ul>" + wr.map(f => `<li><code>${f.name}</code>: ${f.note}</li>`).join("") + "</ul>"
-  : '<div class="empty">Chưa có.</div>';
+  : '<div class="empty">None yet.</div>';
 
-/* ---------- Bấm ---------- */
+/* ---------- Click ---------- */
 const allLi = [...document.querySelectorAll("#steps li")];
 function clearAll() {
   svg.querySelectorAll(".dimmed").forEach(e => e.classList.remove("dimmed"));

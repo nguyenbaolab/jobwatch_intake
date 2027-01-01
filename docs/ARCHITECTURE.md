@@ -325,3 +325,9 @@ Postgres, for example, without editing the domain:
 2. Leave the use cases, `ports.py`, and the command line as they are.
 3. Change `composition.py` to build the new repository.
 4. Run `python -m pytest -q`.
+
+## Week 7: search and text-to-SQL
+
+- `domain/job_search.py` (BM25, reciprocal rank fusion) and `application/job_search.py` (three methods and their comparison) use the `Embedder` port from retrieval. Full text is computed in memory, not in PostgreSQL.
+- `domain/sql_guard.py` holds the whitelist of views, columns, and functions. `application/text_to_sql.py` has two ports, `SqlWriter` and `ReadOnlyDatabase`; the model prompt lives in `adapters/outbound/llm_sql_writer.py`.
+- `adapters/outbound/pg_job_database.py` owns the schema, the grants, and the read-only executor. The JSON files stay the source; PostgreSQL holds a copy made by `sql-load`.

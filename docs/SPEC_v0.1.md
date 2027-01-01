@@ -1,461 +1,463 @@
-# SPEC v0.1 — thẻ nghiệp vụ Jobwatch
+# SPEC v0.1: Jobwatch business cards
 
-Ngày 5. Nguồn: `docs/BPMN_v0.1.html`, `docs/MCP_TOOLS_v0.1.md`, `docs/EVAL_RULES.md`, `docs/ARCHITECTURE.md`.
+Day 5. Sources: `docs/BPMN_v0.1.html`, `docs/MCP_TOOLS_v0.1.md`, `docs/EVAL_RULES.md`, `docs/ARCHITECTURE.md`.
 
-BPMN vẽ ngày 26/11/2026. Bước 15 (so từng field) và bước 16 (báo cáo) trên sơ đồ vẫn ghi "dự kiến / không chắc". Code nay đã có: `domain/scoring.py` và lệnh `eval`. Bước 14 (extractor LLM) chưa có.
+Translated from Vietnamese. It is the plan as written for v0.1; statuses such as "not yet" describe that day, not the current code.
 
-Tên test dưới đây lấy từ `pytest --collect-only`. Dòng ghi `(chưa có)` là test dự kiến, chưa có file test.
+The BPMN was drawn on 2026-11-26. Steps 15 (compare each field) and 16 (report) on the diagram still say "planned / not certain". The code now exists: `domain/scoring.py` and the `eval` command. Step 14 (the LLM extractor) does not exist yet.
 
-## Danh sách thẻ
+The test names below come from `pytest --collect-only`. A line marked `(not yet)` is a planned test with no test file.
 
-| Mã | Tên | Code |
+## Cards
+
+| Code | Name | Code status |
 |---|---|---|
-| JW-01 | Lưu một tin | Đã có |
-| JW-02 | Gán nhãn vàng và chạy eval | Một phần đã có |
-| JW-03 | Trích yêu cầu qua port | Chưa có LLM |
-| JW-04 | Tóm tắt tin | Chưa có |
-| JW-05 | Chấm điểm phù hợp, kèm lý do | Chưa có |
-| JW-06 | Soạn thư, truy được về CV | Chưa có |
-| JW-07 | Màn hình duyệt | Chưa có |
-| JW-08 | Nút "đã nộp" | Chưa có |
-| JW-09 | Năm tool MCP | Chưa có |
-| JW-10 | Audit log | Chưa có |
-| JW-11 | Idempotency key cho tool ghi | Chưa có |
+| JW-01 | Save one posting | Exists |
+| JW-02 | Make gold labels and run eval | Partly exists |
+| JW-03 | Extract requirements through a port | No LLM yet |
+| JW-04 | Summarize a posting | Not yet |
+| JW-05 | Fit score with reasons | Not yet |
+| JW-06 | Draft a letter traceable to the CV | Not yet |
+| JW-07 | Review screen | Not yet |
+| JW-08 | "Submitted" button | Not yet |
+| JW-09 | Five MCP tools | Not yet |
+| JW-10 | Audit log | Not yet |
+| JW-11 | Idempotency key for write tools | Not yet |
 
-## Thứ tự đề xuất
+## Proposed order
 
 JW-01 → JW-02 → JW-03 → JW-04 → JW-05 → JW-06 → JW-07 → JW-08.
 
-JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi phục vụ nháp và trạng thái đơn. JW-10 và JW-11 đi cùng hai tool ghi trong JW-09. Lưu tin và eval không chờ MCP.
+JW-09 goes with JW-06 and JW-08: the read tools serve the screen, the write tools serve the draft and the application status. JW-10 and JW-11 go with the two write tools of JW-09. Saving postings and eval do not wait for MCP.
 
-## Ngoài phạm vi v0.1
+## Out of scope for v0.1
 
-- Gửi đơn ra ngoài. `docs/MCP_TOOLS_v0.1.md` không có tool nào gửi thư hay nộp hộ.
-- Điểm tổng và fuzzy match. `docs/EVAL_RULES.md` mục 5 và mục 9.
-- Kho Postgres. `docs/ARCHITECTURE.md` chỉ nêu cách thêm sau.
-- Năm yêu cầu Điều 14 EU AI Act. Điền ở Tuần 2, xem JW-07.
-- Eval trajectory, RLS, và cách xử lý tin là dữ liệu không đáng tin. MCP ghi các tuần 4, 5, 6 và 8.
-- Chọn nhà cung cấp LLM và gọi model thật. JW-03 chỉ chừa port.
+- Sending an application out. `docs/MCP_TOOLS_v0.1.md` has no tool that sends a letter or applies on someone's behalf.
+- A total score and fuzzy matching. `docs/EVAL_RULES.md` sections 5 and 9.
+- A Postgres store. `docs/ARCHITECTURE.md` only says how to add one later.
+- The five requirements of Article 14 of the EU AI Act. Filled in during Week 2, see JW-07.
+- Trajectory eval, RLS, and treating postings as untrusted data. MCP writes in weeks 4, 5, 6, and 8.
+- Choosing an LLM provider and calling a real model. JW-03 only leaves the port.
 
 ---
 
-## JW-01 — Lưu một tin
+## JW-01: Save one posting
 
-**Mục tiêu.** Người dùng đưa một file draft và nhận một file JSON cho tin đó. Cùng URL thì không tạo bản thứ hai.
+**Goal.** The user gives one draft file and gets one JSON file for that posting. The same URL does not create a second copy.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Lệnh là `python -m jobwatch_intake <draft> [--out] [--force] [--verbose]`.
-- Draft sai shape hoặc sai rule thì không ghi file, exit 1.
-- Draft không đọc được thì exit 2.
-- Lần chạy lại không `--force` in đã tồn tại, exit 0, file cũ giữ nguyên.
-- Có `--force` thì ghi đè.
-- File ghi xong là JSON đủ, không để file `.tmp`.
+- The command is `python -m jobwatch_intake <draft> [--out] [--force] [--verbose]`.
+- A draft with the wrong shape or breaking a rule writes no file, exit 1.
+- A draft that cannot be read, exit 2.
+- A second run without `--force` prints that it already exists, exit 0, and the old file is kept.
+- With `--force` it is overwritten.
+- The written file is complete JSON; no `.tmp` file is left.
 
-**Task.**
+**Tasks.**
 
-- Đọc draft `key: value`, bỏ dòng `#`, giữ `---` sau trong phần text.
+- Read a `key: value` draft, drop `#` lines, keep a later `---` inside the text.
   Tests: `tests/adapters/test_draft_reader.py::test_comment_is_skipped_and_later_separator_stays_in_text`
-- Từ chối draft không có `---`, thiếu `:`, hoặc không phải UTF-8.
+- Refuse a draft with no `---`, a missing `:`, or not UTF-8.
   Tests: `tests/adapters/test_draft_reader.py::test_missing_separator`; `tests/adapters/test_draft_reader.py::test_header_line_without_colon`; `tests/adapters/test_draft_reader.py::test_not_utf8`; `tests/adapters/test_cli.py::test_missing_separator_exit_2`; `tests/adapters/test_cli.py::test_header_line_without_colon_exit_2`; `tests/adapters/test_cli.py::test_not_utf8_exit_2`; `tests/adapters/test_cli.py::test_missing_file_exit_2`
-- Từ chối field lạ, ngày sai, ngôn ngữ sai, company thiếu, text quá ngắn, deadline trước ngày đăng.
+- Refuse an unknown field, a bad date, a bad language, a missing company, too short a text, a deadline before the publication date.
   Tests: `tests/adapters/test_dto.py::test_unknown_draft_field_is_rejected`; `tests/adapters/test_dto.py::test_iso_date_is_parsed_and_a_bad_date_is_rejected`; `tests/adapters/test_cli.py::test_unknown_header_key_exit_1`; `tests/adapters/test_cli.py::test_bad_language_exit_1`; `tests/adapters/test_cli.py::test_missing_company_exit_1`; `tests/adapters/test_cli.py::test_text_too_short_exit_1`; `tests/adapters/test_cli.py::test_deadline_before_published_exit_1`; `tests/domain/test_job_posting.py::test_reports_every_length_url_and_deadline_error`
-- Tạo `job_id` ổn định từ URL đã chuẩn hoá. Không có URL thì lấy company, title và đầu text.
+- Make a stable `job_id` from the normalized URL. Without a URL, use company, title, and the start of the text.
   Tests: `tests/domain/test_job_posting.py::test_job_id_is_stable_and_url_normalized`; `tests/domain/test_job_posting.py::test_url_may_be_missing`; `tests/domain/test_job_posting.py::test_http_url_is_accepted`
-- Ghi JSON nguyên tử, giữ chữ Phần Lan, không để file tạm.
+- Write JSON atomically, keep Finnish letters, leave no temporary file.
   Tests: `tests/adapters/test_json_job_repository.py::test_save_keeps_finnish_letters_and_leaves_no_temp_file`; `tests/adapters/test_cli.py::test_no_temp_file_left_behind`; `tests/adapters/test_cli.py::test_finnish_letters_round_trip`; `tests/adapters/test_cli.py::test_valid_english_posting_is_saved`
-- Lần hai không ghi đè, trừ khi có `--force`.
+- A second run does not overwrite unless `--force` is given.
   Tests: `tests/application/test_save_job.py::test_second_save_reports_exists_and_keeps_the_first_copy`; `tests/application/test_save_job.py::test_force_overwrites_the_stored_job`; `tests/adapters/test_cli.py::test_second_run_is_idempotent`; `tests/adapters/test_cli.py::test_same_url_new_text_keeps_id_and_needs_force`
-- Tin sai rule không được ghi.
+- A posting that breaks a rule is not written.
   Tests: `tests/application/test_save_job.py::test_invalid_job_raises_and_does_not_save`; `tests/domain/test_job_posting.py::test_bad_id_is_rejected`
-- Đồng hồ và id được gắn lúc lưu.
+- The clock and the id are attached at save time.
   Tests: `tests/application/test_save_job.py::test_saves_a_new_job_with_the_fixed_clock`; `tests/adapters/test_cli.py::test_verbose_logs_the_three_steps`
-- Việc người làm tay: thêm draft thật cho đến khoảng 45 file `data/jobs/*.json`.
-  Tests: không có test máy; kiểm bằng lệnh đếm file data/jobs/*.json
+- Manual work: add real drafts until there are about 45 `data/jobs/*.json` files.
+  Tests: no machine test; check by counting data/jobs/*.json files
 
-**Phụ thuộc.** Không.
+**Depends on.** Nothing.
 
-**Tác dụng phụ.** Đọc file draft. Ghi `data/jobs/<job_id>.json`. Thư mục này bị `.gitignore`.
+**Side effects.** Reads the draft file. Writes `data/jobs/<job_id>.json`. That folder is in `.gitignore`.
 
-**Người duyệt.** Không. Máy kiểm draft. Người chỉ soạn file.
+**Reviewer.** None. The machine checks the draft. A person only writes the file.
 
-## JW-02 — Gán nhãn vàng và chạy eval
+## JW-02: Make gold labels and run eval
 
-**Mục tiêu.** Người điền đáp án cho từng tin. Runner so prediction với đáp án và in điểm từng trường, để biết extractor sai ở đâu.
+**Goal.** A person fills in the answers for each posting. The runner compares predictions with the answers and prints a score per field, to show where the extractor is wrong.
 
-**Đã có.**
+**Exists.**
 
-- Luật nhãn: `domain/gold_label.py`. Shape file: `GoldLabelFileDTO`.
-- Luật chấm: `docs/EVAL_RULES.md` và `domain/scoring.py`.
-- Lệnh `python -m jobwatch_intake eval --labels <dir> --fake gold`.
-- CLI đọc nhãn, kiểm tên file trùng `job_id`. Extractor giả trong bộ nhớ trả đúng gold. (Updated 2027-01-01) `predictions/*.json` is now read by `eval --predictions` (`adapters/outbound/json_predictions.py`).
+- Label rules: `domain/gold_label.py`. File shape: `GoldLabelFileDTO`.
+- Scoring rules: `docs/EVAL_RULES.md` and `domain/scoring.py`.
+- Command `python -m jobwatch_intake eval --labels <dir> --fake gold`.
+- The CLI reads labels and checks the file name matches `job_id`. An in-memory fake extractor returns the gold exactly. (Updated 2027-01-01) `predictions/*.json` is now read by `eval --predictions` (`adapters/outbound/json_predictions.py`).
 
-**Chưa có.** Nhãn thật trong `data/labels/` (thư mục chỉ có `.gitkeep`). Hai extractor giả còn lại trong mục 8 của EVAL_RULES: trả rỗng, và đảo thứ tự skill. Extractor LLM là JW-03.
+**Not yet.** Real labels in `data/labels/` (the folder holds only `.gitkeep`). The other two fake extractors of section 8 of EVAL_RULES: return nothing, and reverse the skill order. The LLM extractor is JW-03.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Nhãn sai rule bị từ chối. Nhãn đúng ra `GoldLabel`.
-- Eval in `acc_all`, `acc_gold_nonempty`, precision/recall/F1 của hai list skill, ô sai, `missing_predictions`, `unlabeled_predictions`.
-- Không có điểm tổng.
-- `unspecified` và `not_mentioned` là giá trị rỗng: đúng ở `acc_all`, và `acc_gold_nonempty` là n/a khi gold rỗng hết.
-- Skill trùng trong prediction không làm crash. So skill bằng set.
+- A label that breaks a rule is refused. A right label becomes a `GoldLabel`.
+- Eval prints `acc_all`, `acc_gold_nonempty`, precision/recall/F1 of the two skill lists, wrong cells, `missing_predictions`, `unlabeled_predictions`.
+- There is no total score.
+- `unspecified` and `not_mentioned` are empty values: right in `acc_all`, and `acc_gold_nonempty` is n/a when gold is empty throughout.
+- A repeated skill in a prediction does not crash. Skills are compared as sets.
 
-**Task.**
+**Tasks.**
 
-- Nhãn tối thiểu hợp lệ, skill được `strip` và `lower`.
+- A minimal valid label; skills are stripped and lower-cased.
   Tests: `tests/domain/test_gold_label.py::test_gold_label_minimal_is_valid_and_skills_are_lowercased`
-- Ngôn ngữ `required` được có level. `not_mentioned` kèm level khác `unspecified` thì bị từ chối.
+- A `required` language may carry a level. `not_mentioned` with a level other than `unspecified` is refused.
   Tests: `tests/domain/test_gold_label.py::test_required_language_may_carry_a_level`; `tests/domain/test_gold_label.py::test_not_mentioned_with_level_is_rejected`
-- Skill rỗng, skill trùng trong một list, hoặc skill ở cả hai list thì bị từ chối. Số năm ngoài 0..30 thì bị từ chối. `None` được giữ.
+- An empty skill, a repeated skill in one list, or a skill in both lists is refused. Years outside 0..30 are refused. `None` is kept.
   Tests: `tests/domain/test_gold_label.py::test_empty_skill_is_rejected`; `tests/domain/test_gold_label.py::test_duplicate_skill_is_rejected`; `tests/domain/test_gold_label.py::test_skill_in_both_lists_is_rejected`; `tests/domain/test_gold_label.py::test_experience_years_stay_in_range_or_empty`; `tests/domain/test_gold_label.py::test_short_labeler_and_bad_job_id_are_both_reported`
-- File nhãn có field lạ hoặc key sai trong khối ngôn ngữ thì bị từ chối.
+- A label file with an unknown field or a wrong key inside a language block is refused.
   Tests: `tests/adapters/test_dto.py::test_unknown_label_field_is_rejected`; `tests/adapters/test_dto.py::test_typo_inside_language_block_is_rejected`
-- Hai nhãn ví dụ khớp draft ví dụ về `job_id` và deadline.
+- The two example labels match the example drafts on `job_id` and deadline.
   Tests: `tests/adapters/test_cli.py::test_example_labels_validate_and_match_example_drafts`
-- Số mục 7 của EVAL_RULES: accuracy từng trường và micro skill.
+- The numbers of section 7 of EVAL_RULES: accuracy per field and micro skill scores.
   Tests: `tests/domain/test_scoring.py::test_section_7_field_accuracy_matches_the_hand_score`; `tests/domain/test_scoring.py::test_section_7_skill_micro_scores_match_the_hand_score`; `tests/domain/test_scoring.py::test_section_7_only_the_four_wrong_cells_are_listed`
-- Giá trị rỗng tính đúng, và không chia cho 0 ở nhóm gold rỗng.
+- Empty values count as right, and an empty gold group is not divided by 0.
   Tests: `tests/domain/test_scoring.py::test_unspecified_and_not_mentioned_count_as_correct_and_nonempty_is_na`
-- Prediction xấu vẫn được chấm.
+- A bad prediction is still scored.
   Tests: `tests/domain/test_scoring.py::test_a_bad_prediction_is_scored_instead_of_rejected`; `tests/domain/test_scoring.py::test_repeated_skill_in_prediction_is_scored`
-- Tầng không import ngược.
+- Layers do not import backwards.
   Tests: `tests/test_architecture.py::test_domain_imports_only_stdlib_and_domain`; `tests/test_architecture.py::test_application_does_not_import_adapters_or_pydantic`; `tests/test_architecture.py::test_inbound_and_outbound_do_not_import_each_other`; `tests/test_architecture.py::test_only_main_imports_composition`
-- Extractor giả trả rỗng làm `acc_gold_nonempty` bằng 0 trên mọi trường.
-  Tests: (chưa có) `tests/domain/test_scoring.py::test_empty_extractor_scores_zero_on_nonempty_gold`
-- Extractor giả đảo thứ tự skill ra cùng điểm với extractor trả đúng gold.
-  Tests: (chưa có) `tests/adapters/test_cli.py::test_shuffled_skills_match_echo_gold`
-- Tên file nhãn lệch `job_id` thì lệnh eval dừng.
-  Tests: (chưa có) `tests/adapters/test_cli.py::test_label_filename_must_match_job_id`
+- A fake extractor that returns nothing gives `acc_gold_nonempty` 0 on every field.
+  Tests: (not yet) `tests/domain/test_scoring.py::test_empty_extractor_scores_zero_on_nonempty_gold`
+- A fake extractor that reverses skill order scores the same as one that returns the gold.
+  Tests: (not yet) `tests/adapters/test_cli.py::test_shuffled_skills_match_echo_gold`
+- A label file name that differs from its `job_id` stops the eval command.
+  Tests: (not yet) `tests/adapters/test_cli.py::test_label_filename_must_match_job_id`
 
-**Phụ thuộc.** JW-01 khi nhãn gắn với tin đã lưu. Eval ví dụ chạy trên `examples/labels/` không cần `data/jobs/`.
+**Depends on.** JW-01 when labels belong to saved postings. The example eval runs on `examples/labels/` and needs no `data/jobs/`.
 
-**Tác dụng phụ.** Đọc `labels/*.json`. In báo cáo ra stdout. (Changed 2027-01-01, decision D10) Each run from `--predictions` or `--extractor` also writes `<run folder>/report.json` and `predictions/<job_id>.json` under `eval_runs/` beside the label directory, so two runs can be compared. `--no-save` turns this off; `--runs DIR` changes the place; a `--fake` run is saved only with `--runs`. An earlier run is never overwritten, and no posting text is stored. Rules: `docs/EVAL_RULES.md` section 10.
+**Side effects.** Reads `labels/*.json`. Prints the report to stdout. (Changed 2027-01-01, decision D10) Each run from `--predictions` or `--extractor` also writes `<run folder>/report.json` and `predictions/<job_id>.json` under `eval_runs/` beside the label directory, so two runs can be compared. `--no-save` turns this off; `--runs DIR` changes the place; a `--fake` run is saved only with `--runs`. An earlier run is never overwritten, and no posting text is stored. Rules: `docs/EVAL_RULES.md` section 10.
 
-**Người duyệt.** Có. Người gán nhãn trước khi xem output của model (`docs/LABELING.md`). Nhãn không hợp lệ thì người sửa rồi kiểm lại.
+**Reviewer.** Yes. The labeler labels before seeing the model's output (`docs/LABELING.md`). An invalid label is fixed by the person and checked again.
 
-## JW-03 — Trích yêu cầu qua port
+## JW-03: Extract requirements through a port
 
-**Mục tiêu.** Một extractor đọc tin đã lưu và điền các trường được chấm trong EVAL_RULES. Domain không gọi LLM. Adapter nằm sau port `PredictionSource`.
+**Goal.** An extractor reads a saved posting and fills in the fields scored by EVAL_RULES. Domain does not call an LLM. The adapter sits behind the port `PredictionSource`.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Use case chỉ thấy `PredictionSource` và `Extraction`.
-- Đổi adapter LLM không sửa `score_pairs`.
-- Extractor không đọc thư mục nhãn.
-- Output thiếu key thì nhận default giống gold, theo EVAL_RULES mục 1.
-- Chưa gọi model thật trong v0.1 này.
+- The use case sees only `PredictionSource` and `Extraction`.
+- Changing the LLM adapter does not change `score_pairs`.
+- The extractor does not read the label folder.
+- An output missing a key gets the same default as gold, per EVAL_RULES section 1.
+- No real model is called in this v0.1.
 
-**Task.**
+**Tasks.**
 
-- Giữ `Extraction` tách khỏi `GoldLabel` để prediction xấu không bị `InvalidGoldLabel`.
+- Keep `Extraction` separate from `GoldLabel` so a bad prediction does not raise `InvalidGoldLabel`.
   Tests: `tests/domain/test_scoring.py::test_a_bad_prediction_is_scored_instead_of_rejected`
-- Adapter LLM đọc một `data/jobs/<job_id>.json` và trả `Extraction`.
-  Tests: (chưa có) `tests/adapters/test_llm_extractor.py::test_reads_saved_job_and_returns_extraction`
-- Domain và application không import SDK của nhà cung cấp model.
-  Tests: (chưa có) `tests/test_architecture.py::test_domain_and_application_do_not_import_an_llm_sdk`
-- Use case chỉ thấy `PredictionSource` và `Extraction`, không import adapter.
+- The LLM adapter reads one `data/jobs/<job_id>.json` and returns an `Extraction`.
+  Tests: (not yet) `tests/adapters/test_llm_extractor.py::test_reads_saved_job_and_returns_extraction`
+- Domain and application import no model provider's SDK.
+  Tests: (not yet) `tests/test_architecture.py::test_domain_and_application_do_not_import_an_llm_sdk`
+- The use case sees only `PredictionSource` and `Extraction`, and imports no adapter.
   Tests: `tests/test_architecture.py::test_application_does_not_import_adapters_or_pydantic`
-- `score_pairs` không import adapter, nên đổi adapter LLM không sửa hàm chấm.
+- `score_pairs` imports no adapter, so changing the LLM adapter does not change the scoring function.
   Tests: `tests/test_architecture.py::test_domain_imports_only_stdlib_and_domain`
-- Adapter extractor không đọc thư mục nhãn.
-  Tests: (chưa có) `tests/adapters/test_llm_extractor.py::test_extractor_does_not_read_the_label_directory`
-- Prediction thiếu key thì nhận default của `Extraction`.
-  Tests: (chưa có) `tests/domain/test_scoring.py::test_extraction_fills_missing_keys_from_defaults`
+- The extractor adapter does not read the label folder.
+  Tests: (not yet) `tests/adapters/test_llm_extractor.py::test_extractor_does_not_read_the_label_directory`
+- A prediction missing a key gets the default of `Extraction`.
+  Tests: (not yet) `tests/domain/test_scoring.py::test_extraction_fills_missing_keys_from_defaults`
 
-**Phụ thuộc.** JW-01 để có file tin. JW-02 để có luật chấm.
+**Depends on.** JW-01 for posting files. JW-02 for the scoring rules.
 
-**Tác dụng phụ.** Đọc `data/jobs/<job_id>.json`. Không ghi nhãn. (Updated 2027-01-01) Eval runs write `predictions/<job_id>.json`; see JW-02 and EVAL_RULES section 10.
+**Side effects.** Reads `data/jobs/<job_id>.json`. Writes no label. (Updated 2027-01-01) Eval runs write `predictions/<job_id>.json`; see JW-02 and EVAL_RULES section 10.
 
-**Người duyệt.** Không cho từng lần gọi port. Người duyệt nhãn ở JW-02, không duyệt từng token của model.
+**Reviewer.** None per port call. A person reviews labels in JW-02, not each token of the model.
 
-## JW-04 — Tóm tắt tin
+## JW-04: Summarize a posting
 
-**Mục tiêu.** Người đọc một đoạn ngắn của tin đã lưu trước khi xem điểm phù hợp và thư.
+**Goal.** A person reads a short paragraph about a saved posting before looking at the fit score and the letter.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- v0.1 chỉ kiểm dây nối: hàm tóm tắt nhận một tin đã lưu và trả một chuỗi, qua port, không gọi model trong domain.
+- v0.1 checks only the wiring: a summary function takes a saved posting and returns a string, through a port, without calling a model in domain.
 
-Tính trung thực (chỉ nói điều có trong text, không thêm lương, quyền lợi hay kỹ năng) kiểm bằng eval ở Tuần 4. v0.1 không có test cho việc đó.
+Faithfulness (say only what is in the text; add no salary, benefit, or skill) is checked by an eval in Week 4. v0.1 has no test for it.
 
-**Task.**
+**Tasks.**
 
-- Dây nối: port nhận tin đã lưu và trả một chuỗi. Domain không gọi model.
-  Tests: (chưa có) `tests/application/test_summarize_job.py::test_summary_port_returns_a_string_for_a_saved_job`
+- Wiring: a port takes a saved posting and returns a string. Domain calls no model.
+  Tests: (not yet) `tests/application/test_summarize_job.py::test_summary_port_returns_a_string_for_a_saved_job`
 
-**Phụ thuộc.** JW-01.
+**Depends on.** JW-01.
 
-**Tác dụng phụ.** Đọc tin đã lưu. Chưa chọn có ghi tóm tắt xuống đĩa hay không.
+**Side effects.** Reads the saved posting. Whether the summary is written to disk is not decided.
 
-**Người duyệt.** Người đọc tóm tắt trên JW-07 trước khi bấm "đã nộp". Không có bước duyệt riêng trước đó.
+**Reviewer.** A person reads the summary on JW-07 before pressing "submitted". There is no separate earlier step.
 
-## JW-05 — Chấm điểm phù hợp, kèm lý do
+## JW-05: Fit score with reasons
 
-**Mục tiêu.** Người thấy tin này hợp hồ sơ của mình đến đâu, và vì sao. Mỗi lý do truy được về tin hoặc về hồ sơ.
+**Goal.** A person sees how well the posting fits their profile, and why. Each reason can be traced to the posting or the profile.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Mỗi trích dẫn trong lý do là chuỗi con nguyên văn của text tin đã lưu.
-- Lý do không có trích dẫn thì bị từ chối.
+- Every quote in a reason is a verbatim substring of the saved posting text.
+- A reason without a quote is refused.
 
-**Task.**
+**Tasks.**
 
-- Trích dẫn phải nằm nguyên văn trong text tin.
-  Tests: (chưa có) `tests/domain/test_fit.py::test_reason_quote_is_a_verbatim_substring_of_the_job_text`
-- Từ chối lý do không có đoạn trích.
-  Tests: (chưa có) `tests/domain/test_fit.py::test_reason_without_a_quote_is_rejected`
+- A quote must appear verbatim in the posting text.
+  Tests: (not yet) `tests/domain/test_fit.py::test_reason_quote_is_a_verbatim_substring_of_the_job_text`
+- Refuse a reason without a quote.
+  Tests: (not yet) `tests/domain/test_fit.py::test_reason_without_a_quote_is_rejected`
 
-**Phụ thuộc.** JW-01 và JW-03. Hồ sơ chưa có thẻ lưu trữ riêng.
+**Depends on.** JW-01 and JW-03. The profile has no storage card of its own yet.
 
-**Tác dụng phụ.** Đọc tin và hồ sơ. Không ghi đơn.
+**Side effects.** Reads the posting and the profile. Writes no application.
 
-**Người duyệt.** Người xem lý do trên JW-07. Công thức điểm cần bạn chốt trước khi code. Xem Giả định.
+**Reviewer.** A person reads the reasons on JW-07. You need to settle the score formula before it is coded. See Assumptions.
 
-## JW-06 — Soạn thư, truy được về CV
+## JW-06: Draft a letter traceable to the CV
 
-**Mục tiêu.** Có một bản nháp thư xin việc. Mỗi câu nói về người dùng truy được về CV. Câu không có chỗ trong CV thì không được viết.
+**Goal.** A draft cover letter exists. Every sentence about the user can be traced to the CV. A sentence with no place in the CV is not written.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Thư là nháp. Không gửi đi.
-- Mỗi khẳng định về ứng viên có trích dẫn là chuỗi con nguyên văn của CV.
-- Không có CV thì không tạo thư.
-- Lưu nháp đi qua tool `jobwatch_save_draft`.
+- The letter is a draft. It is not sent.
+- Every claim about the candidate has a quote that is a verbatim substring of the CV.
+- Without a CV no letter is made.
+- Saving the draft goes through the tool `jobwatch_save_draft`.
 
-**Task.**
+**Tasks.**
 
-- Trích dẫn phải là chuỗi con nguyên văn của CV. Câu không có trích dẫn thì bị bỏ.
-  Tests: (chưa có) `tests/domain/test_letter.py::test_claim_quote_is_a_verbatim_substring_of_the_cv`
-- Không có CV thì không tạo thư.
-  Tests: (chưa có) `tests/domain/test_letter.py::test_letter_is_not_created_without_a_cv`
-- Lưu nháp không gửi ra ngoài.
-  Tests: (chưa có) `tests/application/test_save_letter.py::test_draft_is_stored_and_not_sent`
-- Lưu nháp gọi `jobwatch_save_draft`.
-  Tests: (chưa có) `tests/application/test_save_letter.py::test_draft_is_saved_through_jobwatch_save_draft`
+- A quote must be a verbatim substring of the CV. A sentence without a quote is dropped.
+  Tests: (not yet) `tests/domain/test_letter.py::test_claim_quote_is_a_verbatim_substring_of_the_cv`
+- Without a CV no letter is made.
+  Tests: (not yet) `tests/domain/test_letter.py::test_letter_is_not_created_without_a_cv`
+- Saving a draft sends nothing out.
+  Tests: (not yet) `tests/application/test_save_letter.py::test_draft_is_stored_and_not_sent`
+- Saving a draft calls `jobwatch_save_draft`.
+  Tests: (not yet) `tests/application/test_save_letter.py::test_draft_is_saved_through_jobwatch_save_draft`
 
-**Phụ thuộc.** JW-01, JW-09 (`jobwatch_save_draft`), JW-11. CV chưa có trong repo.
+**Depends on.** JW-01, JW-09 (`jobwatch_save_draft`), JW-11. There is no CV in the repo yet.
 
-**Tác dụng phụ.** Ghi nháp nội bộ. Không gọi mạng để gửi thư.
+**Side effects.** Writes an internal draft. No network call to send a letter.
 
-**Người duyệt.** Có. Người đọc thư trên JW-07 rồi mới được bấm JW-08.
+**Reviewer.** Yes. A person reads the letter on JW-07 before they may press JW-08.
 
-## JW-07 — Màn hình duyệt
+## JW-07: Review screen
 
-**Mục tiêu.** Một chỗ để người xem tin, tóm tắt, điểm phù hợp, lý do, và thư trước khi xác nhận đã nộp.
+**Goal.** One place to see the posting, summary, fit score, reasons, and letter before confirming it was submitted.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Màn hình hiện tin đã lưu, tóm tắt JW-04, lý do JW-05, và thư JW-06.
-- Nút JW-08 không bấm được trước khi màn hình này đã hiện cho đúng đơn đó.
+- The screen shows the saved posting, the JW-04 summary, the JW-05 reasons, and the JW-06 letter.
+- The JW-08 button cannot be pressed before this screen has been shown for that application.
 
-**Task.**
+**Tasks.**
 
-- Màn hình liệt kê tin đã lưu, tóm tắt, lý do phù hợp và thư.
-  Tests: (chưa có) `tests/adapters/test_review_screen.py::test_screen_lists_job_summary_fit_and_letter`
-- Nút JW-08 không bấm được trước khi màn hình hiện cho đúng đơn.
-  Tests: (chưa có) `tests/adapters/test_review_screen.py::test_submit_button_stays_off_until_the_review_screen_is_shown`
+- The screen lists the saved posting, summary, fit reasons, and letter.
+  Tests: (not yet) `tests/adapters/test_review_screen.py::test_screen_lists_job_summary_fit_and_letter`
+- The JW-08 button cannot be pressed before the screen was shown for the right application.
+  Tests: (not yet) `tests/adapters/test_review_screen.py::test_submit_button_stays_off_until_the_review_screen_is_shown`
 
-**Phụ thuộc.** JW-04, JW-05, JW-06.
+**Depends on.** JW-04, JW-05, JW-06.
 
-**Tác dụng phụ.** Chỉ đọc. Không đổi trạng thái đơn.
+**Side effects.** Read only. Does not change the application status.
 
-**Người duyệt.** Có. Đây là bước người đọc. Máy không tự xác nhận.
+**Reviewer.** Yes. This is the step where a person reads. The machine does not confirm by itself.
 
-## Điều 14 EU AI Act — 5 yêu cầu: điền ở Tuần 2 sau khi đọc văn bản gốc (A19)
+## EU AI Act Article 14, 5 requirements: filled in during Week 2 after reading the original text (A19)
 
-## JW-08 — Nút "đã nộp"
+## JW-08: "Submitted" button
 
-**Mục tiêu.** Người tự nộp đơn ở ngoài hệ thống, rồi bấm nút để ghi là đã nộp. Hệ thống không nộp hộ.
+**Goal.** The user applies outside the system, then presses a button to record that they did. The system does not apply for them.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- Bấm nút gọi `jobwatch_update_application` với `new_status=submitted`.
-- Không có lệnh gọi nào khác chuyển đơn sang `submitted`.
-- Chưa bấm nút thì trạng thái không thành `submitted`.
-- Cùng thao tác không gửi thư ra ngoài.
+- Pressing the button calls `jobwatch_update_application` with `new_status=submitted`.
+- No other call moves an application to `submitted`.
+- Without pressing it, the status does not become `submitted`.
+- The same action sends no letter out.
 
-**Task.**
+**Tasks.**
 
-- Bấm nút gọi `jobwatch_update_application` với `new_status=submitted`.
-  Tests: (chưa có) `tests/application/test_mark_submitted.py::test_button_calls_update_application_with_submitted`
-- Lời gọi không phải nút không đặt `submitted`.
-  Tests: (chưa có) `tests/application/test_mark_submitted.py::test_submitted_requires_the_button`
-- Chưa bấm nút thì trạng thái không thành `submitted`.
-  Tests: (chưa có) `tests/application/test_mark_submitted.py::test_status_stays_unsubmitted_until_the_button`
-- Cùng thao tác không gửi thư ra ngoài.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_submitted_does_not_send_out`
+- Pressing the button calls `jobwatch_update_application` with `new_status=submitted`.
+  Tests: (not yet) `tests/application/test_mark_submitted.py::test_button_calls_update_application_with_submitted`
+- A call that is not the button does not set `submitted`.
+  Tests: (not yet) `tests/application/test_mark_submitted.py::test_submitted_requires_the_button`
+- Without pressing the button the status does not become `submitted`.
+  Tests: (not yet) `tests/application/test_mark_submitted.py::test_status_stays_unsubmitted_until_the_button`
+- The same action sends no letter out.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_submitted_does_not_send_out`
 
-**Phụ thuộc.** JW-07, JW-09 (`jobwatch_update_application`), JW-10, JW-11.
+**Depends on.** JW-07, JW-09 (`jobwatch_update_application`), JW-10, JW-11.
 
-**Tác dụng phụ.** Ghi trạng thái đơn. Ghi audit log. Không gửi mạng.
+**Side effects.** Writes the application status. Writes the audit log. No network.
 
-**Người duyệt.** Có. Nút là hành động của người.
+**Reviewer.** Yes. The button is a person's action.
 
-## JW-09 — Năm tool MCP
+## JW-09: Five MCP tools
 
-**Mục tiêu.** Agent làm việc với tin, hồ sơ, nháp và trạng thái đơn qua đúng năm tool đã đặt tên. Không thêm tool thứ sáu trong v0.1.
+**Goal.** An agent works with postings, profile, drafts, and application status through exactly the five named tools. No sixth tool in v0.1.
 
-Tên dưới đây lấy nguyên từ bảng trong `docs/MCP_TOOLS_v0.1.md`.
+The names below are taken from the table in `docs/MCP_TOOLS_v0.1.md`.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- `jobwatch_search_jobs`: chỉ đọc. Tham số `query`, `location` tùy chọn, `language` là `fi` hoặc `en` và tùy chọn, `limit` mặc định 10, `response_format` là `concise` hoặc `detailed` và mặc định `concise`. Bản concise trả `job_id`, tiêu đề, công ty, địa điểm, ngày đăng. Không trả toàn văn. Quá nhiều kết quả thì trả `limit` dòng và nhắc thu hẹp bằng `location` hoặc `language`.
-- `jobwatch_get_job`: chỉ đọc. Tham số `job_id`, `response_format`. Trả tiêu đề, công ty, yêu cầu, hạn nộp, ngôn ngữ, link gốc. `job_id` sai thì báo không tồn tại và gợi ý `jobwatch_search_jobs`.
-- `jobwatch_get_profile`: chỉ đọc. Tham số `sections` tùy chọn và `response_format`. Không nhận `user_id` từ agent. Trả hồ sơ của user đang đăng nhập.
-- `jobwatch_save_draft`: ghi nội bộ, đảo ngược được. Tham số `job_id`, `draft_text`, `idempotency_key`. Không gửi ra ngoài. Trả `draft_id`, trạng thái, thời điểm lưu.
-- `jobwatch_update_application`: ghi trạng thái. Tham số `application_id`, `new_status` (`draft`, `submitted`, `interview`, `rejected`, `offer`), `idempotency_key`. `submitted` chỉ sau JW-08. Trạng thái lạ thì liệt kê các giá trị hợp lệ.
+- `jobwatch_search_jobs`: read only. Parameters `query`, optional `location`, optional `language` `fi` or `en`, `limit` default 10, `response_format` `concise` or `detailed`, default `concise`. Concise returns `job_id`, title, company, location, publication date. No full text. With too many results, return `limit` rows and suggest narrowing with `location` or `language`.
+- `jobwatch_get_job`: read only. Parameters `job_id`, `response_format`. Returns title, company, requirements, deadline, language, original link. A wrong `job_id` says it does not exist and suggests `jobwatch_search_jobs`.
+- `jobwatch_get_profile`: read only. Optional `sections` and `response_format`. Accepts no `user_id` from the agent. Returns the signed-in user's profile.
+- `jobwatch_save_draft`: internal, reversible write. Parameters `job_id`, `draft_text`, `idempotency_key`. Sends nothing out. Returns `draft_id`, status, time saved.
+- `jobwatch_update_application`: writes a status. Parameters `application_id`, `new_status` (`draft`, `submitted`, `interview`, `rejected`, `offer`), `idempotency_key`. `submitted` only after JW-08. An unknown status lists the valid values.
 
-**Task.**
+**Tasks.**
 
-- Đăng ký đúng năm tên tool, không tên khác.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_tool_names_match_the_v01_table`
-- `jobwatch_search_jobs` không trả toàn văn. Quá `limit` thì cắt và nhắc thu hẹp.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_search_jobs_concise_omits_the_full_text`; (chưa có) `tests/adapters/test_mcp_tools.py::test_search_jobs_truncates_and_suggests_a_narrower_query`
-- `jobwatch_get_job` trả tiêu đề, công ty, yêu cầu, hạn nộp, ngôn ngữ và link gốc.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_job_returns_the_listed_fields`
-- `jobwatch_get_job` với `job_id` sai thì báo không có và gợi ý `jobwatch_search_jobs`.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_job_unknown_id_suggests_search`
-- Ba tool chỉ đọc không ghi file.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_read_tools_do_not_write`
-- `jobwatch_get_profile` bỏ qua `user_id` nếu agent gửi kèm, và trả hồ sơ user đang đăng nhập.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_get_profile_ignores_a_supplied_user_id`; (chưa có) `tests/adapters/test_mcp_tools.py::test_get_profile_returns_the_signed_in_user`
-- `jobwatch_save_draft` không gửi ra ngoài, và trả `draft_id`, trạng thái, thời điểm lưu.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_save_draft_does_not_send`; (chưa có) `tests/adapters/test_mcp_tools.py::test_save_draft_returns_id_status_and_time`
-- `jobwatch_update_application` từ chối status lạ và liệt kê status hợp lệ. `submitted` chỉ sau JW-08.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_update_application_lists_valid_statuses`; (chưa có) `tests/adapters/test_mcp_tools.py::test_update_application_rejects_submitted_without_the_button`
+- Register exactly the five tool names, no others.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_tool_names_match_the_v01_table`
+- `jobwatch_search_jobs` returns no full text. Over `limit` it truncates and suggests narrowing.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_search_jobs_concise_omits_the_full_text`; (not yet) `tests/adapters/test_mcp_tools.py::test_search_jobs_truncates_and_suggests_a_narrower_query`
+- `jobwatch_get_job` returns title, company, requirements, deadline, language, and original link.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_get_job_returns_the_listed_fields`
+- `jobwatch_get_job` with a wrong `job_id` says there is none and suggests `jobwatch_search_jobs`.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_get_job_unknown_id_suggests_search`
+- The three read tools write no file.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_read_tools_do_not_write`
+- `jobwatch_get_profile` ignores a `user_id` if the agent sends one, and returns the signed-in user's profile.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_get_profile_ignores_a_supplied_user_id`; (not yet) `tests/adapters/test_mcp_tools.py::test_get_profile_returns_the_signed_in_user`
+- `jobwatch_save_draft` sends nothing out, and returns `draft_id`, status, and time saved.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_save_draft_does_not_send`; (not yet) `tests/adapters/test_mcp_tools.py::test_save_draft_returns_id_status_and_time`
+- `jobwatch_update_application` refuses an unknown status and lists the valid ones. `submitted` only after JW-08.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_update_application_lists_valid_statuses`; (not yet) `tests/adapters/test_mcp_tools.py::test_update_application_rejects_submitted_without_the_button`
 
-**Phụ thuộc.** JW-01 cho tin. JW-06 cho nháp. JW-08 cho `submitted`. Hồ sơ cho `jobwatch_get_profile` chưa có trong repo.
+**Depends on.** JW-01 for postings. JW-06 for drafts. JW-08 for `submitted`. There is no profile for `jobwatch_get_profile` in the repo yet.
 
-**Tác dụng phụ.** Ba tool đầu chỉ đọc. `jobwatch_save_draft` ghi nháp. `jobwatch_update_application` ghi trạng thái. Không tool nào gửi ra ngoài.
+**Side effects.** The first three tools only read. `jobwatch_save_draft` writes a draft. `jobwatch_update_application` writes a status. No tool sends anything out.
 
-**Người duyệt.** Có khi `new_status` là `submitted` (JW-08). Các tool đọc không cần người duyệt từng lần gọi.
+**Reviewer.** Yes when `new_status` is `submitted` (JW-08). Read tools need no reviewer per call.
 
-## JW-10 — Audit log
+## JW-10: Audit log
 
-**Mục tiêu.** Mỗi lần đổi trạng thái đơn còn một dòng: ai, lúc nào, từ trạng thái nào, sang trạng thái nào.
+**Goal.** Each change of application status leaves one line: who, when, from which status, to which status.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- `jobwatch_update_application` ghi một dòng audit khi trạng thái đổi.
-- Dòng audit có bốn mục: ai, lúc nào, trạng thái cũ, trạng thái mới.
-- Không xóa dòng audit trong v0.1.
+- `jobwatch_update_application` writes one audit line when the status changes.
+- The line has four items: who, when, old status, new status.
+- Audit lines are not deleted in v0.1.
 
-**Task.**
+**Tasks.**
 
-- Ghi một dòng khi đổi trạng thái.
-  Tests: (chưa có) `tests/application/test_audit_log.py::test_status_change_appends_who_when_from_to`
-- Dòng audit có bốn mục: ai, lúc nào, trạng thái cũ, trạng thái mới.
-  Tests: (chưa có) `tests/application/test_audit_log.py::test_status_change_appends_who_when_from_to`
-- Gọi lặp cùng idempotency key không thêm dòng audit thứ hai.
-  Tests: (chưa có) `tests/application/test_audit_log.py::test_same_idempotency_key_does_not_append_again`
-- Không xóa dòng audit trong v0.1.
-  Tests: (chưa có) `tests/application/test_audit_log.py::test_audit_rows_are_not_deleted`
+- Write one line on a status change.
+  Tests: (not yet) `tests/application/test_audit_log.py::test_status_change_appends_who_when_from_to`
+- The audit line has four items: who, when, old status, new status.
+  Tests: (not yet) `tests/application/test_audit_log.py::test_status_change_appends_who_when_from_to`
+- A repeated call with the same idempotency key adds no second audit line.
+  Tests: (not yet) `tests/application/test_audit_log.py::test_same_idempotency_key_does_not_append_again`
+- Audit lines are not deleted in v0.1.
+  Tests: (not yet) `tests/application/test_audit_log.py::test_audit_rows_are_not_deleted`
 
-**Phụ thuộc.** JW-09, JW-11.
+**Depends on.** JW-09, JW-11.
 
-**Tác dụng phụ.** Ghi thêm vào nhật ký. Không gửi ra ngoài.
+**Side effects.** Appends to a log. Sends nothing out.
 
-**Người duyệt.** Không cho từng dòng log. Người duyệt việc nộp ở JW-08. Log chỉ ghi lại việc đó.
+**Reviewer.** None per log line. A person approves the submission in JW-08. The log only records it.
 
-`docs/MCP_TOOLS_v0.1.md` câu checklist nói mọi tool ghi đều có audit log. Phần chi tiết chỉ mô tả audit cho `jobwatch_update_application`. Cách spec đang ghi: xem Giả định.
+The checklist sentence in `docs/MCP_TOOLS_v0.1.md` says every write tool has an audit log. The detailed part describes auditing only for `jobwatch_update_application`. How the spec records it: see Assumptions.
 
-## JW-11 — Idempotency key cho tool ghi
+## JW-11: Idempotency key for write tools
 
-**Mục tiêu.** Gọi lại một tool ghi với cùng key không tạo thêm bản ghi.
+**Goal.** Calling a write tool again with the same key creates no further record.
 
-**Tiêu chí chấp nhận.**
+**Acceptance criteria.**
 
-- `jobwatch_save_draft` và `jobwatch_update_application` đều bắt buộc `idempotency_key`.
-- Cùng key và cùng nội dung thì trả lại kết quả lần đầu, không tạo nháp thứ hai, không đổi trạng thái lần thứ hai.
-- Ba tool chỉ đọc không có key này.
+- `jobwatch_save_draft` and `jobwatch_update_application` both require `idempotency_key`.
+- The same key with the same content returns the first result; no second draft and no second status change.
+- The three read tools have no such key.
 
-**Task.**
+**Tasks.**
 
-- Từ chối lời gọi tool ghi khi thiếu key.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_write_tool_requires_an_idempotency_key`
-- Cùng key không tạo nháp thứ hai.
-  Tests: (chưa có) `tests/application/test_idempotency.py::test_same_key_returns_the_first_draft`
-- Cùng key không ghi hai lần chuyển trạng thái.
-  Tests: (chưa có) `tests/application/test_idempotency.py::test_same_key_does_not_apply_status_twice`
-- Ba tool chỉ đọc không nhận `idempotency_key`.
-  Tests: (chưa có) `tests/adapters/test_mcp_tools.py::test_read_tools_do_not_take_an_idempotency_key`
+- Refuse a write tool call without a key.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_write_tool_requires_an_idempotency_key`
+- The same key creates no second draft.
+  Tests: (not yet) `tests/application/test_idempotency.py::test_same_key_returns_the_first_draft`
+- The same key does not apply a status change twice.
+  Tests: (not yet) `tests/application/test_idempotency.py::test_same_key_does_not_apply_status_twice`
+- The three read tools do not take `idempotency_key`.
+  Tests: (not yet) `tests/adapters/test_mcp_tools.py::test_read_tools_do_not_take_an_idempotency_key`
 
-**Phụ thuộc.** JW-09.
+**Depends on.** JW-09.
 
-**Tác dụng phụ.** Đọc key đã lưu. Lần đầu thì ghi nháp hoặc ghi trạng thái. Lần sau với cùng key thì không ghi thêm.
+**Side effects.** Reads the stored keys. The first time, writes a draft or a status. Later with the same key, writes nothing more.
 
-**Người duyệt.** Không. Key là việc của máy. Người vẫn phải bấm JW-08 cho lần `submitted` đầu tiên.
+**Reviewer.** None. The key is the machine's job. A person still has to press JW-08 for the first `submitted`.
 
-Lưu tin JW-01 đã có "chạy lại không tạo file thứ hai", nhưng đó là so `job_id`, không phải key của MCP. Test đó không chứng minh thẻ này.
+JW-01 already has "running again does not create a second file", but that compares `job_id`, not an MCP key. That test does not prove this card.
 
 ---
 
-## Giả định
+## Assumptions
 
-[CẦN MÌNH QUYẾT] Phụ thuộc vòng: JW-06 và JW-08 phụ thuộc JW-09, còn JW-09 lại ghi phụ thuộc JW-06 và JW-08.
+[I NEED TO DECIDE] Circular dependency: JW-06 and JW-08 depend on JW-09, while JW-09 says it depends on JW-06 and JW-08.
 
-- Phương án A: tách JW-09 thành tool đọc và tool ghi. Thư và nút nộp chỉ phụ thuộc phần ghi. Phần ghi không phụ thuộc thư.
-- Phương án B: giữ một thẻ JW-09. Phụ thuộc chỉ một chiều: JW-06 và JW-08 phụ thuộc JW-09. Xoá chiều ngược.
-- Gợi ý: A. Tool đọc không cần thư. Tool ghi không được chờ chính thư mà nó lưu.
+- Option A: split JW-09 into read tools and write tools. The letter and the submit button depend only on the write part. The write part does not depend on the letter.
+- Option B: keep one JW-09 card. Dependency in one direction only: JW-06 and JW-08 depend on JW-09. Delete the reverse.
+- Suggestion: A. Read tools need no letter. A write tool must not wait for the very letter it saves.
 
-[CẦN MÌNH QUYẾT] Chưa thẻ nào nói thực thể đơn ứng tuyển (`application`): ai tạo, lúc nào, lưu ở đâu. JW-08 và `jobwatch_update_application` đã dùng `application_id`.
+[I NEED TO DECIDE] No card says what the application entity (`application`) is: who creates it, when, and where it is stored. JW-08 and `jobwatch_update_application` already use `application_id`.
 
-- Phương án A: thêm một thẻ. Hệ thống tạo đơn lúc lưu nháp lần đầu. Lưu một file JSON riêng, không ghi vào file tin.
-- Phương án B: để đơn ngoài phạm vi v0.1. JW-08 chưa code được cho đến khi có thẻ đó.
-- Gợi ý: A. Không có chỗ sinh `application_id` thì nút nộp không có id để gửi.
+- Option A: add a card. The system creates the application when a draft is first saved. It is its own JSON file, not written into the posting file.
+- Option B: leave applications out of v0.1. JW-08 cannot be coded until that card exists.
+- Suggestion: A. With nowhere to create `application_id`, the submit button has no id to send.
 
-[CẦN MÌNH QUYẾT] Hồ sơ và CV chưa có trong repo. JW-05 và JW-06 cần dữ liệu đó.
+[I NEED TO DECIDE] The repo has no profile or CV yet. JW-05 and JW-06 need that data.
 
-- Phương án A: thêm một thẻ nạp và lưu hồ sơ. JW-05 và JW-06 phụ thuộc thẻ đó.
-- Phương án B: ghi hồ sơ/CV ngoài phạm vi v0.1. Hai thẻ đó chỉ là hợp đồng, chưa code trong v0.1.
-- Gợi ý: B cho code tuần này, vì nguồn tài liệu chưa mô tả hồ sơ. A nếu bạn muốn thư truy được về CV ngay trong v0.1.
+- Option A: add a card that loads and stores the profile. JW-05 and JW-06 depend on it.
+- Option B: declare profile and CV out of scope for v0.1. Those two cards are only contracts, not coded in v0.1.
+- Suggestion: B for this week's code, because the source documents do not describe the profile. A if you want a letter traceable to the CV already in v0.1.
 
-[CẦN MÌNH QUYẾT] Cách ép "chỉ nút JW-08 mới đặt `submitted`" trong `jobwatch_update_application`. Spec chưa chọn cơ chế.
+[I NEED TO DECIDE] How to enforce "only the JW-08 button sets `submitted`" in `jobwatch_update_application`. The spec has not chosen a mechanism.
 
-- Phương án A: tool nhận thêm một cờ xác nhận. `submitted` bị từ chối khi cờ sai. Chỉ nút gửi cờ đúng.
-- Phương án B: tool từ chối `new_status=submitted`. Chỉ một hàm của nút JW-08 được đặt trạng thái đó.
-- Gợi ý: B. Agent không gửi được cờ giả qua tool.
+- Option A: the tool takes an extra confirmation flag. `submitted` is refused when the flag is wrong. Only the button sends the right flag.
+- Option B: the tool refuses `new_status=submitted`. Only one function of the JW-08 button may set that status.
+- Suggestion: B. An agent cannot send a fake flag through the tool.
 
-[CẦN MÌNH QUYẾT] Cùng `idempotency_key` nhưng nội dung khác lần đầu. JW-11 chỉ nói cùng key và cùng nội dung.
+[I NEED TO DECIDE] The same `idempotency_key` with content that differs from the first time. JW-11 only speaks of the same key and the same content.
 
-- Phương án A: trả lỗi, không ghi nội dung mới.
-- Phương án B: trả kết quả cũ và bỏ nội dung mới.
-- Gợi ý: A. Trả kết quả cũ dễ che một lần gọi nhầm.
+- Option A: return an error and write the new content nowhere.
+- Option B: return the old result and drop the new content.
+- Suggestion: A. Returning the old result easily hides a mistaken call.
 
-[CẦN MÌNH QUYẾT] Cột "ai" trong audit log. v0.1 chưa có đăng nhập.
+[I NEED TO DECIDE] The "who" column of the audit log. v0.1 has no login.
 
-- Phương án A: ghi chuỗi cố định `local-user` cho đến khi có đăng nhập.
-- Phương án B: để trống cột "ai". Test v0.1 chỉ kiểm lúc nào, từ trạng thái nào, sang trạng thái nào.
-- Gợi ý: B. Không bịa tên người dùng.
+- Option A: write the fixed string `local-user` until there is a login.
+- Option B: leave "who" empty. v0.1 tests check only when, from which status, to which status.
+- Suggestion: B. Do not invent a user name.
 
-[CẦN MÌNH QUYẾT] Thứ tự thẻ là JW-01 đến JW-08, rồi JW-09, JW-10, JW-11 gắn với thư và nút nộp. JW-09 không chặn JW-01 hay JW-02.
+[I NEED TO DECIDE] The card order is JW-01 to JW-08, then JW-09, JW-10, JW-11 tied to the letter and the submit button. JW-09 does not block JW-01 or JW-02.
 
-[CẦN MÌNH QUYẾT] Các thẻ chưa có code vẫn nằm trong spec v0.1. Chúng chưa được code trong ngày này. Ngoài phạm vi code hôm nay: LLM thật, tóm tắt, điểm phù hợp, thư, màn hình, nút nộp, MCP.
+[I NEED TO DECIDE] Cards without code remain in spec v0.1. They are not coded on this day. Out of today's code scope: real LLM, summary, fit score, letter, screen, submit button, MCP.
 
-[CẦN MÌNH QUYẾT] Checklist MCP nói mọi tool ghi có audit log. Chi tiết tool chỉ kể audit cho `jobwatch_update_application`. JW-10 chỉ bắt audit cho tool đó. `jobwatch_save_draft` chưa bị buộc audit. Nếu bạn muốn cả nháp cũng ghi audit, JW-10 phải thêm task.
+[I NEED TO DECIDE] The MCP checklist says every write tool has an audit log. The tool details mention auditing only for `jobwatch_update_application`. JW-10 requires auditing only for that tool. `jobwatch_save_draft` is not yet required to audit. If you want drafts audited too, JW-10 needs another task.
 
-[CẦN MÌNH QUYẾT] `jobwatch_search_jobs` chỉ có `language` `fi` hoặc `en`, đúng bảng MCP. Tin trong code còn nhận `sv`. Spec không thêm `sv` vào tool.
+[I NEED TO DECIDE] `jobwatch_search_jobs` has `language` `fi` or `en` only, as in the MCP table. Postings in the code also accept `sv`. The spec does not add `sv` to the tool.
 
-[CẦN MÌNH QUYẾT] Mốc dữ liệu tuần 1 trong lời bạn là khoảng 45 tin trong `data/jobs/`. `docs/LABELING.md` nói bộ khoảng 100 nhãn. Spec không đổi 45 thành 100 và không đổi 100 thành 45.
+[I NEED TO DECIDE] The week 1 data target in your words is about 45 postings in `data/jobs/`. `docs/LABELING.md` speaks of a set of about 100 labels. The spec does not change 45 to 100 or 100 to 45.
 
-[CẦN MÌNH QUYẾT] Điểm phù hợp chưa có công thức. JW-05 chỉ buộc lý do có chỗ trích. Không chọn thang điểm.
+[I NEED TO DECIDE] The fit score has no formula yet. JW-05 only requires reasons to have a quoted place. No scale is chosen.
 
-[CẦN MÌNH QUYẾT] JW-04 chưa có độ dài và ngôn ngữ của tóm tắt trong tài liệu nguồn. Spec không chọn số câu. Không có nguồn tài liệu nào khác cho độ dài hay ngôn ngữ.
+[I NEED TO DECIDE] The source documents give no length or language for the JW-04 summary. The spec chooses no number of sentences. No other source covers length or language.
 
-Giả định không đổi phạm vi thẻ:
+Assumptions that do not change the scope of any card:
 
-- Không có draft mới trong yêu cầu ngày 5, nên không chạy lệnh lưu tin và không tạo file JSON.
-- Hồ sơ và CV không có trong repo. JW-05 và JW-06 không nêu tên trường CV.
-- Bước 15 và 16 của BPMN được ghi là đã có code trong JW-02. File HTML của BPMN không bị sửa hôm nay.
-- `test_second_run_is_idempotent` thuộc JW-01. Nó không thay cho JW-11.
-- Nhãn ví dụ ở `examples/labels/` không được tính là nhãn thật trong `data/labels/`.
+- There was no new draft in the Day 5 request, so the save command was not run and no JSON file was created.
+- The repo holds no profile or CV. JW-05 and JW-06 name no CV fields.
+- BPMN steps 15 and 16 are recorded as coded in JW-02. The BPMN HTML file was not edited today.
+- `test_second_run_is_idempotent` belongs to JW-01. It does not stand in for JW-11.
+- The example labels in `examples/labels/` do not count as real labels in `data/labels/`.
 
-## Câu hỏi
+## Questions
 
-- Điểm phù hợp tính bằng gì, và thang nào?
-- Tóm tắt dài mấy câu, viết theo `language` của tin hay theo ngôn ngữ của người dùng?
-- `sv` có được đưa vào `jobwatch_search_jobs` không?
-- `jobwatch_save_draft` có ghi audit log không?
-- Mốc tuần này là khoảng 45 tin đã lưu, hay khoảng 100 nhãn?
-- Màn hình duyệt là trang web hay chỉ là lệnh in ra terminal?
-- Thư nháp lưu ở đâu: cùng JSON với đơn, hay file riêng?
+- What is the fit score computed from, and on what scale?
+- How many sentences is the summary, and is it in the posting's `language` or the user's?
+- Should `sv` be added to `jobwatch_search_jobs`?
+- Does `jobwatch_save_draft` write an audit log?
+- Is this week's target about 45 saved postings, or about 100 labels?
+- Is the review screen a web page or only a command that prints to the terminal?
+- Where is the draft letter stored: in the same JSON as the application, or a separate file?

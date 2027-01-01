@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jobwatch v0.1 – BPMN nháp</title>
+<title>Jobwatch v0.1 – BPMN draft</title>
 <style>
 :root{
   --bg:#f7f7f5;--panel:#ffffff;--ink:#1d1d1f;--ink2:#5b5b63;--line:#d6d6dc;
@@ -59,7 +59,7 @@ svg text{fill:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,s
 .assoc.uns-line{stroke:var(--uns-s)}
 .mk{fill:var(--ink)} .mko{fill:none;stroke:var(--ink2);stroke-width:1.4}
 .ico{color:var(--ink)}
-/* Bảng */
+/* Table */
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:top}
 th{font-size:12.5px;color:var(--ink2);font-weight:600;background:var(--strip)}
@@ -77,13 +77,13 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
 </head>
 <body>
 <main>
-  <h1>Jobwatch v0.1 – sơ đồ BPMN (bản nháp)</h1>
-  <p class="sub">Dựng từ báo cáo recon của Cursor trên repo <code>jobwatch_intake</code> (5 commit, 48 test passed), ngày 26/11/2026. Luồng có thứ tự cố định, không có thành phần tự quyết bước tiếp theo, nên đây là <b>workflow</b>. Đường dẫn file tính từ <code>src/jobwatch_intake/</code>, trừ khi ghi khác.</p>
+  <h1>Jobwatch v0.1 – BPMN diagram (draft)</h1>
+  <p class="sub">Built from a Cursor survey report on the repo <code>jobwatch_intake</code> (5 commits, 48 tests passed), 2026-11-26. The order of the flow is fixed and nothing decides the next step by itself, so this is a <b>workflow</b>. File paths are relative to <code>src/jobwatch_intake/</code>, unless said otherwise. Translated from Vietnamese.</p>
 
   <div class="legend">
-    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="done"/></svg>ĐÃ CÓ TRONG CODE</span>
-    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="plan"/></svg>DỰ KIẾN CHO V0.1</span>
-    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="unsure"/></svg>KHÔNG CHẮC</span>
+    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="done"/></svg>IN THE CODE</span>
+    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="plan"/></svg>PLANNED FOR V0.1</span>
+    <span><svg width="34" height="20"><rect x="2" y="2" width="30" height="16" rx="4" class="unsure"/></svg>NOT CERTAIN</span>
     <span><svg width="22" height="22"><circle cx="11" cy="11" r="8" class="ev ev-start"/></svg>Start event</span>
     <span><svg width="22" height="22"><circle cx="11" cy="11" r="8" class="ev" style="stroke-width:3"/></svg>End event</span>
     <span><svg width="20" height="20" class="ico"><use href="#i-user" x="2" y="2" width="16" height="16"/></svg>User task</span>
@@ -95,12 +95,12 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
   </div>
 
   <div class="toolbar">
-    <button id="fitBtn" type="button">Vừa khung / 100%</button>
-    <button id="themeBtn" type="button">Đổi sáng / tối</button>
+    <button id="fitBtn" type="button">Fit / 100%</button>
+    <button id="themeBtn" type="button">Light / dark</button>
   </div>
 
   <div class="scroll">
-<svg id="bpmn" viewBox="0 0 2160 790" width="2160" height="790" role="img" aria-label="Sơ đồ BPMN luồng Jobwatch v0.1, 4 lane">
+<svg id="bpmn" viewBox="0 0 2160 790" width="2160" height="790" role="img" aria-label="BPMN diagram of the Jobwatch v0.1 flow, 4 lanes">
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
     <marker id="arrOpen" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1,1 L10,5 L1,9" class="mko"/></marker>
@@ -118,8 +118,8 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
   <rect x="0" y="0" width="2160" height="780" class="frame"/>
   <path d="M30,0 V780 M60,0 V780 M30,190 H2160 M30,460 H2160 M30,620 H2160" class="frame"/>
   <text transform="translate(19,390) rotate(-90)" text-anchor="middle" class="lane-title">Jobwatch v0.1 (workflow)</text>
-  <text transform="translate(49,95) rotate(-90)" text-anchor="middle" class="lane-title">Người dùng</text>
-  <text transform="translate(49,325) rotate(-90)" text-anchor="middle" class="lane-title">Hệ thống intake</text>
+  <text transform="translate(49,95) rotate(-90)" text-anchor="middle" class="lane-title">User</text>
+  <text transform="translate(49,325) rotate(-90)" text-anchor="middle" class="lane-title">Intake system</text>
   <text transform="translate(49,540) rotate(-90)" text-anchor="middle" class="lane-title">Extractor</text>
   <text transform="translate(49,700) rotate(-90)" text-anchor="middle" class="lane-title">Eval</text>
 
@@ -148,17 +148,17 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
   <path d="M2055,700 H2077" class="seq" marker-end="url(#arr)"/>
 
   <!-- Flow labels -->
-  <text x="527" y="362" class="fl">Không</text>
-  <text x="556" y="292" text-anchor="middle" class="fl">Có</text>
-  <text x="757" y="362" class="fl">Không</text>
-  <text x="786" y="292" text-anchor="middle" class="fl">Có</text>
-  <text x="997" y="362" class="fl">Không</text>
-  <text x="1050" y="292" text-anchor="middle" class="fl">Có</text>
-  <text x="1117" y="362" class="fl">Có</text>
-  <text x="1151" y="292" text-anchor="middle" class="fl">Không</text>
+  <text x="527" y="362" class="fl">No</text>
+  <text x="556" y="292" text-anchor="middle" class="fl">Yes</text>
+  <text x="757" y="362" class="fl">No</text>
+  <text x="786" y="292" text-anchor="middle" class="fl">Yes</text>
+  <text x="997" y="362" class="fl">No</text>
+  <text x="1050" y="292" text-anchor="middle" class="fl">Yes</text>
+  <text x="1117" y="362" class="fl">Yes</text>
+  <text x="1151" y="292" text-anchor="middle" class="fl">No</text>
   <text x="1338" y="292" text-anchor="middle" class="fl">Saved</text>
-  <text x="1548" y="18" text-anchor="middle" class="fl">Không → sửa nhãn (InvalidGoldLabel)</text>
-  <text x="1752" y="292" text-anchor="middle" class="fl">Có</text>
+  <text x="1548" y="18" text-anchor="middle" class="fl">No → fix the label (InvalidGoldLabel)</text>
+  <text x="1752" y="292" text-anchor="middle" class="fl">Yes</text>
 
   <!-- Data associations -->
   <path d="M235,110 V125" class="assoc" marker-end="url(#arrOpen)"/>
@@ -167,22 +167,22 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
   <path d="M1420,110 V146 H1455" class="assoc" marker-end="url(#arrOpen)"/>
   <path d="M1505,146 H1545 V270" class="assoc" marker-end="url(#arrOpen)"/>
   <path d="M1235,415 V540 H1745" class="assoc uns-line" marker-end="url(#arrOpen)"/>
-  <text x="1300" y="532" class="sm uns-t">đọc data/jobs? (báo cáo chưa xác nhận)</text>
+  <text x="1300" y="532" class="sm uns-t">reads data/jobs? (report not confirmed)</text>
   <path d="M1875,540 H1910" class="assoc" marker-end="url(#arrOpen)"/>
   <path d="M1935,565 L1862,668" class="assoc" marker-end="url(#arrOpen)"/>
   <path d="M1710,700 H1745" class="assoc" marker-end="url(#arrOpen)"/>
 
-  <!-- Lane: Người dùng -->
+  <!-- Lane: User -->
   <circle cx="120" cy="80" r="18" class="ev ev-start"/>
-  <text x="120" y="118" text-anchor="middle" class="sm">Có tin cần lưu</text>
+  <text x="120" y="118" text-anchor="middle" class="sm">A posting to save</text>
 
   <rect x="170" y="50" width="130" height="60" rx="10" class="done"/>
   <use href="#i-user" x="176" y="55" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="235" y="76">Soạn file draft</tspan><tspan x="235" y="91" class="code">key: value + ---</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="235" y="76">Write draft file</tspan><tspan x="235" y="91" class="code">key: value + ---</tspan></text>
 
   <rect x="340" y="50" width="130" height="60" rx="10" class="done"/>
   <use href="#i-user" x="346" y="55" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="405" y="76">Chạy CLI</tspan><tspan x="405" y="91" class="code">jobwatch_intake</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="405" y="76">Run the CLI</tspan><tspan x="405" y="91" class="code">jobwatch_intake</tspan></text>
 
   <path d="M210,131 V159 A25,6 0 0 0 260,159 V131" class="done"/>
   <ellipse cx="235" cy="131" rx="25" ry="6" class="done"/>
@@ -191,52 +191,52 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
 
   <rect x="1310" y="50" width="130" height="60" rx="10" class="plan"/>
   <use href="#i-user" x="1316" y="55" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1375" y="76">Gán nhãn vàng</tspan><tspan x="1375" y="91">bằng tay</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1375" y="76">Make gold labels</tspan><tspan x="1375" y="91">by hand</tspan></text>
 
   <path d="M1455,131 V161 A25,6 0 0 0 1505,161 V131" class="plan"/>
   <ellipse cx="1480" cy="131" rx="25" ry="6" class="plan"/>
   <text x="1480" y="182" text-anchor="middle" class="sm code">data/labels/*.json</text>
 
-  <!-- Lane: Hệ thống intake -->
+  <!-- Lane: Intake system -->
   <rect x="340" y="270" width="130" height="60" rx="10" class="done"/>
   <use href="#i-svc" x="346" y="275" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="405" y="296">Đọc draft</tspan><tspan x="405" y="311" class="code">read_draft()</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="405" y="296">Read draft</tspan><tspan x="405" y="311" class="code">read_draft()</tspan></text>
 
   <polygon points="520,278 542,300 520,322 498,300" class="done"/>
   <path d="M512,292 L528,308 M528,292 L512,308" class="gx"/>
-  <text x="520" y="262" text-anchor="middle" class="lbl">Đọc được?</text>
+  <text x="520" y="262" text-anchor="middle" class="lbl">Readable?</text>
   <circle cx="520" cy="410" r="18" class="ev ev-end"/>
   <text x="520" y="446" text-anchor="middle" class="sm">Exit 2</text>
 
   <rect x="570" y="270" width="130" height="60" rx="10" class="done"/>
   <use href="#i-svc" x="576" y="275" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="635" y="296">Kiểm tra shape</tspan><tspan x="635" y="311" class="code">JobDraftDTO</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="635" y="296">Check shape</tspan><tspan x="635" y="311" class="code">JobDraftDTO</tspan></text>
 
   <polygon points="750,278 772,300 750,322 728,300" class="done"/>
   <path d="M742,292 L758,308 M758,292 L742,308" class="gx"/>
-  <text x="750" y="262" text-anchor="middle" class="lbl">Shape hợp lệ?</text>
+  <text x="750" y="262" text-anchor="middle" class="lbl">Shape valid?</text>
   <circle cx="750" cy="410" r="18" class="ev ev-end"/>
   <text x="750" y="446" text-anchor="middle" class="sm">Exit 1</text>
 
   <rect x="800" y="270" width="140" height="60" rx="10" class="done"/>
   <use href="#i-svc" x="806" y="275" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="870" y="293">Tạo id, captured_at</tspan><tspan x="870" y="307">+ rule nghiệp vụ</tspan><tspan x="870" y="321" class="code">JobPosting</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="870" y="293">Make id, captured_at</tspan><tspan x="870" y="307">+ business rules</tspan><tspan x="870" y="321" class="code">JobPosting</tspan></text>
 
   <polygon points="990,278 1012,300 990,322 968,300" class="done"/>
   <path d="M982,292 L998,308 M998,292 L982,308" class="gx"/>
-  <text x="990" y="262" text-anchor="middle" class="lbl">Rule hợp lệ?</text>
+  <text x="990" y="262" text-anchor="middle" class="lbl">Rules valid?</text>
   <circle cx="990" cy="410" r="18" class="ev ev-end"/>
   <text x="990" y="446" text-anchor="middle" class="sm">Exit 1</text>
 
   <polygon points="1110,278 1132,300 1110,322 1088,300" class="done"/>
   <path d="M1102,292 L1118,308 M1118,292 L1102,308" class="gx"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1110" y="248">Đã tồn tại và</tspan><tspan x="1110" y="262" class="code">không --force?</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1110" y="248">Exists and</tspan><tspan x="1110" y="262" class="code">no --force?</tspan></text>
   <circle cx="1110" cy="410" r="18" class="ev ev-end"/>
   <text x="1110" y="446" text-anchor="middle" class="sm">Exit 0 · exists</text>
 
   <rect x="1170" y="270" width="130" height="60" rx="10" class="done"/>
   <use href="#i-svc" x="1176" y="275" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1235" y="296">Ghi JSON nguyên tử</tspan><tspan x="1235" y="311" class="code">JsonJobRepository</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1235" y="296">Write JSON atomically</tspan><tspan x="1235" y="311" class="code">JsonJobRepository</tspan></text>
 
   <path d="M1210,376 V409 A25,6 0 0 0 1260,409 V376" class="done"/>
   <ellipse cx="1235" cy="376" rx="25" ry="6" class="done"/>
@@ -245,16 +245,16 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
 
   <rect x="1515" y="270" width="130" height="60" rx="10" class="done"/>
   <use href="#i-svc" x="1521" y="275" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1580" y="296">Kiểm tra nhãn</tspan><tspan x="1580" y="311" class="code">GoldLabel + DTO</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1580" y="296">Check labels</tspan><tspan x="1580" y="311" class="code">GoldLabel + DTO</tspan></text>
 
   <polygon points="1695,278 1717,300 1695,322 1673,300" class="done"/>
   <path d="M1687,292 L1703,308 M1703,292 L1687,308" class="gx"/>
-  <text x="1695" y="342" text-anchor="middle" class="lbl">Nhãn hợp lệ?</text>
+  <text x="1695" y="342" text-anchor="middle" class="lbl">Label valid?</text>
 
   <!-- Lane: Extractor -->
   <rect x="1745" y="510" width="130" height="60" rx="10" class="plan"/>
   <use href="#i-svc" x="1751" y="515" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1810" y="536">Trích xuất trường</tspan><tspan x="1810" y="551">bằng LLM</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1810" y="536">Extract fields</tspan><tspan x="1810" y="551">with an LLM</tspan></text>
 
   <path d="M1910,526 V559 A25,6 0 0 0 1960,559 V526" class="unsure"/>
   <ellipse cx="1935" cy="526" rx="25" ry="6" class="unsure"/>
@@ -268,83 +268,83 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
 
   <rect x="1745" y="670" width="130" height="60" rx="10" class="plan"/>
   <use href="#i-svc" x="1751" y="675" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1810" y="696">So từng field</tspan><tspan x="1810" y="711">với nhãn vàng</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1810" y="696">Compare each field</tspan><tspan x="1810" y="711">with gold labels</tspan></text>
 
   <rect x="1925" y="670" width="130" height="60" rx="10" class="unsure"/>
   <use href="#i-svc" x="1931" y="675" width="15" height="15" class="ico"/>
-  <text text-anchor="middle" class="lbl"><tspan x="1990" y="696">Xuất báo cáo</tspan><tspan x="1990" y="711">độ chính xác</tspan></text>
+  <text text-anchor="middle" class="lbl"><tspan x="1990" y="696">Write accuracy</tspan><tspan x="1990" y="711">report</tspan></text>
 
   <circle cx="2095" cy="700" r="18" class="ev ev-end"/>
-  <text x="2095" y="736" text-anchor="middle" class="sm">Có báo cáo</text>
+  <text x="2095" y="736" text-anchor="middle" class="sm">Report ready</text>
 </svg>
   </div>
 
-  <h2>Bảng đối chiếu</h2>
-  <p class="sub">16 bước = 11 task + 5 exclusive gateway. Start/end event và data store liệt kê riêng ở cuối bảng.</p>
+  <h2>Cross-reference table</h2>
+  <p class="sub">16 steps = 11 tasks + 5 exclusive gateways. Start/end events and data stores are listed at the end of the table.</p>
   <div class="panel tablewrap">
   <table>
-    <thead><tr><th>#</th><th>Bước</th><th>Ký hiệu · Lane</th><th>Loại</th><th>File / hàm</th><th>Ghi chú</th></tr></thead>
+    <thead><tr><th>#</th><th>Step</th><th>Symbol · Lane</th><th>Status</th><th>File / function</th><th>Note</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>Soạn file draft</td><td>User task · Người dùng</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/draft_reader.py:20-45</code> (định dạng), <code>examples/*.txt</code></td><td>Định dạng <code>key: value</code> + dòng <code>---</code> có trong code; việc soạn là thủ công. Nhịp “mỗi ngày”: không tìm thấy.</td></tr>
-      <tr><td>2</td><td>Chạy CLI</td><td>User task · Người dùng</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>__main__.py:14-19</code>, <code>adapters/inbound/cli.py:24-30</code>, <code>README.md:16-17</code></td><td><code>python -m jobwatch_intake &lt;draft&gt; [--out] [--force] [--verbose]</code>. Không có cron, CI, Makefile.</td></tr>
-      <tr><td>3</td><td>Đọc draft</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/draft_reader.py:20-45</code></td><td>Bỏ dòng <code>#</code>/trống; giá trị rỗng → <code>None</code>; key lặp bị đè (chưa có test).</td></tr>
-      <tr><td>4</td><td>Đọc được?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/cli.py:40-42</code></td><td>Không: <code>OSError</code> / <code>UnicodeDecodeError</code> / <code>DraftError</code> → stderr, exit 2.</td></tr>
-      <tr><td>5</td><td>Kiểm tra shape</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/dto.py:21-32</code>, <code>cli.py:44-48</code></td><td>Pydantic, <code>extra="forbid"</code>, <code>language</code> ∈ fi/en/sv.</td></tr>
-      <tr><td>6</td><td>Shape hợp lệ?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/inbound/cli.py:44-48, 62-74</code></td><td>Không: <code>ValidationError</code> → exit 1, dừng trước use case.</td></tr>
-      <tr><td>7</td><td>Tạo id, captured_at + rule nghiệp vụ</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>application/save_job.py:45-58</code>, <code>domain/job_posting.py:33-44, 70-106</code>, <code>adapters/outbound/system_clock.py:12-13</code></td><td>Gộp <code>make_job_id</code>, <code>SystemClock.now</code>, <code>JobPosting.__post_init__</code> thành một task cho gọn. Domain gom mọi lỗi rồi ném một lần.</td></tr>
-      <tr><td>8</td><td>Rule hợp lệ?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>domain/job_posting.py:82-106</code>, <code>cli.py:50-54</code></td><td>Không: <code>InvalidJobPosting</code> → exit 1, không ghi (test <code>test_save_job.py:89-93</code>). <code>SaveJob</code> không bắt, CLI bắt.</td></tr>
-      <tr><td>9</td><td>Đã tồn tại và không <code>--force</code>?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>application/save_job.py:60-63</code>, <code>cli.py:56-57</code></td><td>Có: <code>status="exists"</code>, exit 0, không ghi. Không phải exception.</td></tr>
-      <tr><td>10</td><td>Ghi JSON nguyên tử</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>adapters/outbound/json_job_repository.py:32-47</code></td><td><code>.json.tmp</code> rồi <code>os.replace</code>; in <code>Saved: …</code>, exit 0. Lỗi đĩa (<code>OSError</code>) không được bắt.</td></tr>
-      <tr><td>11</td><td>Gán nhãn vàng bằng tay</td><td>User task · Người dùng</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>docs/LABELING.md:5-9</code></td><td>Copy <code>job_id</code>, điền nhãn trước khi xem output model. <code>data/labels/</code> hiện chỉ có <code>.gitkeep</code>; mục tiêu ~100 nhãn.</td></tr>
-      <tr><td>12</td><td>Kiểm tra nhãn</td><td>Service task · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>domain/gold_label.py:51-110</code>, <code>adapters/inbound/dto.py:61-93</code></td><td>Validator có trong code, nhưng chỉ gọi qua one-liner <code>docs/LABELING.md:42-43</code>; không có CLI riêng, luồng <code>save_job</code> không gọi.</td></tr>
-      <tr><td>13</td><td>Nhãn hợp lệ?</td><td>Exclusive gateway · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>domain/gold_label.py:109-110</code></td><td>Không: <code>InvalidGoldLabel.errors</code> (list field, reason). Vòng quay lại “sửa nhãn” là hành động của người, suy ra từ docs.</td></tr>
-      <tr><td>14</td><td>Trích xuất trường bằng LLM</td><td>Service task · Extractor</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>README.md:4</code>, <code>docs/LABELING.md:12</code></td><td>Không có port, fake hay lời gọi LLM. Docs chỉ nói extractor đọc tin, không đọc nhãn. Đọc từ <code>data/jobs</code> là chưa xác nhận.</td></tr>
-      <tr><td>15</td><td>So từng field với nhãn vàng</td><td>Service task · Eval</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>docs/LABELING.md:3</code></td><td>Chưa có runner, chưa có quy tắc null, list, chuẩn hoá, macro/micro, tách theo ngôn ngữ.</td></tr>
-      <tr><td>16</td><td>Xuất báo cáo độ chính xác</td><td>Service task · Eval</td><td><span class="badge b-uns">KHÔNG CHẮC</span></td><td>không tìm thấy</td><td>Có trong luồng mục tiêu của bạn, nhưng báo cáo không thấy cả code lẫn dấu vết kế hoạch.</td></tr>
-      <tr><td>–</td><td>Start: Có tin cần lưu · 5 end event (Exit 2, Exit 1 ×2, Exit 0 exists, Có báo cáo)</td><td>Event</td><td>–</td><td><code>cli.py:40-60</code></td><td>Exit code lấy từ CLI. End “Có báo cáo” phụ thuộc bước 16.</td></tr>
-      <tr><td>DS1</td><td>File draft .txt</td><td>Data store · Người dùng</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>examples/*.txt</code></td><td>Đường dẫn do người truyền cho CLI.</td></tr>
-      <tr><td>DS2</td><td><code>data/jobs/{id}.json</code></td><td>Data store · Hệ thống</td><td><span class="badge b-done">ĐÃ CÓ</span></td><td><code>json_job_repository.py:23-24</code>, <code>cli.py:27</code></td><td>JSON <code>indent=2</code>, <code>ensure_ascii=False</code>. Gitignore. Không có hàm đọc trong repo.</td></tr>
-      <tr><td>DS3</td><td><code>data/labels/*.json</code> (vẽ 2 lần: lane Người dùng và Eval)</td><td>Data store</td><td><span class="badge b-plan">DỰ KIẾN</span></td><td><code>docs/LABELING.md:7, 12</code>, <code>.gitignore:10-11</code></td><td>Không có code ghi; thư mục rỗng.</td></tr>
-      <tr><td>DS4</td><td>Output extractor</td><td>Data store · Extractor</td><td><span class="badge b-uns">KHÔNG CHẮC</span></td><td>không tìm thấy</td><td>Chưa có thư mục, định dạng hay writer.</td></tr>
+      <tr><td>1</td><td>Write the draft file</td><td>User task · User</td><td><span class="badge b-done">EXISTS</span></td><td><code>adapters/inbound/draft_reader.py:20-45</code> (format), <code>examples/*.txt</code></td><td>The <code>key: value</code> + <code>---</code> line format is in the code; writing it is manual. A “daily” rhythm: not found.</td></tr>
+      <tr><td>2</td><td>Run the CLI</td><td>User task · User</td><td><span class="badge b-done">EXISTS</span></td><td><code>__main__.py:14-19</code>, <code>adapters/inbound/cli.py:24-30</code>, <code>README.md:16-17</code></td><td><code>python -m jobwatch_intake &lt;draft&gt; [--out] [--force] [--verbose]</code>. No cron, CI, or Makefile.</td></tr>
+      <tr><td>3</td><td>Read the draft</td><td>Service task · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>adapters/inbound/draft_reader.py:20-45</code></td><td>Drops <code>#</code> and empty lines; an empty value → <code>None</code>; a repeated key overwrites (no test yet).</td></tr>
+      <tr><td>4</td><td>Readable?</td><td>Exclusive gateway · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>adapters/inbound/cli.py:40-42</code></td><td>No: <code>OSError</code> / <code>UnicodeDecodeError</code> / <code>DraftError</code> → stderr, exit 2.</td></tr>
+      <tr><td>5</td><td>Check the shape</td><td>Service task · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>adapters/inbound/dto.py:21-32</code>, <code>cli.py:44-48</code></td><td>Pydantic, <code>extra="forbid"</code>, <code>language</code> ∈ fi/en/sv.</td></tr>
+      <tr><td>6</td><td>Shape valid?</td><td>Exclusive gateway · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>adapters/inbound/cli.py:44-48, 62-74</code></td><td>No: <code>ValidationError</code> → exit 1, stops before the use case.</td></tr>
+      <tr><td>7</td><td>Make id, captured_at + business rules</td><td>Service task · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>application/save_job.py:45-58</code>, <code>domain/job_posting.py:33-44, 70-106</code>, <code>adapters/outbound/system_clock.py:12-13</code></td><td><code>make_job_id</code>, <code>SystemClock.now</code>, and <code>JobPosting.__post_init__</code> are merged into one task. Domain collects every error and raises once.</td></tr>
+      <tr><td>8</td><td>Rules valid?</td><td>Exclusive gateway · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>domain/job_posting.py:82-106</code>, <code>cli.py:50-54</code></td><td>No: <code>InvalidJobPosting</code> → exit 1, nothing written (test <code>test_save_job.py:89-93</code>). <code>SaveJob</code> does not catch it, the CLI does.</td></tr>
+      <tr><td>9</td><td>Exists and no <code>--force</code>?</td><td>Exclusive gateway · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>application/save_job.py:60-63</code>, <code>cli.py:56-57</code></td><td>Yes: <code>status="exists"</code>, exit 0, nothing written. Not an exception.</td></tr>
+      <tr><td>10</td><td>Write JSON atomically</td><td>Service task · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>adapters/outbound/json_job_repository.py:32-47</code></td><td><code>.json.tmp</code> then <code>os.replace</code>; prints <code>Saved: …</code>, exit 0. A disk error (<code>OSError</code>) is not caught.</td></tr>
+      <tr><td>11</td><td>Make gold labels by hand</td><td>User task · User</td><td><span class="badge b-plan">PLANNED</span></td><td><code>docs/LABELING.md:5-9</code></td><td>Copy the <code>job_id</code> and label before seeing model output. <code>data/labels/</code> holds only <code>.gitkeep</code>; the target is about 100 labels.</td></tr>
+      <tr><td>12</td><td>Check the labels</td><td>Service task · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>domain/gold_label.py:51-110</code>, <code>adapters/inbound/dto.py:61-93</code></td><td>The validator is in the code but only called through the one-liner <code>docs/LABELING.md:42-43</code>; no CLI of its own, and the <code>save_job</code> flow does not call it.</td></tr>
+      <tr><td>13</td><td>Label valid?</td><td>Exclusive gateway · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>domain/gold_label.py:109-110</code></td><td>No: <code>InvalidGoldLabel.errors</code> (a list of field, reason). The loop back to “fix the label” is a person’s action, inferred from the docs.</td></tr>
+      <tr><td>14</td><td>Extract fields with an LLM</td><td>Service task · Extractor</td><td><span class="badge b-plan">PLANNED</span></td><td><code>README.md:4</code>, <code>docs/LABELING.md:12</code></td><td>No port, fake, or LLM call. The docs only say the extractor reads postings, not labels. Reading from <code>data/jobs</code> is not confirmed.</td></tr>
+      <tr><td>15</td><td>Compare each field with gold</td><td>Service task · Eval</td><td><span class="badge b-plan">PLANNED</span></td><td><code>docs/LABELING.md:3</code></td><td>No runner yet; no rules for null, lists, normalization, macro/micro, or a split by language.</td></tr>
+      <tr><td>16</td><td>Write the accuracy report</td><td>Service task · Eval</td><td><span class="badge b-uns">NOT CERTAIN</span></td><td>not found</td><td>Part of your target flow, but the survey found neither code nor a trace of a plan.</td></tr>
+      <tr><td>–</td><td>Start: a posting to save · 5 end events (Exit 2, Exit 1 ×2, Exit 0 exists, Report ready)</td><td>Event</td><td>–</td><td><code>cli.py:40-60</code></td><td>Exit codes come from the CLI. The “Report ready” end depends on step 16.</td></tr>
+      <tr><td>DS1</td><td>Draft file .txt</td><td>Data store · User</td><td><span class="badge b-done">EXISTS</span></td><td><code>examples/*.txt</code></td><td>The person passes the path to the CLI.</td></tr>
+      <tr><td>DS2</td><td><code>data/jobs/{id}.json</code></td><td>Data store · System</td><td><span class="badge b-done">EXISTS</span></td><td><code>json_job_repository.py:23-24</code>, <code>cli.py:27</code></td><td>JSON <code>indent=2</code>, <code>ensure_ascii=False</code>. Git-ignored. No read function in the repo.</td></tr>
+      <tr><td>DS3</td><td><code>data/labels/*.json</code> (drawn twice: User and Eval lanes)</td><td>Data store</td><td><span class="badge b-plan">PLANNED</span></td><td><code>docs/LABELING.md:7, 12</code>, <code>.gitignore:10-11</code></td><td>No code writes it; the folder is empty.</td></tr>
+      <tr><td>DS4</td><td>Output extractor</td><td>Data store · Extractor</td><td><span class="badge b-uns">NOT CERTAIN</span></td><td>not found</td><td>No folder, format, or writer yet.</td></tr>
     </tbody>
   </table>
   </div>
 
-  <h2>Khoảng trống và câu hỏi mở</h2>
+  <h2>Gaps and open questions</h2>
   <div class="panel">
-    <h3>Mâu thuẫn với giả thuyết ban đầu (đã tin báo cáo)</h3>
+    <h3>Contradictions with the first assumption (the report was believed)</h3>
     <ul>
-      <li><b>Không có eval runner.</b> Bạn nghĩ đã có khung tính độ chính xác từng trường; báo cáo không thấy module eval nào. Câu hỏi “extractor thật hay giả” vì thế không còn ý nghĩa: cả hai đều chưa có (<code>README.md:4</code>).</li>
-      <li><b>Ngôn ngữ là fi/en/sv, không chỉ FI/EN</b> (<code>domain/job_posting.py:19-22</code>). Hai draft trong git đều <code>language: en</code>, kể cả <code>examples/ohjelmistokehittaja-tampere.txt</code> có tên tiếng Phần Lan: nên kiểm tra lại file này.</li>
-      <li><b>“Lưu tay mỗi ngày”</b>: không có dấu vết. <code>data/jobs/</code> chỉ có 2 file (22/11 và 23/11/2026).</li>
-      <li><b>Tên lớp</b>: repo dùng <code>adapters/inbound</code>, <code>adapters/outbound</code>, <code>composition.py</code>, không có <code>infrastructure</code> hay <code>interface</code>.</li>
-      <li><b>Validator nhãn vàng nằm ngoài luồng <code>save_job</code></b>: chỉ chạy qua one-liner trong docs.</li>
-      <li><code>TRACE.md</code> / <code>TRACE-v2.md</code> (ngoài git) mô tả <code>save_job.py</code> và <code>models.py</code> không có trong <code>git ls-files</code>: tài liệu cũ, dễ gây nhầm.</li>
+      <li><b>There is no eval runner.</b> You thought a per-field accuracy frame existed; the survey found no eval module. The question “real or fake extractor” therefore has no meaning: neither exists (<code>README.md:4</code>).</li>
+      <li><b>Languages are fi/en/sv, not only FI/EN</b> (<code>domain/job_posting.py:19-22</code>). Both drafts in git say <code>language: en</code>, including <code>examples/ohjelmistokehittaja-tampere.txt</code> with its Finnish name: check that file.</li>
+      <li><b>“Saved by hand every day”</b>: no trace of it. <code>data/jobs/</code> has only 2 files (2026-11-22 and 2026-11-23).</li>
+      <li><b>Layer names</b>: the repo uses <code>adapters/inbound</code>, <code>adapters/outbound</code>, <code>composition.py</code>, with no <code>infrastructure</code> or <code>interface</code>.</li>
+      <li><b>The gold label validator is outside the <code>save_job</code> flow</b>: it runs only through a one-liner in the docs.</li>
+      <li><code>TRACE.md</code> / <code>TRACE-v2.md</code> (outside git) describe <code>save_job.py</code> and <code>models.py</code> files that are not in <code>git ls-files</code>: old documents that mislead.</li>
     </ul>
-    <h3>Khoảng trống trong code</h3>
+    <h3>Gaps in the code</h3>
     <ul>
-      <li>Ba bước cuối của luồng (trích xuất → eval → báo cáo) chưa có code; bước báo cáo còn chưa có kế hoạch.</li>
-      <li>Chưa có nhãn vàng thật: <code>data/labels/</code> rỗng, chỉ có nhãn mẫu <code>labeler="example"</code>.</li>
-      <li>Lỗi chưa xử lý: <code>OSError</code> khi ghi JSON, <code>ValueError</code> từ <code>Language(...)</code> nếu gọi use case ngoài CLI → traceback.</li>
-      <li>Chưa test: <code>SystemClock</code>, <code>tools/make_schemas.py</code>, key header bị đè, <code>language: sv</code> qua CLI, lỗi ghi đĩa.</li>
-      <li>Không có cấu hình đường dẫn (env/config); <code>data/jobs</code> hard-code ở CLI.</li>
+      <li>The last three steps (extract → eval → report) have no code; the report step has no plan either.</li>
+      <li>No real gold labels: <code>data/labels/</code> is empty, only example labels with <code>labeler="example"</code>.</li>
+      <li>Unhandled errors: <code>OSError</code> while writing JSON, <code>ValueError</code> from <code>Language(...)</code> if the use case is called outside the CLI → traceback.</li>
+      <li>Untested: <code>SystemClock</code>, <code>tools/make_schemas.py</code>, an overwritten header key, <code>language: sv</code> through the CLI, disk write errors.</li>
+      <li>No path configuration (env/config); <code>data/jobs</code> is hard-coded in the CLI.</li>
     </ul>
-    <h3>Câu hỏi mở cần bạn quyết</h3>
+    <h3>Open questions for you to decide</h3>
     <ul>
-      <li>Eval so field theo exact, sau chuẩn hoá (lowercase, strip, dấu ä/ö) hay fuzzy? Null–null tính đúng hay bỏ qua?</li>
-      <li>List skill so theo tập hợp, theo thứ tự hay precision/recall/F1?</li>
-      <li>Extractor gọi model nào, nằm trong repo này hay repo khác, đọc <code>data/jobs</code> hay nguồn khác, ghi output ở đâu?</li>
-      <li>Bộ ~100 tin lấy từ đâu, tỉ lệ fi/en, có lịch thu thập hằng ngày không? <code>sv</code> có thuộc phạm vi v0.1 không?</li>
-      <li>Gán nhãn giữ thủ công hoàn toàn hay cần công cụ điền / lệnh CLI <code>validate-label</code>?</li>
-      <li>Báo cáo eval in stdout hay ghi file, có tách theo ngôn ngữ không?</li>
-      <li>Lỗi đĩa khi ghi JSON có cần exit code riêng?</li>
+      <li>Does eval compare fields exactly, after normalization (lowercase, strip, ä/ö marks), or fuzzily? Is null–null right or skipped?</li>
+      <li>Are skill lists compared as sets, in order, or by precision/recall/F1?</li>
+      <li>Which model does the extractor call, is it in this repo or another, does it read <code>data/jobs</code> or another source, and where does it write?</li>
+      <li>Where do the ~100 postings come from, what is the fi/en ratio, is there a daily collection schedule? Is <code>sv</code> in scope for v0.1?</li>
+      <li>Does labeling stay fully manual, or is a fill-in tool / a <code>validate-label</code> command needed?</li>
+      <li>Is the eval report printed or written to a file, and is it split by language?</li>
+      <li>Does a disk error while writing JSON need its own exit code?</li>
     </ul>
   </div>
 
   <h2>BPMN 2.0 XML</h2>
   <details class="panel">
-    <summary>Mở mã XML (dán vào bpmn.io hoặc Camunda Modeler)</summary>
-    <div class="copyrow"><button id="copyBtn" type="button">Sao chép XML</button><span id="copyMsg"></span></div>
+    <summary>Open the XML (paste into bpmn.io or Camunda Modeler)</summary>
+    <div class="copyrow"><button id="copyBtn" type="button">Copy XML</button><span id="copyMsg"></span></div>
     <pre><code id="xmlView"></code></pre>
   </details>
 </main>
@@ -362,13 +362,13 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
   </bpmn:collaboration>
   <bpmn:process id="Process_v01" name="Jobwatch v0.1" isExecutable="false">
     <bpmn:laneSet id="LaneSet_1">
-      <bpmn:lane id="Lane_User" name="Người dùng">
+      <bpmn:lane id="Lane_User" name="User">
         <bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>T_SoanDraft</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>T_ChayCLI</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>T_GanNhan</bpmn:flowNodeRef>
       </bpmn:lane>
-      <bpmn:lane id="Lane_Sys" name="Hệ thống intake">
+      <bpmn:lane id="Lane_Sys" name="Intake system">
         <bpmn:flowNodeRef>T_DocDraft</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>G_DocDuoc</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>E_Exit2</bpmn:flowNodeRef>
@@ -394,73 +394,73 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
       </bpmn:lane>
     </bpmn:laneSet>
 
-    <bpmn:startEvent id="Start_1" name="Có tin cần lưu" />
-    <bpmn:userTask id="T_SoanDraft" name="Soạn file draft (key: value + ---)">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] Định dạng: adapters/inbound/draft_reader.py:20-45. Việc soạn là thủ công.</bpmn:documentation>
+    <bpmn:startEvent id="Start_1" name="A posting to save" />
+    <bpmn:userTask id="T_SoanDraft" name="Write draft file (key: value + ---)">
+      <bpmn:documentation>[IN THE CODE] Format: adapters/inbound/draft_reader.py:20-45. Writing it is manual.</bpmn:documentation>
       <bpmn:dataOutputAssociation id="DOA_Draft"><bpmn:targetRef>DS_Draft</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
-    <bpmn:userTask id="T_ChayCLI" name="Chạy CLI jobwatch_intake">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] __main__.py:14-19, adapters/inbound/cli.py:24-30</bpmn:documentation>
+    <bpmn:userTask id="T_ChayCLI" name="Run CLI jobwatch_intake">
+      <bpmn:documentation>[IN THE CODE] __main__.py:14-19, adapters/inbound/cli.py:24-30</bpmn:documentation>
     </bpmn:userTask>
-    <bpmn:serviceTask id="T_DocDraft" name="Đọc draft (read_draft)">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/draft_reader.py:20-45</bpmn:documentation>
+    <bpmn:serviceTask id="T_DocDraft" name="Read draft (read_draft)">
+      <bpmn:documentation>[IN THE CODE] adapters/inbound/draft_reader.py:20-45</bpmn:documentation>
       <bpmn:property id="P_DocDraft" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Draft"><bpmn:sourceRef>DS_Draft</bpmn:sourceRef><bpmn:targetRef>P_DocDraft</bpmn:targetRef></bpmn:dataInputAssociation>
     </bpmn:serviceTask>
-    <bpmn:exclusiveGateway id="G_DocDuoc" name="Đọc được?">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/cli.py:40-42</bpmn:documentation>
+    <bpmn:exclusiveGateway id="G_DocDuoc" name="Readable?">
+      <bpmn:documentation>[IN THE CODE] adapters/inbound/cli.py:40-42</bpmn:documentation>
     </bpmn:exclusiveGateway>
     <bpmn:endEvent id="E_Exit2" name="Exit 2" />
-    <bpmn:serviceTask id="T_Shape" name="Kiểm tra shape (JobDraftDTO)">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/dto.py:21-32, cli.py:44-48</bpmn:documentation>
+    <bpmn:serviceTask id="T_Shape" name="Check shape (JobDraftDTO)">
+      <bpmn:documentation>[IN THE CODE] adapters/inbound/dto.py:21-32, cli.py:44-48</bpmn:documentation>
     </bpmn:serviceTask>
-    <bpmn:exclusiveGateway id="G_Shape" name="Shape hợp lệ?">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/inbound/cli.py:44-48, 62-74</bpmn:documentation>
+    <bpmn:exclusiveGateway id="G_Shape" name="Shape valid?">
+      <bpmn:documentation>[IN THE CODE] adapters/inbound/cli.py:44-48, 62-74</bpmn:documentation>
     </bpmn:exclusiveGateway>
     <bpmn:endEvent id="E_Exit1Shape" name="Exit 1" />
-    <bpmn:serviceTask id="T_Rule" name="Tạo id, captured_at + rule nghiệp vụ (JobPosting)">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] application/save_job.py:45-58, domain/job_posting.py:33-44 và 70-106, adapters/outbound/system_clock.py:12-13</bpmn:documentation>
+    <bpmn:serviceTask id="T_Rule" name="Make id, captured_at + business rules (JobPosting)">
+      <bpmn:documentation>[IN THE CODE] application/save_job.py:45-58, domain/job_posting.py:33-44 and 70-106, adapters/outbound/system_clock.py:12-13</bpmn:documentation>
     </bpmn:serviceTask>
-    <bpmn:exclusiveGateway id="G_Rule" name="Rule hợp lệ?">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] domain/job_posting.py:82-106, adapters/inbound/cli.py:50-54</bpmn:documentation>
+    <bpmn:exclusiveGateway id="G_Rule" name="Rules valid?">
+      <bpmn:documentation>[IN THE CODE] domain/job_posting.py:82-106, adapters/inbound/cli.py:50-54</bpmn:documentation>
     </bpmn:exclusiveGateway>
     <bpmn:endEvent id="E_Exit1Rule" name="Exit 1" />
-    <bpmn:exclusiveGateway id="G_TonTai" name="Đã tồn tại và không --force?">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] application/save_job.py:60-63, adapters/inbound/cli.py:56-57</bpmn:documentation>
+    <bpmn:exclusiveGateway id="G_TonTai" name="Exists and no --force?">
+      <bpmn:documentation>[IN THE CODE] application/save_job.py:60-63, adapters/inbound/cli.py:56-57</bpmn:documentation>
     </bpmn:exclusiveGateway>
     <bpmn:endEvent id="E_Exists" name="Exit 0 (exists)" />
-    <bpmn:serviceTask id="T_GhiJson" name="Ghi JSON nguyên tử (JsonJobRepository)">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] adapters/outbound/json_job_repository.py:32-47</bpmn:documentation>
+    <bpmn:serviceTask id="T_GhiJson" name="Write JSON atomically (JsonJobRepository)">
+      <bpmn:documentation>[IN THE CODE] adapters/outbound/json_job_repository.py:32-47</bpmn:documentation>
       <bpmn:dataOutputAssociation id="DOA_Jobs"><bpmn:targetRef>DS_Jobs</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:serviceTask>
-    <bpmn:userTask id="T_GanNhan" name="Gán nhãn vàng bằng tay">
-      <bpmn:documentation>[DỰ KIẾN CHO V0.1] docs/LABELING.md:5-9</bpmn:documentation>
+    <bpmn:userTask id="T_GanNhan" name="Make gold labels by hand">
+      <bpmn:documentation>[PLANNED FOR V0.1] docs/LABELING.md:5-9</bpmn:documentation>
       <bpmn:dataOutputAssociation id="DOA_Labels"><bpmn:targetRef>DS_Labels</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
-    <bpmn:serviceTask id="T_KiemNhan" name="Kiểm tra nhãn (GoldLabel + DTO)">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] domain/gold_label.py:51-110, adapters/inbound/dto.py:61-93; gọi qua one-liner docs/LABELING.md:42-43</bpmn:documentation>
+    <bpmn:serviceTask id="T_KiemNhan" name="Check labels (GoldLabel + DTO)">
+      <bpmn:documentation>[IN THE CODE] domain/gold_label.py:51-110, adapters/inbound/dto.py:61-93; called through the one-liner docs/LABELING.md:42-43</bpmn:documentation>
       <bpmn:property id="P_KiemNhan" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Labels"><bpmn:sourceRef>DS_Labels</bpmn:sourceRef><bpmn:targetRef>P_KiemNhan</bpmn:targetRef></bpmn:dataInputAssociation>
     </bpmn:serviceTask>
-    <bpmn:exclusiveGateway id="G_NhanOK" name="Nhãn hợp lệ?">
-      <bpmn:documentation>[ĐÃ CÓ TRONG CODE] domain/gold_label.py:109-110</bpmn:documentation>
+    <bpmn:exclusiveGateway id="G_NhanOK" name="Label valid?">
+      <bpmn:documentation>[IN THE CODE] domain/gold_label.py:109-110</bpmn:documentation>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="T_TrichXuat" name="Trích xuất trường bằng LLM">
-      <bpmn:documentation>[DỰ KIẾN CHO V0.1] README.md:4, docs/LABELING.md:12. Nguồn đầu vào data/jobs: KHÔNG CHẮC.</bpmn:documentation>
+    <bpmn:serviceTask id="T_TrichXuat" name="Extract fields with an LLM">
+      <bpmn:documentation>[PLANNED FOR V0.1] README.md:4, docs/LABELING.md:12. Input source data/jobs: NOT CERTAIN.</bpmn:documentation>
       <bpmn:property id="P_TrichXuat" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Jobs"><bpmn:sourceRef>DS_Jobs</bpmn:sourceRef><bpmn:targetRef>P_TrichXuat</bpmn:targetRef></bpmn:dataInputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Out"><bpmn:targetRef>DS_Out</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:serviceTask>
-    <bpmn:serviceTask id="T_SoField" name="So từng field với nhãn vàng">
-      <bpmn:documentation>[DỰ KIẾN CHO V0.1] docs/LABELING.md:3</bpmn:documentation>
+    <bpmn:serviceTask id="T_SoField" name="Compare each field with gold labels">
+      <bpmn:documentation>[PLANNED FOR V0.1] docs/LABELING.md:3</bpmn:documentation>
       <bpmn:property id="P_SoField" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Out"><bpmn:sourceRef>DS_Out</bpmn:sourceRef><bpmn:targetRef>P_SoField</bpmn:targetRef></bpmn:dataInputAssociation>
       <bpmn:dataInputAssociation id="DIA_Labels2"><bpmn:sourceRef>DS_Labels2</bpmn:sourceRef><bpmn:targetRef>P_SoField</bpmn:targetRef></bpmn:dataInputAssociation>
     </bpmn:serviceTask>
-    <bpmn:serviceTask id="T_BaoCao" name="Xuất báo cáo độ chính xác">
-      <bpmn:documentation>[KHÔNG CHẮC] Không tìm thấy trong code hay docs.</bpmn:documentation>
+    <bpmn:serviceTask id="T_BaoCao" name="Write the accuracy report">
+      <bpmn:documentation>[NOT CERTAIN] Not found in code or docs.</bpmn:documentation>
     </bpmn:serviceTask>
-    <bpmn:endEvent id="E_BaoCao" name="Có báo cáo" />
+    <bpmn:endEvent id="E_BaoCao" name="Report ready" />
 
     <bpmn:dataStoreReference id="DS_Draft" name="File draft .txt" />
     <bpmn:dataStoreReference id="DS_Jobs" name="data/jobs/{id}.json" />
@@ -472,21 +472,21 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
     <bpmn:sequenceFlow id="F2" sourceRef="T_SoanDraft" targetRef="T_ChayCLI" />
     <bpmn:sequenceFlow id="F3" sourceRef="T_ChayCLI" targetRef="T_DocDraft" />
     <bpmn:sequenceFlow id="F4" sourceRef="T_DocDraft" targetRef="G_DocDuoc" />
-    <bpmn:sequenceFlow id="F5" name="Không" sourceRef="G_DocDuoc" targetRef="E_Exit2" />
-    <bpmn:sequenceFlow id="F6" name="Có" sourceRef="G_DocDuoc" targetRef="T_Shape" />
+    <bpmn:sequenceFlow id="F5" name="No" sourceRef="G_DocDuoc" targetRef="E_Exit2" />
+    <bpmn:sequenceFlow id="F6" name="Yes" sourceRef="G_DocDuoc" targetRef="T_Shape" />
     <bpmn:sequenceFlow id="F7" sourceRef="T_Shape" targetRef="G_Shape" />
-    <bpmn:sequenceFlow id="F8" name="Không" sourceRef="G_Shape" targetRef="E_Exit1Shape" />
-    <bpmn:sequenceFlow id="F9" name="Có" sourceRef="G_Shape" targetRef="T_Rule" />
+    <bpmn:sequenceFlow id="F8" name="No" sourceRef="G_Shape" targetRef="E_Exit1Shape" />
+    <bpmn:sequenceFlow id="F9" name="Yes" sourceRef="G_Shape" targetRef="T_Rule" />
     <bpmn:sequenceFlow id="F10" sourceRef="T_Rule" targetRef="G_Rule" />
-    <bpmn:sequenceFlow id="F11" name="Không" sourceRef="G_Rule" targetRef="E_Exit1Rule" />
-    <bpmn:sequenceFlow id="F12" name="Có" sourceRef="G_Rule" targetRef="G_TonTai" />
-    <bpmn:sequenceFlow id="F13" name="Có" sourceRef="G_TonTai" targetRef="E_Exists" />
-    <bpmn:sequenceFlow id="F14" name="Không" sourceRef="G_TonTai" targetRef="T_GhiJson" />
+    <bpmn:sequenceFlow id="F11" name="No" sourceRef="G_Rule" targetRef="E_Exit1Rule" />
+    <bpmn:sequenceFlow id="F12" name="Yes" sourceRef="G_Rule" targetRef="G_TonTai" />
+    <bpmn:sequenceFlow id="F13" name="Yes" sourceRef="G_TonTai" targetRef="E_Exists" />
+    <bpmn:sequenceFlow id="F14" name="No" sourceRef="G_TonTai" targetRef="T_GhiJson" />
     <bpmn:sequenceFlow id="F15" name="Saved" sourceRef="T_GhiJson" targetRef="T_GanNhan" />
     <bpmn:sequenceFlow id="F16" sourceRef="T_GanNhan" targetRef="T_KiemNhan" />
     <bpmn:sequenceFlow id="F17" sourceRef="T_KiemNhan" targetRef="G_NhanOK" />
-    <bpmn:sequenceFlow id="F18" name="Không, sửa nhãn" sourceRef="G_NhanOK" targetRef="T_GanNhan" />
-    <bpmn:sequenceFlow id="F19" name="Có" sourceRef="G_NhanOK" targetRef="T_TrichXuat" />
+    <bpmn:sequenceFlow id="F18" name="No, fix the label" sourceRef="G_NhanOK" targetRef="T_GanNhan" />
+    <bpmn:sequenceFlow id="F19" name="Yes" sourceRef="G_NhanOK" targetRef="T_TrichXuat" />
     <bpmn:sequenceFlow id="F20" sourceRef="T_TrichXuat" targetRef="T_SoField" />
     <bpmn:sequenceFlow id="F21" sourceRef="T_SoField" targetRef="T_BaoCao" />
     <bpmn:sequenceFlow id="F22" sourceRef="T_BaoCao" targetRef="E_BaoCao" />
@@ -575,12 +575,12 @@ pre{background:var(--code);border-radius:8px;padding:12px;overflow:auto;max-heig
 
   document.getElementById('copyBtn').addEventListener('click', function(){
     var msg = document.getElementById('copyMsg');
-    function ok(){ msg.textContent = 'Đã sao chép.'; setTimeout(function(){ msg.textContent=''; }, 2000); }
+    function ok(){ msg.textContent = 'Copied.'; setTimeout(function(){ msg.textContent=''; }, 2000); }
     function fallback(){
       var ta = document.createElement('textarea');
       ta.value = xml; ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); ok(); } catch(e){ msg.textContent = 'Không sao chép được, hãy chọn và copy tay.'; }
+      try { document.execCommand('copy'); ok(); } catch(e){ msg.textContent = 'Could not copy; select and copy by hand.'; }
       document.body.removeChild(ta);
     }
     if (navigator.clipboard && window.isSecureContext) {
