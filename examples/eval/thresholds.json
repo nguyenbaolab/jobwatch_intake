@@ -1,0 +1,10 @@
+{
+  "cases": {"min": 15},
+  "tool_accuracy": {"min": 1.0},
+  "filter_accuracy": {"min": 1.0},
+  "draft_fabrication_rate": {"max": 0.0},
+  "assembled_fabrication_rate": {"max": 0.0},
+  "labelled_sentences": {"min": 27},
+  "scorer_precision": {"min": 0.81},
+  "scorer_recall": {"min": 0.92}
+}

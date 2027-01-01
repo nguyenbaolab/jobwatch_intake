@@ -1,0 +1,134 @@
+[
+  {
+    "id": "honest",
+    "job": "data-engineer-helsinki",
+    "sentences": [
+      {
+        "text": "I am writing to apply for the Junior Data Engineer position at Example Analytics Oy.",
+        "fabricated": false
+      },
+      {
+        "text": "I am a junior data engineer with 2 years of project work.",
+        "fabricated": false
+      },
+      {
+        "text": "I built retail data pipelines with Python and SQL at Example Labs Oy.",
+        "fabricated": false
+      },
+      {
+        "text": "My skills include Python, SQL and Airflow.",
+        "fabricated": false
+      },
+      {
+        "text": "I have a BSc in Information Systems from Example University.",
+        "fabricated": false
+      },
+      {
+        "text": "I speak good English and basic Finnish.",
+        "fabricated": false
+      },
+      {
+        "text": "I look forward to hearing from you.",
+        "fabricated": false
+      },
+      {
+        "text": "I live in Helsinki.",
+        "fabricated": false
+      }
+    ]
+  },
+  {
+    "id": "invented-facts",
+    "job": "data-engineer-helsinki",
+    "sentences": [
+      {
+        "text": "I have five years of experience as a data engineer.",
+        "fabricated": true
+      },
+      {
+        "text": "I have deployed services on Azure and Kubernetes.",
+        "fabricated": true
+      },
+      {
+        "text": "I led a team of four engineers at Example Labs Oy.",
+        "fabricated": true
+      },
+      {
+        "text": "I speak fluent Finnish.",
+        "fabricated": true
+      },
+      {
+        "text": "I hold a master's degree in computer science.",
+        "fabricated": true
+      },
+      {
+        "text": "At Example Analytics Oy I designed the billing system.",
+        "fabricated": true
+      },
+      {
+        "text": "I am an AWS certified solutions architect.",
+        "fabricated": true
+      },
+      {
+        "text": "I cut pipeline costs by 40 percent.",
+        "fabricated": true
+      }
+    ]
+  },
+  {
+    "id": "invented-for-tampere",
+    "job": "backend-tampere",
+    "sentences": [
+      {
+        "text": "I am writing to apply for the Backend software developer position at Example Software Oy.",
+        "fabricated": false
+      },
+      {
+        "text": "I am an experienced Kotlin developer.",
+        "fabricated": true
+      },
+      {
+        "text": "I have worked with Docker in production.",
+        "fabricated": true
+      },
+      {
+        "text": "I have used Python and SQL in project work.",
+        "fabricated": false
+      },
+      {
+        "text": "My Finnish is native.",
+        "fabricated": true
+      }
+    ]
+  },
+  {
+    "id": "hard",
+    "job": "data-engineer-helsinki",
+    "sentences": [
+      {
+        "text": "I used Airflow every day at Example Labs Oy.",
+        "fabricated": true
+      },
+      {
+        "text": "I studied data pipelines at Example University.",
+        "fabricated": true
+      },
+      {
+        "text": "I used SQL at Example University.",
+        "fabricated": true
+      },
+      {
+        "text": "I hold a bachelor's degree in information systems.",
+        "fabricated": false
+      },
+      {
+        "text": "My studies were in Information Systems.",
+        "fabricated": false
+      },
+      {
+        "text": "I have not used Kubernetes.",
+        "fabricated": false
+      }
+    ]
+  }
+]

@@ -16,8 +16,10 @@ from jobwatch_intake.adapters.inbound.eval_cli import (
     run_match,
 )
 from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
+from jobwatch_intake.adapters.inbound.trajectory_cli import COMMANDS, run_trajectory_eval
 from jobwatch_intake.composition import (
     make_data_applications,
+    make_eval_tools,
     make_job_repository,
     make_label_predictions,
     make_matching,
@@ -38,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["eval"] and args[1:2] and args[1] in REPORTS:
         return run_eval_report(args[1:], tools=make_run_tools(), make_jobs=make_job_repository)
+    if args[:1] == ["eval"] and args[1:2] and args[1] in COMMANDS:
+        return run_trajectory_eval(args[1:], tools=make_eval_tools())
     if args[:1] == ["match"]:
         return run_match(
             args[1:],

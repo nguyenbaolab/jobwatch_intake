@@ -1,0 +1,57 @@
+[
+  {
+    "name": "data-engineer-helsinki",
+    "draft": "../junior-data-engineer-helsinki.txt",
+    "skills": [
+      "python",
+      "sql",
+      "airflow",
+      "azure"
+    ]
+  },
+  {
+    "name": "backend-tampere",
+    "draft": "../ohjelmistokehittaja-tampere.txt",
+    "skills": [
+      "kotlin",
+      "python",
+      "sql",
+      "docker"
+    ]
+  },
+  {
+    "name": "data-analyst-helsinki",
+    "draft": "jobs/data-analyst-helsinki.txt",
+    "skills": [
+      "sql",
+      "excel",
+      "python"
+    ]
+  },
+  {
+    "name": "data-engineer-tampere",
+    "draft": "jobs/data-engineer-tampere.txt",
+    "skills": [
+      "python",
+      "sql",
+      "airflow",
+      "docker"
+    ]
+  },
+  {
+    "name": "ml-intern-espoo",
+    "draft": "jobs/ml-intern-espoo.txt",
+    "skills": [
+      "python",
+      "pytorch"
+    ]
+  },
+  {
+    "name": "developer-oulu",
+    "draft": "jobs/kehittaja-oulu.txt",
+    "skills": [
+      "python",
+      "typescript"
+    ]
+  }
+]

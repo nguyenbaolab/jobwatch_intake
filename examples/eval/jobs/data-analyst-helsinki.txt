@@ -1,0 +1,10 @@
+# Fictional posting for the eval (the example.invalid domain does not exist)
+source: example-board
+url: https://example.invalid/jobs/2001
+language: en
+title: Data Analyst
+company: Example Insight Oy
+location: Helsinki
+published_at: 2026-11-12
+---
+Data Analyst, Example Insight Oy, Helsinki. You will prepare reports for retail customers with SQL and Excel, and present the results to the team every week. Experience with Python is a plus.
