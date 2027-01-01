@@ -105,11 +105,14 @@ python tools/sql_sandbox.py "eval sql --replace-rows"
 
 The sandbox script needs the PostgreSQL server programs. It starts a throwaway cluster with fake rows, runs the commands, and deletes it. For your own database, make an **empty database used for nothing else**, create a login role, and set the variables below. The admin must be a superuser, because setup takes rights away from `PUBLIC`.
 
-| Variable | Default |
+**None has a default.** When one that a command needs is not set, the command stops with one line and opens no connection.
+
+| Variable | Needed by |
 |---|---|
-| `JOBWATCH_SQL_HOST`, `JOBWATCH_SQL_PORT`, `JOBWATCH_SQL_DATABASE` | `127.0.0.1`, `5432`, `jobwatch` |
-| `JOBWATCH_SQL_ADMIN`, `JOBWATCH_SQL_ADMIN_PASSWORD` | `postgres`, empty (used by `sql-load` and `eval sql`) |
-| `JOBWATCH_SQL_READER`, `JOBWATCH_SQL_READER_PASSWORD` | `jobwatch_reader`, empty |
+| `JOBWATCH_SQL_HOST`, `JOBWATCH_SQL_PORT`, `JOBWATCH_SQL_DATABASE` | `ask`, `sql-load`, `eval sql` |
+| `JOBWATCH_SQL_ADMIN` (a superuser) | `sql-load`, `eval sql` |
+| `JOBWATCH_SQL_READER` (the login role) | `ask`, `sql-load`, `eval sql` |
+| `JOBWATCH_SQL_ADMIN_PASSWORD`, `JOBWATCH_SQL_READER_PASSWORD` | only when the server asks for one |
 
 ```powershell
 python -m jobwatch_intake sql-load --data data

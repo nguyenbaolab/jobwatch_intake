@@ -117,19 +117,32 @@ class DatabaseSettingsError(Exception):
     """The PostgreSQL connection settings are missing, or the server cannot be reached."""
 
 
-def _connect(user_variable: str, password_variable: str, default_user: str):
+_SERVER_VARIABLES = ("JOBWATCH_SQL_HOST", "JOBWATCH_SQL_PORT", "JOBWATCH_SQL_DATABASE")
+
+
+def _require(*variables: str) -> None:
+    """No setting has a default: a guess could reach, and change, a server that is not ours."""
+    missing = [name for name in variables if not os.environ.get(name, "").strip()]
+    if missing:
+        raise DatabaseSettingsError(
+            f"not configured, no connection was made; set {', '.join(missing)}"
+        )
+
+
+def _connect(user_variable: str, password_variable: str):
+    _require(*_SERVER_VARIABLES, user_variable)
     try:
         import pg8000.native
     except ImportError as exc:
         raise DatabaseSettingsError('install the PostgreSQL driver: pip install -e ".[postgres]"') from exc
     try:
         return pg8000.native.Connection(
-            os.environ.get(user_variable, default_user),
+            os.environ[user_variable],
             # "" and not None: the driver crashes on None when the server asks for a password.
             password=os.environ.get(password_variable, ""),
-            host=os.environ.get("JOBWATCH_SQL_HOST", "127.0.0.1"),
-            port=int(os.environ.get("JOBWATCH_SQL_PORT", "5432")),
-            database=os.environ.get("JOBWATCH_SQL_DATABASE", "jobwatch"),
+            host=os.environ["JOBWATCH_SQL_HOST"],
+            port=int(os.environ["JOBWATCH_SQL_PORT"]),
+            database=os.environ["JOBWATCH_SQL_DATABASE"],
             timeout=30,
         )
     except (pg8000.exceptions.Error, OSError, ValueError) as exc:
@@ -137,11 +150,13 @@ def _connect(user_variable: str, password_variable: str, default_user: str):
 
 
 def _load_database(jobs, applications) -> None:
+    # The reader role is named here too, so it is checked before anything is opened or changed.
+    _require(*_SERVER_VARIABLES, "JOBWATCH_SQL_ADMIN", "JOBWATCH_SQL_READER")
     import pg8000.exceptions
 
-    admin = _connect("JOBWATCH_SQL_ADMIN", "JOBWATCH_SQL_ADMIN_PASSWORD", "postgres")
+    admin = _connect("JOBWATCH_SQL_ADMIN", "JOBWATCH_SQL_ADMIN_PASSWORD")
     try:
-        create_sql_schema(admin, os.environ.get("JOBWATCH_SQL_READER", "jobwatch_reader"))
+        create_sql_schema(admin, os.environ["JOBWATCH_SQL_READER"])
         load_rows(admin, jobs, applications)
     except (pg8000.exceptions.Error, ValueError) as exc:
         raise DatabaseSettingsError(f"could not set up the database: {exc}") from exc
@@ -151,7 +166,7 @@ def _load_database(jobs, applications) -> None:
 
 def _reader() -> PgReadOnlyDatabase:
     return PgReadOnlyDatabase(
-        _connect("JOBWATCH_SQL_READER", "JOBWATCH_SQL_READER_PASSWORD", "jobwatch_reader")
+        _connect("JOBWATCH_SQL_READER", "JOBWATCH_SQL_READER_PASSWORD")
     )
 
 
