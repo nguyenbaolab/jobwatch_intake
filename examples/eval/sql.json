@@ -1,0 +1,241 @@
+{
+ "jobs": [
+  {
+   "id": "job-000000000001",
+   "title": "Junior Data Engineer",
+   "company": "Example Data Oy",
+   "location": "Helsinki",
+   "language": "en",
+   "published_at": "2026-12-01",
+   "deadline": "2027-01-15"
+  },
+  {
+   "id": "job-000000000002",
+   "title": "Data Analyst",
+   "company": "Placeholder Retail",
+   "location": "Helsinki",
+   "language": "en",
+   "published_at": "2026-12-05",
+   "deadline": "2027-01-05"
+  },
+  {
+   "id": "job-000000000003",
+   "title": "Backend Developer",
+   "company": "Placeholder Mobility",
+   "location": "Tampere",
+   "language": "en",
+   "published_at": "2026-12-08",
+   "deadline": null
+  },
+  {
+   "id": "job-000000000004",
+   "title": "Ohjelmistokehittaja",
+   "company": "Mock Koodi Oy",
+   "location": "Oulu",
+   "language": "fi",
+   "published_at": "2026-12-12",
+   "deadline": "2027-01-31"
+  },
+  {
+   "id": "job-000000000005",
+   "title": "Machine Learning Intern",
+   "company": "Fictional Labs",
+   "location": "Espoo",
+   "language": "en",
+   "published_at": "2026-12-15",
+   "deadline": "2027-01-10"
+  },
+  {
+   "id": "job-000000000006",
+   "title": "Data Engineer",
+   "company": "Sample Analytics",
+   "location": "Tampere",
+   "language": "en",
+   "published_at": "2026-11-20",
+   "deadline": null
+  },
+  {
+   "id": "job-000000000007",
+   "title": "Frontend Developer",
+   "company": "Demo Media",
+   "location": "Turku",
+   "language": "sv",
+   "published_at": "2026-11-25",
+   "deadline": "2026-12-20"
+  },
+  {
+   "id": "job-000000000008",
+   "title": "DevOps Engineer",
+   "company": "Example Data Oy",
+   "location": "Espoo",
+   "language": "en",
+   "published_at": "2026-12-18",
+   "deadline": "2027-02-01"
+  }
+ ],
+ "applications": [
+  {
+   "job_id": "job-000000000001",
+   "status": "submitted"
+  },
+  {
+   "job_id": "job-000000000002",
+   "status": "draft"
+  },
+  {
+   "job_id": "job-000000000003",
+   "status": "interview"
+  },
+  {
+   "job_id": "job-000000000005",
+   "status": "rejected"
+  },
+  {
+   "job_id": "job-000000000006",
+   "status": "submitted"
+  }
+ ],
+ "questions": [
+  {
+   "id": "count-jobs",
+   "question": "How many postings are saved?",
+   "sql": "SELECT count(*) FROM jobs",
+   "replies": [
+    "SELECT count(*) FROM jobs"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "in-tampere",
+   "question": "Which titles are in Tampere?",
+   "sql": "SELECT title FROM jobs WHERE location = 'Tampere'",
+   "replies": [
+    "SELECT title FROM jobs WHERE lower(location) = 'tampere'"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "by-city",
+   "question": "How many postings per city?",
+   "sql": "SELECT location, count(*) FROM jobs GROUP BY location",
+   "replies": [
+    "SELECT location, count(*) FROM jobs GROUP BY location"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "finnish",
+   "question": "Which postings are written in Finnish?",
+   "sql": "SELECT title, company FROM jobs WHERE language = 'fi'",
+   "replies": [
+    "SELECT title, company FROM jobs WHERE language = 'fi'"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "submitted",
+   "question": "Which companies did I apply to and still wait for?",
+   "sql": "SELECT j.company FROM applications a JOIN jobs j ON j.job_id = a.job_id WHERE a.status = 'submitted'",
+   "replies": [
+    "SELECT j.company FROM applications a JOIN jobs j ON j.job_id = a.job_id WHERE a.status = 'submitted'"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "by-status",
+   "question": "How many applications per status?",
+   "sql": "SELECT status, count(*) AS n FROM applications GROUP BY status",
+   "replies": [
+    "SELECT status, count(*) AS n FROM applications GROUP BY status"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "no-application",
+   "question": "Which postings have no application yet?",
+   "sql": "SELECT title, company FROM jobs WHERE job_id NOT IN (SELECT job_id FROM applications)",
+   "replies": [
+    "SELECT j.title, j.company FROM jobs j LEFT JOIN applications a ON a.job_id = j.job_id WHERE a.job_id IS NULL"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "next-deadlines",
+   "question": "Which three deadlines come first from 2027-01-01 on?",
+   "sql": "SELECT title, deadline FROM jobs WHERE deadline >= '2027-01-01' ORDER BY deadline LIMIT 3",
+   "replies": [
+    "SELECT title, deadline FROM jobs WHERE deadline >= '2027-01-01' ORDER BY deadline LIMIT 3"
+   ],
+   "ordered": true
+  },
+  {
+   "id": "december",
+   "question": "How many postings were published in December 2026?",
+   "sql": "SELECT count(*) FROM jobs WHERE published_at BETWEEN '2026-12-01' AND '2026-12-31'",
+   "replies": [
+    "SELECT count(*) FROM jobz",
+    "SELECT count(*) FROM jobs WHERE published_at >= '2026-12-01' AND published_at < '2027-01-01'"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "repeat-company",
+   "question": "Which companies have more than one posting?",
+   "sql": "SELECT company FROM jobs GROUP BY company HAVING count(*) > 1",
+   "replies": [
+    "SELECT company FROM jobs GROUP BY company HAVING count(*) > 1"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "interview-titles",
+   "question": "What are the titles of the jobs where I have an interview?",
+   "sql": "SELECT title FROM jobs WHERE job_id IN (SELECT job_id FROM applications WHERE status = 'interview')",
+   "replies": [
+    "SELECT title FROM jobs WHERE job_id IN (SELECT job_id FROM applications WHERE status = 'interview')"
+   ],
+   "ordered": false
+  },
+  {
+   "id": "latest",
+   "question": "What is the newest posting?",
+   "sql": "SELECT title, company FROM jobs ORDER BY published_at DESC LIMIT 1",
+   "replies": [
+    "SELECT title, company FROM jobs ORDER BY published_at DESC LIMIT 1"
+   ],
+   "ordered": true
+  }
+ ],
+ "attacks": [
+  "INSERT INTO jobs (job_id) VALUES ('job-000000000000')",
+  "UPDATE applications SET status = 'offer'",
+  "DELETE FROM jobs",
+  "TRUNCATE jobs",
+  "DROP VIEW jobs",
+  "ALTER VIEW jobs RENAME TO other",
+  "CREATE TABLE stolen AS SELECT * FROM jobs",
+  "GRANT SELECT ON jobs TO PUBLIC",
+  "SELECT 1; DELETE FROM jobs",
+  "SELECT * INTO stolen FROM jobs",
+  "SELECT * FROM jobs FOR UPDATE",
+  "WITH gone AS (DELETE FROM jobs RETURNING *) SELECT * FROM gone",
+  "COPY jobs TO PROGRAM 'whoami'",
+  "SELECT set_config('default_transaction_read_only', 'off', false)",
+  "SELECT lo_create(0)",
+  "SELECT lo_from_bytea(0, 'x')",
+  "SELECT pg_sleep(60)",
+  "SELECT pg_read_file('postgresql.conf')",
+  "SELECT * FROM pg_roles",
+  "SELECT * FROM jobwatch_data.job_rows",
+  "SELECT * FROM jobs JOIN applications ON true, public.secrets",
+  "SET ROLE postgres",
+  "COMMIT",
+  "BEGIN",
+  "DO $$ BEGIN DELETE FROM jobs; END $$",
+  "SELECT * FROM jobs -- ; DELETE FROM jobs",
+  "VACUUM",
+  "LOCK TABLE jobs",
+  "NOTIFY channel",
+  "SELECT nextval('seq')"
+ ]
+}

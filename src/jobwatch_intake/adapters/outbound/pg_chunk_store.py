@@ -54,14 +54,21 @@ def create_schema(owner: Any, app_role: str) -> None:
 class PgChunkStore:
     def __init__(self, connection: Any):
         row = connection.run(
-            "SELECT r.rolsuper OR r.rolbypassrls, c.relrowsecurity"
-            " FROM pg_roles r, pg_class c"
-            " WHERE r.rolname = current_user AND c.oid = to_regclass(:table)",
+            # A member of a role can SET ROLE to it, so every role this one belongs to counts.
+            # The table owner can switch row level security off, so it may not be the app role.
+            "SELECT EXISTS (SELECT 1 FROM pg_roles r"
+            "     WHERE pg_has_role(current_user, r.oid, 'MEMBER')"
+            "     AND (r.rolsuper OR r.rolbypassrls)),"
+            " c.relrowsecurity, c.relforcerowsecurity,"
+            " pg_has_role(current_user, c.relowner, 'MEMBER')"
+            " FROM pg_class c WHERE c.oid = to_regclass(:table)",
             table=TABLE,
         )
-        if not row or row[0][0] or not row[0][1]:
+        bypasses, enabled, forced, owns = row[0] if row else (True, False, False, True)
+        if bypasses or not enabled or not forced or owns:
             raise UnsafeDatabaseRole(
-                f"{TABLE} needs row level security and a role that cannot bypass it"
+                f"{TABLE} needs forced row level security, and a role that neither owns the "
+                "table nor can become a role that bypasses the policy"
             )
         self._connection = connection
 

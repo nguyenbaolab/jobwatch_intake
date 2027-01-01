@@ -1,111 +1,113 @@
-# Tuần 1 · Ngày 4 — A5 và phác 5 tool MCP
+# Week 1 · Day 4: reading note and a sketch of 5 MCP tools
 
-Tài liệu: Anthropic, *Writing effective tools for agents* (https://www.anthropic.com/research/writing-tools-for-agents)
+Reading: Anthropic, *Writing effective tools for agents* (https://www.anthropic.com/research/writing-tools-for-agents)
+
+Translated from Vietnamese. It is the design sketch made before the tools were written; the code is the authority.
 
 ---
 
-## Phần 1. Ghi chú A5
+## Part 1. Reading note
 
-### Ba khái niệm chính
+### Three main ideas
 
-**1. Tool là hợp đồng giữa hệ thống xác định và agent không xác định.**
-Hàm thường luôn cho cùng kết quả với cùng đầu vào. Agent thì có thể gọi tool, trả lời từ kiến thức sẵn có, hoặc hỏi lại người dùng, và đôi khi dùng sai tool. Vì vậy phải thiết kế tool cho agent, không chỉ bọc lại API như viết cho lập trình viên.
+**1. A tool is a contract between a deterministic system and a non-deterministic agent.**
+An ordinary function always gives the same result for the same input. An agent may call a tool, answer from what it already knows, or ask the user again, and sometimes it uses a tool wrongly. So tools have to be designed for agents, not just wrap an API the way one would for programmers.
 
-**2. Ít tool nhưng đúng việc tốt hơn nhiều tool bọc API.**
-- Agent có context giới hạn. Tool kiểu `list_*` trả cả danh sách là phí context. Nên có tool kiểu `search_*` chỉ trả phần liên quan.
-- Gộp các bước hay đi liền nhau thành một tool (ví dụ một tool `schedule_event` thay cho ba tool list, list, create).
-- Mỗi tool có mục đích rõ và riêng. Tool trùng chức năng làm agent chọn sai.
-- Đặt namespace theo dịch vụ hoặc tài nguyên (ví dụ `asana_search`, `jira_search`). Prefix hay suffix cho kết quả khác nhau tùy model, nên chọn bằng eval.
+**2. A few tools that do the right job beat many tools that wrap an API.**
+- An agent has limited context. A `list_*` tool that returns the whole list wastes it. Prefer a `search_*` tool that returns only the relevant part.
+- Merge steps that usually go together into one tool (for example one `schedule_event` instead of list, list, create).
+- Each tool has a clear and separate purpose. Overlapping tools make the agent choose wrongly.
+- Namespace by service or resource (for example `asana_search`, `jira_search`). Prefix or suffix gives different results by model, so choose with an eval.
 
-**3. Trả về ít nhưng đủ nghĩa; mô tả tool như giải thích cho nhân viên mới.**
-- Trả tên, loại file, thay vì UUID hay mã kỹ thuật. Đổi UUID thành ngôn ngữ dễ hiểu giúp giảm bịa khi truy xuất.
-- Có thể thêm tham số `response_format` với `concise` và `detailed`. Bản concise bỏ các ID chỉ cần cho lệnh gọi tiếp theo (bài đo khoảng 72 so với 206 token).
-- Có phân trang, lọc, cắt bớt với giá trị mặc định hợp lý. Nếu cắt thì kèm gợi ý cách thu hẹp truy vấn.
-- Thông báo lỗi phải nói rõ cách sửa, không trả mã lỗi hay traceback.
-- Tên tham số không mơ hồ: `user_id` tốt hơn `user`. Làm rõ định dạng truy vấn và thuật ngữ mà người mới sẽ không biết.
+**3. Return little but enough; describe a tool as you would to a new colleague.**
+- Return names and file types instead of UUIDs or technical codes. Turning UUIDs into plain language reduces made-up retrievals.
+- A `response_format` parameter with `concise` and `detailed` can help. Concise drops IDs needed only for follow-up calls (one measurement: about 72 against 206 tokens).
+- Paginate, filter, and truncate with sensible defaults. When truncating, say how to narrow the query.
+- An error message must say how to fix the problem, not return an error code or a traceback.
+- Parameter names must not be ambiguous: `user_id` is better than `user`. Make clear the query formats and terms a newcomer would not know.
 
-### Quy trình cải thiện tool theo bài
+### The article's process for improving tools
 
-1. Dựng prototype nhanh, thử cục bộ (MCP server cục bộ).
-2. Viết eval từ task thật, nhiều bước. Task yếu (một bước, đã biết sẵn tham số) không thử được tool.
-3. Mỗi task có kết quả kiểm chứng được. Tránh verifier quá cứng, từ chối đáp án đúng chỉ vì khác định dạng.
-4. Chạy bằng vòng lặp đơn giản: một vòng cho mỗi task. Đo: accuracy, thời gian, số tool call, token, số lỗi.
-5. Đọc transcript thô, không chỉ lời giải thích của agent. Điều agent không nói đôi khi quan trọng hơn điều nó nói.
-6. Sửa mô tả tool, chạy lại, kiểm bằng tập giữ lại (held-out) để không overfit.
+1. Build a quick prototype and try it locally (a local MCP server).
+2. Write evals from real, multi-step tasks. A weak task (one step, parameters already known) does not test a tool.
+3. Every task has a checkable result. Avoid a verifier so strict that it rejects a right answer only for its format.
+4. Run with a simple loop: one loop per task. Measure accuracy, time, number of tool calls, tokens, number of errors.
+5. Read the raw transcripts, not only the agent's explanation. What the agent does not say can matter more than what it says.
+6. Fix the tool descriptions, run again, and check on a held-out set so as not to overfit.
 
-Gợi ý đọc số liệu: nhiều lần gọi trùng lặp thì chỉnh phân trang hoặc giới hạn token; nhiều lỗi tham số thì mô tả hoặc ví dụ chưa rõ.
+Reading the numbers: many repeated calls suggest adjusting pagination or token limits; many parameter errors mean the description or examples are unclear.
 
-### Liên hệ với Jobwatch
+### Link to Jobwatch
 
-| Ý của bài | Áp dụng |
+| Idea from the article | Use here |
 |---|---|
-| Tool annotation khai báo tool nào ghi hoặc phá hủy dữ liệu | Dùng để phân loại tác dụng phụ ở phần 2 |
-| Eval với task thật nhiều bước, không ép một đường giải | Nối sang eval trajectory (A11 tuần 4, A12 tuần 5) |
-| Lỗi có hướng dẫn, kết quả cắt bớt có gợi ý | Ghi vào spec của từng tool |
+| Tool annotations declare which tools write or destroy data | Used to classify side effects in part 2 |
+| Eval with real multi-step tasks, without forcing one path | Leads to the trajectory eval (A11 week 4, A12 week 5) |
+| Errors with guidance, truncated results with a hint | Written into the spec of each tool |
 
 ---
 
-## Phần 2. Phác 5 tool MCP
+## Part 2. Sketch of 5 MCP tools
 
-Prefix `jobwatch_` để tránh trùng tên khi agent nối nhiều MCP server. Chưa viết code; đây là bản phác để đưa vào spec v0.1 (Tuần 3 sẽ làm).
+The prefix `jobwatch_` avoids name clashes when an agent connects several MCP servers. No code yet; this sketch goes into spec v0.1 (built in Week 3).
 
-### Bảng tổng hợp
+### Summary
 
-| # | Tool | Mục đích | Tác dụng phụ | Annotation đề xuất |
+| # | Tool | Purpose | Side effect | Proposed annotation |
 |---|---|---|---|---|
-| 1 | `jobwatch_search_jobs` | Tìm tin theo từ khóa, địa điểm, ngôn ngữ | Không (chỉ đọc) | `readOnlyHint=true` |
-| 2 | `jobwatch_get_job` | Lấy chi tiết một tin | Không (chỉ đọc) | `readOnlyHint=true` |
-| 3 | `jobwatch_get_profile` | Lấy hồ sơ của user đang đăng nhập | Không (chỉ đọc, nhưng có PII) | `readOnlyHint=true` |
-| 4 | `jobwatch_save_draft` | Lưu thư hoặc bản nháp đơn, chưa gửi đi đâu | Ghi nội bộ, đảo ngược được | `readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=true` |
-| 5 | `jobwatch_update_application` | Đổi trạng thái đơn ứng tuyển | Ghi trạng thái, cần audit log | `readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=true` |
+| 1 | `jobwatch_search_jobs` | Find postings by keyword, place, language | None (read only) | `readOnlyHint=true` |
+| 2 | `jobwatch_get_job` | Details of one posting | None (read only) | `readOnlyHint=true` |
+| 3 | `jobwatch_get_profile` | Profile of the signed-in user | None (read only, but holds PII) | `readOnlyHint=true` |
+| 4 | `jobwatch_save_draft` | Save a letter or application draft, sent nowhere | Internal write, reversible | `readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=true` |
+| 5 | `jobwatch_update_application` | Change the status of an application | Writes status, needs an audit log | `readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=true` |
 
-### Chi tiết từng tool
+### Each tool
 
 **1. `jobwatch_search_jobs`**
-- Tham số: `query` (chuỗi), `location` (tùy chọn), `language` (`fi` | `en`, tùy chọn), `limit` (mặc định 10), `response_format` (`concise` | `detailed`, mặc định `concise`).
-- Trả về (concise): danh sách gồm `job_id`, tiêu đề, công ty, địa điểm, ngày đăng. Không trả toàn văn tin.
-- Cắt bớt: nếu quá nhiều kết quả, trả `limit` kết quả đầu và nhắc thu hẹp bằng `location` hoặc `language`.
-- Vì sao tách khỏi `get_job`: tránh tool trả cả danh sách toàn văn, tiết kiệm context.
+- Parameters: `query` (string), `location` (optional), `language` (`fi` | `en`, optional), `limit` (default 10), `response_format` (`concise` | `detailed`, default `concise`).
+- Returns (concise): a list of `job_id`, title, company, location, publication date. Not the full posting text.
+- Truncation: with too many results, return the first `limit` and suggest narrowing with `location` or `language`.
+- Why separate from `get_job`: a tool must not return a whole list of full texts; this saves context.
 
 **2. `jobwatch_get_job`**
-- Tham số: `job_id`, `response_format`.
-- Trả về: tiêu đề, công ty, yêu cầu, hạn nộp, ngôn ngữ, link gốc. Bản detailed có thêm các trường thô.
-- Lỗi khi `job_id` sai: nói rõ không tồn tại và gợi ý dùng `jobwatch_search_jobs` để tìm `job_id` hợp lệ.
-- Lưu ý bảo mật: nội dung tin do bên ngoài viết, coi là **dữ liệu không đáng tin**, không phải chỉ dẫn (chuẩn bị cho Tuần 8).
+- Parameters: `job_id`, `response_format`.
+- Returns: title, company, requirements, deadline, language, original link. Detailed adds the raw fields.
+- Error on a wrong `job_id`: say it does not exist and suggest `jobwatch_search_jobs` to find a valid `job_id`.
+- Security note: posting content is written by outsiders, so it is **untrusted data**, not instructions (preparation for Week 8).
 
 **3. `jobwatch_get_profile`**
-- Tham số: `sections` (danh sách tùy chọn: kỹ năng, kinh nghiệm, học vấn...), `response_format`.
-- Trả về: hồ sơ của **user đang đăng nhập**, không nhận `user_id` do agent truyền vào (tránh agent đọc hồ sơ người khác).
-- Lưu ý: chứa PII; cách ly theo user sẽ làm ở Tuần 6 (RLS).
+- Parameters: `sections` (optional list: skills, experience, education...), `response_format`.
+- Returns: the profile of **the signed-in user**; no `user_id` from the agent is accepted (so the agent cannot read someone else's profile).
+- Note: holds PII; isolation per user comes in Week 6 (RLS).
 
 **4. `jobwatch_save_draft`**
-- Tham số: `job_id`, `draft_text`, `idempotency_key`.
-- Hành vi: tạo hoặc cập nhật bản nháp của đơn cho tin đó. **Không gửi gì ra ngoài.** Gọi lại cùng `idempotency_key` không tạo bản trùng.
-- Trả về: `draft_id`, trạng thái, thời điểm lưu.
+- Parameters: `job_id`, `draft_text`, `idempotency_key`.
+- Behaviour: create or update the application draft for that posting. **Nothing is sent out.** A repeat with the same `idempotency_key` creates no duplicate.
+- Returns: `draft_id`, status, time saved.
 
 **5. `jobwatch_update_application`**
-- Tham số: `application_id`, `new_status` (`draft` | `submitted` | `interview` | `rejected` | `offer`), `idempotency_key`.
-- Hành vi: đổi trạng thái đơn và ghi audit log (ai, lúc nào, từ trạng thái nào sang trạng thái nào).
-- Quy tắc: chuyển sang `submitted` chỉ khi người dùng đã xác nhận (nút "đã nộp"). Việc nộp đơn thật do người dùng làm tay.
-- Lỗi khi trạng thái không hợp lệ: liệt kê các giá trị `new_status` hợp lệ.
+- Parameters: `application_id`, `new_status` (`draft` | `submitted` | `interview` | `rejected` | `offer`), `idempotency_key`.
+- Behaviour: change the application status and write an audit log (who, when, from which status to which).
+- Rule: `submitted` only after the user confirmed (the "submitted" button). The user submits the real application by hand.
+- Error on an invalid status: list the valid `new_status` values.
 
-### Phân loại theo tác dụng phụ
+### By side effect
 
-| Nhóm | Tool | Quy tắc |
+| Group | Tools | Rule |
 |---|---|---|
-| Chỉ đọc | `search_jobs`, `get_job`, `get_profile` | Bước đọc tin ở Tuần 8 chỉ được mở nhóm này |
-| Ghi nội bộ, đảo ngược được | `save_draft` | Cần idempotency key |
-| Ghi trạng thái, cần duyệt và audit | `update_application` | Cần idempotency key, audit log, người dùng xác nhận khi sang `submitted` |
-| Gửi ra ngoài | (không có tool nào) | Nộp đơn do người dùng làm tay |
+| Read only | `search_jobs`, `get_job`, `get_profile` | The posting-reading step of Week 8 may open only this group |
+| Internal write, reversible | `save_draft` | Needs an idempotency key |
+| Status write, needs approval and audit | `update_application` | Needs an idempotency key, an audit log, and user confirmation for `submitted` |
+| Sending out | (no tool) | The user submits by hand |
 
-Khớp checklist phiên bản: tool ghi nào cũng có idempotency key và audit log.
+This matches the version checklist: every write tool has an idempotency key and an audit log.
 
 ---
 
-### Mẫu ghi chú Hiểu code
+### Template for a "do I understand the code" note
 
-- Runner làm gì (một câu):
-- Một tin đi qua những bước nào (file nhãn → extractor giả → so khớp → điểm):
-- Vì sao tính độ chính xác theo từng trường:
-- Extractor giả dùng để làm gì, và điểm của nó chứng minh được gì / không chứng minh được gì:
-- Đổi chỗ nào thì vỡ (nêu một chỗ cụ thể):
+- What the runner does (one sentence):
+- Which steps one posting goes through (label file → fake extractor → comparison → score):
+- Why accuracy is computed per field:
+- What the fake extractor is for, and what its score does and does not prove:
+- What change would break it (name one concrete place):

@@ -1,40 +1,42 @@
-# Gold label và eval runner trong Clean Architecture
+# Gold labels and the eval runner in Clean Architecture
 
-Ghi chú học, Tuần 1, v0.1, Ngày 3. Đọc cùng `docs/EVAL_RULES.md`.
+Study note, Week 1, v0.1, Day 3. Read together with `docs/EVAL_RULES.md`.
 
-Quy ước trong file:
-- **Đã có:** Cursor thấy trong repo (báo cáo khảo sát ngày 3).
-- **Đề xuất:** chưa có code, tên file và tên class chỉ là gợi ý.
+Translated from Vietnamese. It describes the repository as it was on Day 3; later weeks changed it.
+
+Convention used here:
+- **Exists:** found in the repo (Day 3 survey report).
+- **Proposed:** no code yet; file and class names are only suggestions.
 
 ---
 
-## 1. Gold label là gì
+## 1. What a gold label is
 
-Gold label (nhãn vàng) là **đáp án do người thật điền** cho một tin tuyển dụng.
-Nó là chuẩn để chấm extractor. Ta coi nó là đúng, kể cả khi người gán nhãn có lúc nhầm.
+A gold label is **the answer a real person filled in** for one job posting.
+It is the standard the extractor is scored against. We treat it as right, even though a labeler can sometimes be wrong.
 
-| Trong bài thi | Trong Jobwatch |
+| In an exam | In Jobwatch |
 |---|---|
-| Đề thi | Tin tuyển dụng |
-| Đáp án do giáo viên soạn | **Gold label** |
-| Bài làm của học sinh | **Prediction**: output của extractor (LLM) |
-| Giáo viên chấm bài | **Eval runner** |
-| Bảng điểm | Báo cáo accuracy từng trường |
+| The question sheet | The job posting |
+| The answer key a teacher wrote | **Gold label** |
+| A student's answers | **Prediction**: the output of the extractor (LLM) |
+| The teacher marking | **Eval runner** |
+| The score sheet | Accuracy report per field |
 
-**Vì sao cần:** có gold thì mới *đo* được LLM giỏi đến đâu.
-Khi đổi prompt hay đổi model, ta biết điểm tăng hay giảm bằng số, không bằng cảm giác.
+**Why it is needed:** only with gold can we *measure* how good the LLM is.
+When the prompt or the model changes, we know from numbers, not from a feeling, whether the score went up or down.
 
 ---
 
-## 2. Ví dụ một tin
+## 2. One posting as an example
 
-**Tin tuyển dụng (đề thi):**
+**Job posting (the question sheet):**
 
 > Etsimme Python-kehittäjää Helsinkiin. Hybridityö. Vähintään 3 vuoden kokemus. Hyvä suomen kielen taito.
 
-Tạm dịch: Tìm lập trình viên Python ở Helsinki. Làm hybrid. Tối thiểu 3 năm kinh nghiệm. Tiếng Phần Lan tốt.
+In English: Looking for a Python developer in Helsinki. Hybrid work. At least 3 years of experience. Good Finnish.
 
-**Gold label:** người gán nhãn đọc tin và điền vào `labels/job-a1abfcca01d0.json`:
+**Gold label:** the labeler reads the posting and fills in `labels/job-a1abfcca01d0.json`:
 
 ```json
 {
@@ -49,7 +51,7 @@ Tạm dịch: Tìm lập trình viên Python ở Helsinki. Làm hybrid. Tối th
 }
 ```
 
-**Prediction:** LLM đọc cùng tin và điền cùng các trường:
+**Prediction:** the LLM reads the same posting and fills in the same fields:
 
 ```json
 {
@@ -62,73 +64,73 @@ Tạm dịch: Tìm lập trình viên Python ở Helsinki. Làm hybrid. Tối th
 }
 ```
 
-**Chấm từng trường** (theo luật trong `EVAL_RULES.md`):
+**Scoring per field** (by the rules in `EVAL_RULES.md`):
 
-| Trường | Gold | Prediction | Kết quả |
+| Field | Gold | Prediction | Result |
 |---|---|---|---|
-| `skills_required` | [python] | [Python] | ✓ (sau `lower`, so set) |
+| `skills_required` | [python] | [Python] | ✓ (after `lower`, compared as sets) |
 | `experience_years_min` | 3 | 3 | ✓ |
-| `city` | helsinki | Helsinki | ✓ (sau `strip` + `lower`) |
+| `city` | helsinki | Helsinki | ✓ (after `strip` + `lower`) |
 | `work_mode` | hybrid | onsite | ✗ |
 | `finnish.requirement` | required | required | ✓ |
 | `finnish.level` | good | fluent | ✗ |
 
-Một tin chỉ cho đúng/sai từng ô. **Accuracy một trường** cần nhiều tin: số tin đúng ở trường đó / tổng số tin.
+One posting only gives right or wrong per cell. **The accuracy of a field** needs many postings: postings right in that field / all postings.
 
 ---
 
-## 3. Đặt vào Clean Architecture
+## 3. Where it goes in Clean Architecture
 
-**Nguyên tắc:** luật nằm ở trong, đọc/ghi file nằm ở ngoài.
-Tầng trong không biết file JSON hay CLI tồn tại.
-Phụ thuộc chỉ chỉ vào trong: adapters → application → domain.
+**Principle:** rules live inside, reading and writing files lives outside.
+An inner layer does not know that JSON files or a CLI exist.
+Dependencies point inwards only: adapters → application → domain.
 
-| Tầng | Vai trò | Đã có | Đề xuất (ngày 4) |
+| Layer | Role | Exists | Proposed (Day 4) |
 |---|---|---|---|
-| **domain** | Đáp án trông thế nào; luật chấm. Thuần logic, không I/O. | `domain/gold_label.py`: `GoldLabel`, luật đáp án hợp lệ (`_clean_skills`, kiểm `not_mentioned` + `level`) | `domain/scoring.py`: so một trường, chính sách null, accuracy và precision/recall (mục 3–5 của `EVAL_RULES.md`). `Extraction`: `job_id` cộng các trường được chấm; prediction xấu không bị từ chối. |
-| **application** | Kịch bản: lấy đáp án, lấy bài làm, ghép, gọi luật chấm, trả bảng điểm | `application/ports.py`: chỉ có `JobRepository`, `Clock` | Use case `EvaluateExtractor` nhận `list[GoldLabel]` do CLI truyền vào. Chỉ một port: `PredictionSource`. |
-| **adapters/outbound** | Nơi use case gọi ra để lấy prediction | chưa có reader nhãn cho eval | Extractor giả cài `PredictionSource`: nhận gold, trả `Extraction` y hệt trong bộ nhớ. Hôm nay chưa đọc `predictions/*.json`. |
-| **adapters/inbound** | Cửa vào cho người dùng | `adapters/inbound/dto.py`: `GoldLabelFileDTO` chuyển JSON thành `GoldLabel`; `adapters/inbound/cli.py`: lệnh lưu tin | CLI `eval` đọc `labels/`, dùng `GoldLabelFileDTO`, kiểm `job_id` tên file trùng JSON (lệch thì dừng), truyền `list[GoldLabel]`, in bảng điểm. |
-| **composition** | Lắp các mảnh lại | có cho lệnh lưu tin | Nối `EvaluateExtractor` với extractor giả. |
+| **domain** | What an answer looks like; the scoring rules. Pure logic, no I/O. | `domain/gold_label.py`: `GoldLabel`, rules for a valid answer (`_clean_skills`, the `not_mentioned` + `level` check) | `domain/scoring.py`: compare one field, the null policy, accuracy and precision/recall (sections 3–5 of `EVAL_RULES.md`). `Extraction`: `job_id` plus the scored fields; a bad prediction is not refused. |
+| **application** | The scenario: take answers, take predictions, pair them, call the rules, return the scores | `application/ports.py`: only `JobRepository`, `Clock` | Use case `EvaluateExtractor` takes the `list[GoldLabel]` the CLI passes in. One port only: `PredictionSource`. |
+| **adapters/outbound** | Where the use case calls out for predictions | no label reader for eval yet | A fake extractor implementing `PredictionSource`: takes gold, returns an identical `Extraction` in memory. `predictions/*.json` is not read yet. |
+| **adapters/inbound** | The entrance for the user | `adapters/inbound/dto.py`: `GoldLabelFileDTO` turns JSON into `GoldLabel`; `adapters/inbound/cli.py`: the command that saves a posting | CLI `eval` reads `labels/`, uses `GoldLabelFileDTO`, checks that the `job_id` in the file name matches the JSON (stops if not), passes `list[GoldLabel]`, prints the scores. |
+| **composition** | Puts the pieces together | exists for the save command | Connects `EvaluateExtractor` to the fake extractor. |
 
-Lý do đổi (ngày 4): bỏ port `GoldLabelSource` — gold là đầu vào người dùng đưa qua CLI nên thuộc inbound; prediction là thứ use case gọi ra ngoài lấy nên thuộc outbound.
+Why this changed (Day 4): the port `GoldLabelSource` was dropped. Gold is input the user gives through the CLI, so it belongs to inbound; a prediction is something the use case fetches from outside, so it belongs to outbound.
 
-### Luồng chạy (đề xuất)
+### Flow (proposed)
 
 ```
 CLI eval                          (adapters/inbound)
-  → đọc labels/*.json             (GoldLabelFileDTO; job_id tên file trùng JSON, lệch thì dừng)
+  → read labels/*.json            (GoldLabelFileDTO; job_id in the name matches the JSON, else stop)
   → list[GoldLabel]
   → EvaluateExtractor             (application)
       → PredictionSource          (port)
-          → extractor giả         (adapters/outbound, trong bộ nhớ)
-      → ghép theo job_id
-      → so từng ô, tính điểm      (domain/scoring.py)
-  → in bảng điểm                  (adapters/inbound)
+          → fake extractor        (adapters/outbound, in memory)
+      → pair by job_id
+      → compare each cell, score  (domain/scoring.py)
+  → print the scores              (adapters/inbound)
 ```
 
-### Vì sao luật chấm nằm ở domain
+### Why the scoring rules live in domain
 
-- **Luật chấm là ý nghĩa nghiệp vụ.** "null/null có tính đúng không" là quyết định về đo lường, không phải chuyện kỹ thuật.
-- **Test dễ.** Đưa vào hai object Python, kiểm tra kết quả, không cần file. Ví dụ 3 tin ở mục 7 của `EVAL_RULES.md` thành unit test thẳng cho `scoring.py`.
-- **Đổi nguồn dữ liệu không đụng luật.** Prediction sau này đến từ API hay database thì chỉ viết thêm một adapter.
+- **The rules are business meaning.** "Does null/null count as right" is a decision about measurement, not a technical matter.
+- **Easy to test.** Pass in two Python objects and check the result, no files needed. The 3-posting example in section 7 of `EVAL_RULES.md` becomes a unit test of `scoring.py` directly.
+- **A new data source does not touch the rules.** If predictions later come from an API or a database, only one more adapter is written.
 
 ---
 
-## 4. Ngày 3 và ngày 4 làm gì
+## 4. What Day 3 and Day 4 do
 
-| Ngày | Việc | Kết quả |
+| Day | Work | Result |
 |---|---|---|
-| 3 | Viết luật chấm (thiết kế cho `domain/scoring.py`) | `docs/EVAL_RULES.md` + ghi chú này |
-| 4 | Code các phần "Đề xuất" ở mục 3; chạy với 3 extractor giả | Runner ra đúng các số tính tay ở mục 7 của `EVAL_RULES.md` |
+| 3 | Write the scoring rules (the design for `domain/scoring.py`) | `docs/EVAL_RULES.md` + this note |
+| 4 | Code the "Proposed" parts of section 3; run with 3 fake extractors | The runner produces the hand-computed numbers of section 7 of `EVAL_RULES.md` |
 
 ---
 
-## 5. Tự kiểm tra
+## 5. Check yourself
 
-Trả lời được mà không nhìn file là đạt:
+You pass if you can answer without looking at the file:
 
-1. Gold label khác prediction ở điểm nào? Ai tạo ra mỗi loại?
-2. Vì sao một tin đơn lẻ không cho ra "accuracy"?
-3. Luật "null/null tính đúng" nằm ở tầng nào? Vì sao không đặt trong adapter đọc file?
-4. Muốn đọc prediction từ API thay vì file, phải sửa tầng nào, và tầng nào giữ nguyên?
+1. How does a gold label differ from a prediction? Who makes each?
+2. Why does a single posting not give an "accuracy"?
+3. In which layer does the rule "null/null counts as right" live? Why not in the adapter that reads files?
+4. To read predictions from an API instead of files, which layer must change, and which stays?

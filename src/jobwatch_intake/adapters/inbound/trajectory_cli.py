@@ -30,9 +30,12 @@ from jobwatch_intake.adapters.inbound.eval_set import (
     read_thresholds,
 )
 from jobwatch_intake.adapters.inbound.intake_eval import html_metrics, retrieval_metrics
+from jobwatch_intake.adapters.inbound.search_cli import search_metrics
+from jobwatch_intake.adapters.inbound.sql_cli import sql_guard_metrics
 from jobwatch_intake.application.chat import ChatModel
 from jobwatch_intake.application.evaluate_trajectory import CaseRun, RunTrajectoryCase
 from jobwatch_intake.application.import_job_page import JobPageParser
+from jobwatch_intake.application.job_search import RankPostings
 from jobwatch_intake.application.ports import (
     DraftRepository,
     JobRepository,
@@ -68,6 +71,7 @@ class EvalTools:
     make_page_parser: Callable[[], JobPageParser]
     # Over an empty in-memory store.
     make_retrieval: Callable[[], tuple[IndexDocument, Retrieve]]
+    make_ranker: Callable[[], RankPostings]
 
 
 @dataclass(frozen=True)
@@ -326,6 +330,8 @@ def _gate(argv: list[str], tools: EvalTools) -> int:
     for extra, wrong in (
         html_metrics(args.set, tools.make_page_parser()),
         retrieval_metrics(args.set, tools.make_retrieval),
+        (search_metrics(args.set, tools.make_ranker()), []),
+        sql_guard_metrics(args.set),
     ):
         metrics.update(extra)
         print(*wrong, sep="\n", end="\n" if wrong else "")

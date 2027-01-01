@@ -1,0 +1,183 @@
+{
+ "postings": [
+  {
+   "id": "de-airflow",
+   "title": "Junior Data Engineer",
+   "company": "Example Data Oy",
+   "location": "Helsinki",
+   "text": "Build pipelines with Python and SQL, schedule them with Airflow, and load the warehouse on Azure."
+  },
+  {
+   "id": "de-spark",
+   "title": "Data Engineer",
+   "company": "Sample Analytics",
+   "location": "Tampere",
+   "text": "Maintain Spark jobs and Kafka streams. Python, Scala, and SQL are used every day."
+  },
+  {
+   "id": "etl-dev",
+   "title": "ETL Developer",
+   "company": "Mock Warehouse",
+   "location": "Espoo",
+   "text": "Move data between systems every night. We write SQL and stored procedures and some shell scripts."
+  },
+  {
+   "id": "da-excel",
+   "title": "Data Analyst",
+   "company": "Placeholder Retail",
+   "location": "Helsinki",
+   "text": "Make weekly sales reports with SQL and Excel and explain the numbers to store managers."
+  },
+  {
+   "id": "bi-dev",
+   "title": "Business Intelligence Developer",
+   "company": "Demo Logistics",
+   "location": "Vantaa",
+   "text": "Build Power BI dashboards and data models on top of a SQL Server warehouse."
+  },
+  {
+   "id": "ml-intern",
+   "title": "Machine Learning Intern",
+   "company": "Fictional Labs",
+   "location": "Espoo",
+   "text": "Train and evaluate models with PyTorch. You prepare datasets in Python and read research papers."
+  },
+  {
+   "id": "ai-app",
+   "title": "AI Application Developer",
+   "company": "Mock Assistants",
+   "location": "Helsinki",
+   "text": "Build chat assistants over company documents: retrieval, embeddings, evaluation, and a FastAPI backend in Python."
+  },
+  {
+   "id": "mlops",
+   "title": "MLOps Engineer",
+   "company": "Example Cloud",
+   "location": "Oulu",
+   "text": "Deploy models with Docker and Kubernetes, watch them in production, and automate retraining in Python."
+  },
+  {
+   "id": "backend-py",
+   "title": "Backend Developer",
+   "company": "Sample Payments",
+   "location": "Helsinki",
+   "text": "Design REST APIs with Django and PostgreSQL. Write tests and review code."
+  },
+  {
+   "id": "backend-kt",
+   "title": "Backend Developer",
+   "company": "Placeholder Mobility",
+   "location": "Tampere",
+   "text": "Develop services in Kotlin with Spring Boot and PostgreSQL. Docker is used for local work."
+  },
+  {
+   "id": "frontend",
+   "title": "Frontend Developer",
+   "company": "Demo Media",
+   "location": "Turku",
+   "text": "Create user interfaces with React and TypeScript, and care about accessibility and CSS."
+  },
+  {
+   "id": "fullstack",
+   "title": "Full Stack Developer",
+   "company": "Fictional Health",
+   "location": "Oulu",
+   "text": "TypeScript on both sides, React and Node, with a little Python for reports."
+  },
+  {
+   "id": "devops",
+   "title": "DevOps Engineer",
+   "company": "Mock Hosting",
+   "location": "Espoo",
+   "text": "Run Linux servers, Terraform, and CI pipelines. Docker and Kubernetes daily."
+  },
+  {
+   "id": "qa",
+   "title": "Test Automation Engineer",
+   "company": "Example Games",
+   "location": "Helsinki",
+   "text": "Write automated tests with Python and Playwright and keep the CI green."
+  },
+  {
+   "id": "dba",
+   "title": "Database Administrator",
+   "company": "Sample Bank",
+   "location": "Helsinki",
+   "text": "Tune PostgreSQL, manage backups, roles, and row level security."
+  },
+  {
+   "id": "support",
+   "title": "IT Support Specialist",
+   "company": "Placeholder Office",
+   "location": "Vantaa",
+   "text": "Help users with laptops, accounts, and printers. Good Finnish is needed."
+  },
+  {
+   "id": "pm",
+   "title": "Product Manager",
+   "company": "Demo Learning",
+   "location": "Tampere",
+   "text": "Own the roadmap of a learning product, talk to users, and order the backlog."
+  },
+  {
+   "id": "sales",
+   "title": "Sales Representative",
+   "company": "Fictional Software",
+   "location": "Helsinki",
+   "text": "Sell our reporting software to new customers and keep a tidy pipeline in the sales system."
+  }
+ ],
+ "people": [
+  {
+   "name": "data-engineering",
+   "query": "python sql airflow pipelines",
+   "fit": [
+    "de-airflow",
+    "de-spark",
+    "etl-dev"
+   ]
+  },
+  {
+   "name": "ai-and-ml",
+   "query": "python models retrieval evaluation",
+   "fit": [
+    "ml-intern",
+    "ai-app",
+    "mlops"
+   ]
+  },
+  {
+   "name": "reporting",
+   "query": "sql excel dashboards reports",
+   "fit": [
+    "da-excel",
+    "bi-dev"
+   ]
+  },
+  {
+   "name": "web",
+   "query": "typescript react apis",
+   "fit": [
+    "frontend",
+    "fullstack",
+    "backend-py"
+   ]
+  },
+  {
+   "name": "infrastructure",
+   "query": "docker kubernetes linux",
+   "fit": [
+    "devops",
+    "mlops"
+   ]
+  },
+  {
+   "name": "database",
+   "query": "postgresql database security",
+   "fit": [
+    "dba",
+    "backend-py"
+   ]
+  }
+ ]
+}
