@@ -103,6 +103,11 @@ def _top_errors(run: EvalRun) -> str:
     return "; ".join(f"{field}: {kind} ({count})" for field, kind, count in top) or "none"
 
 
+def _precision_name(*matches: MatchRun | None) -> str:
+    sizes = sorted({match.k for match in matches if match is not None}) or [10]
+    return "precision@" + " vs @".join(str(size) for size in sizes)
+
+
 def format_compare(
     before: EvalRun,
     after: EvalRun,
@@ -147,10 +152,12 @@ def format_compare(
                 f"| {_change(old_pair, new_pair)} |"
             )
     change = "n/a"
-    if match_before and match_after and None not in (match_before.expected, match_after.expected):
+    comparable = match_before and match_after and match_before.k == match_after.k
+    if comparable and None not in (match_before.expected, match_after.expected):
         change = f"{match_after.expected - match_before.expected:+.2f}"
     lines.append(
-        f"| precision@10 | {_precision(match_before)} | {_precision(match_after)} | {change} |"
+        f"| {_precision_name(match_before, match_after)} | {_precision(match_before)} "
+        f"| {_precision(match_after)} | {change} |"
     )
     lines += [
         "",
@@ -179,7 +186,7 @@ def format_review(run: EvalRun, match: MatchRun | None = None) -> str:
         f"| {row.field} | {_rate(row.tp, row.predicted)} | {_rate(row.tp, row.gold)} |"
         for row in run.skills
     ]
-    lines += ["", f"precision@10: {_precision(match)}", "", "three most common errors:"]
+    lines += ["", f"{_precision_name(match)}: {_precision(match)}", "", "three most common errors:"]
     top = run.top_errors()
     lines += [
         f"{number}. {field}: {kind} ({count})"

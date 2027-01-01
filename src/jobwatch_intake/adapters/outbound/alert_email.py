@@ -243,18 +243,20 @@ def _card_postings(lines: list[str]) -> ParsedMail:
             continue
         # A line that is only a link, or "View job: <link>", says nothing about the job.
         words = [line for line in paragraph if not _URL.search(line)]
-        if len(urls) != 1 or len(words) < 2:
+        # A first line such as "Company: X" is not a title.
+        if len(urls) != 1 or len(words) < 2 or _label(words[0]):
             unrecognized += 1
             continue
         fields = {"title": words[0]}
         parts = _COMPANY_PLACE.split(words[1], maxsplit=1)
         rest = words[2:]
-        if len(parts[0]) <= MAX_COMPANY_CHARS and not _SENTENCE.search(words[1] + " "):
+        named = _label(words[1]) is None and not _SENTENCE.search(words[1] + " ")
+        if named and len(parts[0]) <= MAX_COMPANY_CHARS:
             fields["company"] = parts[0]
             if len(parts) == 2:
                 fields["location"] = parts[1]
         else:
-            # The second line is a sentence, so the email names no company we can read.
+            # A sentence or a labelled line, so the second line names no company.
             rest = words[1:]
         description: list[str] = []
         for line in rest:

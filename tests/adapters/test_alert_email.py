@@ -120,3 +120,9 @@ def test_only_tracking_keys_are_removed_from_a_link():
         "https://example.invalid/view?id=7"
     )
     assert parse_deadline("15 December 2027") == date(2027, 12, 15)
+
+
+def test_a_labelled_second_line_is_not_taken_as_the_company():
+    card = "Data Engineer\nApply by: 1.3.2027\nhttps://example.invalid/jobs/7"
+    (posting,) = EmailAlertParser().parse(message(card)).postings
+    assert posting.company is None and posting.deadline == date(2027, 3, 1)

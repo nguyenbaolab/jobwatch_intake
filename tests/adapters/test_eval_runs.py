@@ -156,7 +156,8 @@ def test_match_ranks_the_answered_postings_and_feeds_the_review(tmp_path: Path, 
 
     before, _after = two_runs(tmp_path, capsys)
     review = out_of(capsys, "eval", "review", before, "--match", saved)
-    assert "precision@10: 1.00, only 1" not in review and "precision@10: 1.00" in review
+    # The run used k = 1, and the table says so.
+    assert "precision@1: 1.00" in review and "precision@10" not in review
 
 
 def test_a_posting_without_an_extraction_is_ranked_last(tmp_path: Path, capsys):
