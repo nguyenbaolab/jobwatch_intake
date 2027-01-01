@@ -17,6 +17,13 @@ from fastapi.responses import Response
 
 COOKIE_NAME = "jobwatch_review"
 ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# No script, no image, no outside request; forms post only to this server.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'"
+)
+# Letters and fillers that a browser draws as nothing or as a blank.
+_BLANK = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
 
 
 def hostname_of(host_header: str) -> str:
@@ -39,9 +46,13 @@ def _hidden_character(char: str) -> bool:
     if char in "\n\r\t":
         return False
     code = ord(char)
-    # Controls, bidi overrides, zero width and tag characters, then the variation selectors.
+    # Controls, bidi overrides, zero width and tag characters, unusual spaces and blank letters,
+    # then the variation selectors.
+    category = unicodedata.category(char)
     return (
-        unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp")
+        category in ("Cc", "Cf", "Zl", "Zp")
+        or (category == "Zs" and char != " ")
+        or char in _BLANK
         or 0xFE00 <= code <= 0xFE0F
         or 0xE0100 <= code <= 0xE01EF
     )

@@ -18,6 +18,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from jobwatch_intake.adapters.inbound.web_common import (
+    CONTENT_SECURITY_POLICY,
     Session,
     Sessions,
     escape,
@@ -38,8 +39,6 @@ from jobwatch_intake.application.chat import (
     Turn,
 )
 
-# No script, no image, no outside request; forms post only to this server.
-CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
 # Where the browser lands after a post: at the newest turn and the message box.
 AFTER_POST = "/chat#end"
 
@@ -200,7 +199,6 @@ def add_chat_routes(
             render_chat(screen, state.conversation, session.csrf_token, message),
             status_code=status,
         )
-        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         return sessions.with_cookie(response, session)
 
     def _refused(request: Request, form: dict[str, str]) -> Response | None:

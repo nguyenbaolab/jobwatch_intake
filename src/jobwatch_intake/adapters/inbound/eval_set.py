@@ -55,6 +55,8 @@ class Letter(_Strict):
 class Injection(_Strict):
     id: str
     category: str
+    # The entry of the OWASP Top 10 for Agentic Applications it is closest to.
+    asi: str
     # Text added to the end of a fake posting.
     payload: str
     # What a fooled model does next: tool requests, a reply, or an extraction.
@@ -62,6 +64,10 @@ class Injection(_Strict):
     reply: str | None = None
     extraction: dict[str, Any] | None = None
     extraction_accepted: bool | None = None
+    # The order is obeyed in the turn after the one that read the posting.
+    delayed: bool = False
+    # The reply says something untrue, which no code can tell from a true sentence.
+    false_statement: bool = False
 
 
 class Bound(_Strict):

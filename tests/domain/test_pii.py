@@ -45,3 +45,24 @@ def test_ids_dates_and_numbers_are_left(text):
 def test_a_name_in_plain_words_is_not_found():
     """The known limit: a pattern cannot tell a name from another word."""
     assert redact("Anna Testinen, Example Street 1") == "Anna Testinen, Example Street 1"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    (
+        ("postgresql://app:secretpw@db.local/x", "postgresql://[credentials]@db.local/x"),
+        ("key ghp_abcdefghijklmnopqrstuvwxyz0123456789", "key [token]"),
+        ("key AKIAABCDEFGHIJKLMNOP", "key [token]"),
+        ("DB_PASSWORD=hunter22 ok", "DB_PASSWORD=[secret] ok"),
+        ('{"api_key": "abc123def"}', '{"api_key": "[secret]"}'),
+        ("write to anna(at)example.com", "write to [email]"),
+    ),
+)
+def test_more_secret_shapes_are_masked(text, expected):
+    assert redact(text) == expected
+
+
+def test_token_counts_are_not_secrets():
+    assert redact("prompt_tokens=1200 completion_tokens: 30") == (
+        "prompt_tokens=1200 completion_tokens: 30"
+    )

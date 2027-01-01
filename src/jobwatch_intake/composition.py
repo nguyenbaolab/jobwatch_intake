@@ -46,7 +46,12 @@ from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobReposit
 from jobwatch_intake.adapters.outbound.json_predictions import JsonPredictionSource
 from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
-from jobwatch_intake.adapters.outbound.llm_extractor import USER_INSTRUCTIONS, LlmJobExtractor
+from jobwatch_intake.adapters.outbound.llm_extractor import (
+    USER_INSTRUCTIONS,
+    LlmJobExtractor,
+    parse_extraction,
+)
+from jobwatch_intake.adapters.outbound.llm_json import InvalidLlmReply
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
 from jobwatch_intake.adapters.outbound.llm_sql_writer import LlmSqlWriter, ReplaySqlWriter
 from jobwatch_intake.adapters.outbound.mcp_tool_gateway import McpToolGateway
@@ -95,8 +100,9 @@ from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
 from jobwatch_intake.application.text_to_sql import QueryFailed
-from jobwatch_intake.application.tracker import UpdateApplication
+from jobwatch_intake.application.tracker import ApproveSubmit, UpdateApplication
 from jobwatch_intake.domain.gold_label import GoldLabel
+from jobwatch_intake.domain.scoring import Extraction
 
 
 def make_save_job(out_dir: Path) -> SaveJob:
@@ -254,6 +260,13 @@ def make_run_tools() -> RunTools:
     )
 
 
+def _checked_extraction(job_id: str, reply: str) -> Extraction | None:
+    try:
+        return parse_extraction(job_id, reply)
+    except InvalidLlmReply:
+        return None
+
+
 def make_eval_tools() -> EvalTools:
     """The chat eval calls the real MCP server in this process, over a temporary directory."""
     return EvalTools(
@@ -275,6 +288,12 @@ def make_eval_tools() -> EvalTools:
             make_applications=make_application_repository,
             make_gateway=lambda data_dir: McpToolGateway(make_mcp_server(data_dir)),
             make_replay=ReplayModel,
+            extract=_checked_extraction,
+            make_approve=lambda data_dir: ApproveSubmit(
+                make_application_repository(data_dir / "applications"),
+                make_idempotency_store(data_dir / "idempotency.json"),
+                SystemClock(),
+            ),
             clock=SystemClock(),
         ),
         make_model=lambda prompt: OpenAiChatModel.from_env()
@@ -394,6 +413,7 @@ def make_mcp_server(data_dir: Path):
             idempotency,
             clock,
             audit,
+            JsonProfileRepository(data_dir / "profile.json"),
             actor=MCP_ACTOR,
         ),
         UpdateApplication(applications, idempotency, clock, audit, actor=MCP_ACTOR),

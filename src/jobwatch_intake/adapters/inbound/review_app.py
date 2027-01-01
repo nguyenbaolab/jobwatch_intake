@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 
 from jobwatch_intake.adapters.inbound.web_common import (
     ALLOWED_HOSTS,
+    CONTENT_SECURITY_POLICY,
     Sessions,
     escape,
     hostname_of,
@@ -173,7 +174,10 @@ def _out_of_date(view: ReviewView) -> str:
 
 def _text_draft(view: ReviewView) -> str:
     """Text saved through MCP, apart from the letter and marked as not checked."""
-    heading = "<h2>Draft text saved through MCP — not checked against your CV</h2>"
+    heading = (
+        "<h2>Draft text saved through MCP — not checked against your CV</h2>"
+        "<p class='muted'>Except for known skill names, which had to be on your profile.</p>"
+    )
     if view.text_draft_unreadable:
         return (
             f"<section class='warn'>{heading}"
@@ -367,6 +371,8 @@ def create_review_app(
         response.headers["X-Frame-Options"] = "DENY"
         # The pages hold the profile, drafts, the conversation, and a CSRF token.
         response.headers["Cache-Control"] = "no-store"
+        # A second barrier behind escaping, for every page that shows text written by others.
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         return response
 
     @app.get("/", response_class=HTMLResponse)

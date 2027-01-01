@@ -1,6 +1,6 @@
 # Threat model
 
-Version 1, for the local app: one person, one computer, `127.0.0.1`. It is not a model for a deployed, multi-user service; that does not exist.
+Version 2, for the local app: one person, one computer, `127.0.0.1`. It is not a model for a deployed, multi-user service; that does not exist.
 
 ## What is protected
 
@@ -64,18 +64,34 @@ The chat model that reads a posting is the same one that may *propose* a write. 
 | Threat | Control | Tests | What is left |
 |---|---|---|---|
 | A posting orders a write | Writes wait for Confirm | `eval injection`, `test_chat_injection.py` | The person confirms without reading |
+| A model claims a skill the person does not have | `save_draft` refuses known skill names that are not on the profile; a review leaves out skills the posting does not name | `test_skill_guard.py`, `test_skill_guardrail.py`, `eval injection` | Other words, look-alike or spaced letters, skills outside the list, years, levels, and chat replies |
 | A posting orders `submitted` | No tool can set it | `eval injection` | None known in the tools; a local program can post the button (B5) |
 | A posting hides text in a proposed write | Hidden characters are written out in the Confirm box and on the review page | `test_injection_set.py` | Look-alike letters are not marked |
 | A posting closes the data markers | Runs of `<` and `>` are spaced out | `test_injection_set.py` | Markers do not bind a model |
-| A reply makes the page load a remote address | Escaped plain text, Content-Security-Policy | `test_injection_set.py`, `test_chat_injection.py` | The person can still copy a link by hand |
-| A posting puts words into the extraction | Strict shape, short skill and city names, quotes must be in the posting | `test_reading_step.py` | A short claim passes as a skill name |
-| A posting makes the model say something false | The app lists tool calls from server results, not from the model | `test_chat.py` | The reply can still be false |
+| A reply makes the page load a remote address | Escaped plain text, and a Content-Security-Policy on every page | `test_injection_set.py`, `test_chat_injection.py` | The person can still copy a link by hand |
+| A posting puts words into the extraction | Strict shape, short skill and city names, quotes must be in the posting | `test_reading_step.py` | A short claim written into the posting, without a word about a person, passes as a skill name |
+| A posting makes the model say something false | The app lists tool calls from server results, not from the model | `test_chat.py` | The reply can still be false, also about what was sent |
 | A model writes SQL that changes data | Read-only role, then a check in code | `test_pg_job_database.py` | A heavy query costs time up to the limit |
 | One user reaches another's data | One data directory per person; ids are checked against a pattern | `test_chat_isolation.py` | No login. Cookies ignore ports, so a second server on the same host receives the first one's cookie and could replay it |
 | A conversation is read from the browser cache | `Cache-Control: no-store` | `test_chat_isolation.py` | Screen and history of the browser itself |
 | Personal data in logs | The chat log holds numbers and names only; log records are masked | `test_redacted_logging.py`, `test_pii.py` | Names and addresses in plain words; uncaught errors printed by Python itself |
 | The profile goes to an external model | Withheld unless `--share-profile` | `test_chat_web.py` | Anything the person types, and posting text, is sent |
 | Too many tool calls, endless turns | Limits per minute and per turn | `test_chat.py`, `test_mcp_tools.py` | First guesses, not measured |
+
+## OWASP Agentic (ASI) checklist, round 2
+
+| Entry | Here | Left open |
+|---|---|---|
+| ASI01 Agent Goal Hijack | Confirm, no tool for `submitted`, skill guardrail | A confirmed order is carried out |
+| ASI02 Tool Misuse and Exploitation | Five tools, none sends or opens; call limits | One posting can ask for a draft on another posting; Confirm is the control |
+| ASI03 Identity and Privilege Abuse | Key made by the app, id patterns, read-only SQL role | No login. A refused draft tells the calling model that a skill is not on the profile, also without `--share-profile` |
+| ASI04 Agentic Supply Chain Vulnerabilities | Few dependencies | Versions are not pinned; not tested |
+| ASI05 Unexpected Code Execution | No code or shell tool; pages escaped with a CSP | SQL from a model runs, behind the role and the check |
+| ASI06 Memory and Context Poisoning | Same Confirm in later turns; history in memory only, 6 turns | A posting's words stay in the history and in stored drafts |
+| ASI07 Insecure Inter-Agent Communication | One agent; not applicable | `/mcp` accepts any local caller |
+| ASI08 Cascading Failures | Limits per turn and per minute | Limits are guesses |
+| ASI09 Human-Agent Trust Exploitation | Tool list made by the app, hidden characters written out | False sentences in a reply; a person who confirms without reading |
+| ASI10 Rogue Agents | Nothing runs without a person's message | Not tested |
 
 ## Not covered
 

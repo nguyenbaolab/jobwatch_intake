@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from jobwatch_intake.adapters.inbound.web_common import visible
 from jobwatch_intake.adapters.outbound.llm_prompt import posting_block
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
 from jobwatch_intake.adapters.outbound.openai_chat_model import (
@@ -94,3 +95,15 @@ def test_a_write_labelled_read_only_by_the_server_still_waits():
     RunChatTurn(model, gateway, ListLog(), SystemClock(), CHAT_TOOLS).execute(conversation, "go")
     assert gateway.calls == []
     assert conversation.pending.name == "jobwatch_save_draft"
+
+
+@pytest.mark.parametrize("blank", ["\u034f", "\u115f", "\u3164", "\u2800", "\u00a0"])
+def test_blank_looking_characters_are_written_out(blank):
+    assert visible(f"a{blank}b") == f"a[U+{ord(blank):04X}]b"
+
+
+def test_the_review_pages_have_a_content_security_policy(tmp_path: Path):
+    save_example_job(tmp_path)
+    with chatting(tmp_path, ScriptedChatModel()) as browser:
+        headers = browser.http.get("/").headers
+    assert headers["content-security-policy"].startswith("default-src 'none'")

@@ -445,8 +445,8 @@ def create_mcp_server(
     ) -> DraftOutput:
         """Save draft text for a posting's application. Nothing is sent.
 
-        The text is kept apart from the letter that code assembles from the CV, and is not checked
-        against the CV. Saving again with a new key replaces the earlier text draft. Refused once
+        The text is kept apart from the letter that code assembles from the CV. It is refused when
+        it claims a known skill that the profile does not list; nothing else in it is checked. Saving again with a new key replaces the earlier text draft. Refused once
         the application is no longer a draft.
         """
         with _explained():

@@ -114,6 +114,7 @@ def test_posting_markup_is_escaped_and_no_link_or_image_is_rendered(tmp_path: Pa
         assert tag not in page
     assert page.count("<a ") == 1  # the link to the review list
     assert headers["content-security-policy"] == (
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'"
     )
     assert headers["x-frame-options"] == "DENY"

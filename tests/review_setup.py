@@ -112,6 +112,7 @@ def make_server(data_dir: Path, rate_limit: RateLimit | None = None):
             idempotency,
             clock,
             audit,
+            JsonProfileRepository(data_dir / "profile.json"),
             actor=MCP_ACTOR,
         ),
         UpdateApplication(applications, idempotency, clock, audit, actor=MCP_ACTOR),
