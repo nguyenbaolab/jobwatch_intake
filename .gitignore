@@ -12,3 +12,5 @@ data/jobs/*.json
 data/labels/*.json
 /loi-*.txt
 /thieu-gach.txt
+.env
+.env.*

@@ -153,6 +153,46 @@ python -m jobwatch_intake review --data data
 
 `prepare` always calls the configured model and sends it the posting, not your CV. (`review` uses the fake chat model unless you pass `--real-llm`.) If the summary or the CV suggestions fail, the review is still prepared and the screen says what is missing. If the requirements cannot be extracted, nothing is prepared, because there is nothing to score. Preparing again replaces the review of a draft application; a submitted application keeps its stored review.
 
+## Job alerts by email
+
+`fetch-mail` reads job-alert emails, splits them into postings, and saves the complete ones to `<data>/jobs`, where `prepare` finds them. Use a mailbox that only receives job alerts.
+
+Try it on the fictional messages first. No mail account is needed:
+
+```powershell
+python -m jobwatch_intake fetch-mail --eml examples/mail --data data/mail-demo
+```
+
+For your own mailbox, create an app password at your mail provider and put these lines in a file named `.env` in the directory you run the command from (git ignores it), or set them as environment variables:
+
+| Name | Meaning |
+|---|---|
+| `JOBWATCH_IMAP_HOST` | IMAP server, for example `imap.example.com` |
+| `JOBWATCH_IMAP_USER` | Mail address |
+| `JOBWATCH_IMAP_PASSWORD` | App password |
+| `JOBWATCH_IMAP_PORT` | Optional, default `993` (TLS, certificate checked) |
+| `JOBWATCH_IMAP_FOLDER` | Optional, default `INBOX`. Plain ASCII names only |
+
+```powershell
+python -m jobwatch_intake fetch-mail --dry-run
+python -m jobwatch_intake fetch-mail
+```
+
+Only `JOBWATCH_IMAP_*` lines are read from `.env`, and environment variables win over it. `--env-file` names another file, `--since-days` (default 14) and `--limit` (default 50) bound what is read.
+
+**Read-only.** The folder is opened with `EXAMINE` and messages are fetched with `BODY.PEEK`: nothing is marked as read, moved, or deleted, and nothing is sent. No link in an email is ever opened, so a site that blocks automated access is not scraped.
+
+**Nothing is invented.** A posting is saved only when the email gives a title, a company, a recognizable language, and at least 150 characters that describe the job. Otherwise a draft is written to `<data>/mail_incomplete/<job_id>.txt` that says what is missing; open the link yourself, complete it, and save it with the command written inside. Short teaser alerts will mostly end up there. A missing location, link, or deadline does not block saving, and the report names it. The publication date is left empty, because the email date is not it. The language is a guess from common words when the email does not state it.
+
+**Duplicates.** Tracking parameters are removed from links, so the same link gives the same `job_id` in the next email. A posting with the same company, title, and location as a saved one is skipped and reported; `--keep-look-alikes` saves it.
+
+Two layouts are recognized, and other text is not guessed at:
+
+- labelled lines (`Title:`, `Company:`, `Location:`, `Apply by:` or their Finnish forms), one block per `Title:`
+- one paragraph per job: the title, then `Company · Location`, then the description, with exactly one link
+
+The layouts have been tested on the fictional messages only, **not on real alerts from any job board**. Run `--dry-run` first and compare with the email. In the second layout a greeting written in the same paragraph as the first job would be taken as its title.
+
 ## Review screen
 
 The review screen shows:
@@ -247,7 +287,7 @@ pyproject.toml          project metadata
 src/jobwatch_intake/    library: domain, application, adapters, composition
 tools/                  generate JSON Schema from the DTOs; measure the demo
 schemas/                generated schema for a saved posting and a label
-examples/               fictional drafts, labels, CV, and LLM fixtures
+examples/               fictional drafts, labels, CV, alert emails, and LLM fixtures
 data/                   runtime JSON (gitignored)
 docs/                   architecture, labeling and eval rules, lessons, Article 14 draft
 tests/                  domain, application, adapter, and architecture tests

@@ -9,11 +9,14 @@ import sys
 
 from jobwatch_intake.adapters.inbound.cli import run, run_eval, run_labels, run_prepare
 from jobwatch_intake.adapters.inbound.demo import repo_examples_dir, run_demo, serve_local
+from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
 from jobwatch_intake.composition import (
     make_data_applications,
     make_fake_predictions,
     make_file_predictions,
+    make_ingest_alerts,
     make_llm_predictions,
+    make_mail_source,
     make_own_prepare,
     make_prepare_review,
     make_save_job,
@@ -29,6 +32,10 @@ def main(argv: list[str] | None = None) -> int:
             make_fake=make_fake_predictions,
             make_from_files=make_file_predictions,
             make_from_llm=make_llm_predictions,
+        )
+    if args[:1] == ["fetch-mail"]:
+        return run_fetch_mail(
+            args[1:], make_source=make_mail_source, make_ingest=make_ingest_alerts
         )
     if args[:1] == ["labels"]:
         return run_labels(args[1:])

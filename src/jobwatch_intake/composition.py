@@ -12,6 +12,13 @@ from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_route
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.web_common import Sessions
+from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
+from jobwatch_intake.adapters.outbound.incomplete_drafts import IncompleteDrafts
+from jobwatch_intake.adapters.outbound.mail_sources import (
+    EmlDirectorySource,
+    ImapMailSource,
+    load_settings,
+)
 from jobwatch_intake.adapters.outbound.demo_chat_model import COMMANDS, DemoChatModel
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.fake_extractors import (
@@ -46,6 +53,7 @@ from jobwatch_intake.application.chat import (
 from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
 from jobwatch_intake.application.get_job import GetJob
 from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
 from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.ports import PredictionSource
 from jobwatch_intake.application.prepare_review import PrepareReview
@@ -64,6 +72,29 @@ from jobwatch_intake.domain.gold_label import GoldLabel
 
 def make_save_job(out_dir: Path) -> SaveJob:
     return SaveJob(JsonJobRepository(out_dir), SystemClock())
+
+
+def make_mail_source(
+    eml_dir: Path | None, env_file: Path | None, since_days: int, limit: int
+) -> MailSource:
+    if eml_dir is not None:
+        return EmlDirectorySource(eml_dir)
+    return ImapMailSource(
+        load_settings(env_file),
+        today=SystemClock().now().date(),
+        since_days=since_days,
+        limit=limit,
+    )
+
+
+def make_ingest_alerts(data_dir: Path) -> IngestAlerts:
+    jobs_dir = data_dir / "jobs"
+    return IngestAlerts(
+        EmailAlertParser(),
+        JsonJobRepository(jobs_dir),
+        make_save_job(jobs_dir),
+        IncompleteDrafts(data_dir / "mail_incomplete", jobs_dir),
+    )
 
 
 def make_fake_predictions(kind: str, labels: Sequence[GoldLabel]) -> PredictionSource:

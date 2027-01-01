@@ -165,6 +165,10 @@ sequenceDiagram
 
 `EvaluateExtractor` joins gold labels and predictions by `job_id` and calls `domain.scoring`. A `PredictionSource` is given job ids only, never a label. The three sources are the fake extractors, a directory of prediction files, and `ExtractorPredictions`, which runs the `JobExtractor` port over saved postings. The rules are in [EVAL_RULES.md](EVAL_RULES.md).
 
+## Job alerts by email
+
+`fetch-mail` runs `application/ingest_alerts.py` through three ports: `MailSource` (an IMAP folder opened read-only, or a directory of `.eml` files), `AlertParser`, and `IncompleteStore`. A complete posting goes through `SaveJob`, the same use case as a draft file; anything else becomes a draft file that says what is missing. Email content is untrusted: it is parsed as text, no link is opened, and header values written to a draft are kept on one line.
+
 ## Saving one posting
 
 ```mermaid
@@ -222,6 +226,12 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `application/ports.py` | The Protocols for stores, clock, model steps, and prediction sources |
 | `application/llm.py` | LLM message types, the client Protocol, `LlmError` |
 | `application/save_job.py` | Save one posting once |
+| `application/ingest_alerts.py` | Alert emails to saved postings or drafts, and the mail ports |
+| `domain/language_guess.py` | Finnish, Swedish, or English, or no answer |
+| `adapters/inbound/mail_cli.py` | `fetch-mail`: arguments and report |
+| `adapters/outbound/mail_sources.py` | Read-only IMAP and `.eml` directory sources, IMAP settings |
+| `adapters/outbound/alert_email.py` | Split one alert email into postings |
+| `adapters/outbound/incomplete_drafts.py` | Draft files for postings that lack something |
 | `application/load_profile.py` | Load the profile through its port |
 | `application/search_jobs.py`, `get_job.py` | Find postings; one posting with its current requirements |
 | `application/prepare_review.py` | The pipeline above |
@@ -262,6 +272,7 @@ Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tool
   applications/       status of each application
   drafts/             letter drafts and text drafts
   reviews/            review packets (format 5)
+  mail_incomplete/    drafts from alert emails that lack something
   idempotency.json    repeated-write records
   audit.jsonl         tracker writes (actor, action, statuses), without CV, letter, or draft text
   chat_log.jsonl      seconds, counts, tokens, and cost of chat steps, without any chat text

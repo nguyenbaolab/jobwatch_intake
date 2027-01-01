@@ -1,0 +1,21 @@
+From: alerts@example.invalid
+To: jobs@example.invalid
+Subject: New postings
+Date: Fri, 01 Jan 2027 09:00:00 +0200
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><head><style>p { color: #222; }</style></head><body>
+<p>Everything in this message is fictional.</p>
+<table><tr><td>
+<p>Title: Analytics Developer</p>
+<p>Company: Polar Metrics Oy</p>
+<p>Location: Tampere</p>
+<p>Apply by: 15.2.2027</p>
+<p>You will design the reports that our customers read every morning and keep the data behind them correct. We work with SQL and Python, and you will join a team of six developers in Tampere.</p>
+<p><a href="https://example.invalid/jobs/2004?utm_campaign=x">Read the posting</a></p>
+</td></tr></table>
+<hr>
+<p>You are receiving this because you saved a search. <a href="https://example.invalid/unsubscribe/2">Unsubscribe</a></p>
+</body></html>
