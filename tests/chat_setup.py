@@ -14,7 +14,7 @@ import uvicorn
 
 from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_routes
 from jobwatch_intake.adapters.inbound.mcp_server import mcp_lifespan, mount_mcp
-from jobwatch_intake.adapters.inbound.web_common import Sessions
+from jobwatch_intake.adapters.inbound.web_common import sessions_for_port
 from jobwatch_intake.adapters.outbound.demo_chat_model import COMMANDS, DemoChatModel
 from jobwatch_intake.adapters.outbound.json_chat_log import JsonChatLog
 from jobwatch_intake.adapters.outbound.mcp_tool_gateway import McpToolGateway
@@ -93,7 +93,7 @@ def make_chat_web(data_dir: Path, port: int, model=None, allowed: frozenset[str]
     """The same wiring as composition.make_web_app, with a model the test chooses."""
     model = model or DemoChatModel()
     server = make_server(data_dir)
-    sessions = Sessions()
+    sessions = sessions_for_port(port)
     app = make_app(data_dir, lifespan=mcp_lifespan(server), sessions=sessions)
     gateway = McpToolGateway(f"http://127.0.0.1:{port}/mcp")
     log = JsonChatLog(data_dir / "chat_log.jsonl")

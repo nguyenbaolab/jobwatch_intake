@@ -306,6 +306,7 @@ CHAT_MODULES = (
 )
 CHAT_MAY_IMPORT = (
     "jobwatch_intake.application.chat",
+    "jobwatch_intake.domain.pii",
     "jobwatch_intake.application.llm",
     "jobwatch_intake.application.ports.Clock",
     "jobwatch_intake.adapters.inbound.web_common",

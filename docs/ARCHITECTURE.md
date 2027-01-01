@@ -127,6 +127,9 @@ sequenceDiagram
 
 ## Chat
 
+What may run without the person, and what else stands between a posting and a write, is in [THREAT_MODEL.md](THREAT_MODEL.md).
+
+
 `adapters/inbound/chat_web.py` serves `/chat`. `application/chat.py` holds the turn and its limits, and three ports: `ChatModel`, `ToolGateway`, and `ChatLog`. `composition.add_chat` gives it the fake or the OpenAI-style model, an MCP client pointed at this server's own `/mcp`, and the JSON log.
 
 ```mermaid

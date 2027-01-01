@@ -27,6 +27,8 @@ CHAT_TOOLS = frozenset(
         "jobwatch_update_application",
     }
 )
+# The only tools that may run without the person. The server must mark them read-only as well.
+READ_TOOLS = frozenset({"jobwatch_search_jobs", "jobwatch_get_job", PROFILE_TOOL})
 # Made by the app for each proposed write. The model is never shown this parameter.
 KEY_PARAMETER = "idempotency_key"
 SHOWN_TURNS = 30
@@ -408,8 +410,8 @@ class RunChatTurn:
                     for name, value in request.arguments.items()
                     if name != KEY_PARAMETER
                 }
-                # Fail closed: only a tool marked read-only runs without the person.
-                if spec.read_only is not True:
+                # Fail closed: a server that marks a write as read-only cannot make it run.
+                if spec.name not in READ_TOOLS or spec.read_only is not True:
                     arguments[KEY_PARAMETER] = f"chat-{self._new_id()}"
                     conversation.pending = PendingCall(
                         id=self._new_id(),

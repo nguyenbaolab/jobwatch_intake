@@ -11,11 +11,12 @@ from typing import Any, Callable, Sequence
 
 from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_routes
 from jobwatch_intake.adapters.inbound.eval_cli import RunTools
+from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
 from jobwatch_intake.adapters.inbound.trajectory_cli import EvalTools
-from jobwatch_intake.adapters.inbound.web_common import Sessions
+from jobwatch_intake.adapters.inbound.web_common import Sessions, sessions_for_port
 from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
 from jobwatch_intake.adapters.outbound.incomplete_drafts import IncompleteDrafts
 from jobwatch_intake.adapters.outbound.mail_sources import (
@@ -60,6 +61,7 @@ from jobwatch_intake.adapters.outbound.pg_job_database import (
     create_sql_schema,
     load_rows,
 )
+from jobwatch_intake.adapters.outbound.redacted_logging import install_log_redaction  # noqa: F401
 from jobwatch_intake.adapters.outbound.replay_model import NoChatLog, ReplayModel
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.audit import MCP_ACTOR
@@ -266,6 +268,15 @@ def make_eval_tools() -> EvalTools:
         make_page_parser=HtmlJobPageParser,
         make_retrieval=make_retrieval,
         make_ranker=make_ranker,
+        injection=InjectionTools(
+            make_save_job=make_save_job,
+            make_jobs=make_job_repository,
+            make_profiles=make_profile_repository,
+            make_applications=make_application_repository,
+            make_gateway=lambda data_dir: McpToolGateway(make_mcp_server(data_dir)),
+            make_replay=ReplayModel,
+            clock=SystemClock(),
+        ),
         make_model=lambda prompt: OpenAiChatModel.from_env()
         if prompt is None
         else OpenAiChatModel.from_env(system_prompt=prompt),
@@ -416,7 +427,7 @@ def add_chat(
 def make_web_app(data_dir: Path, port: int, real_llm: bool = False, share_profile: bool = False):
     """The review screen, the chat, and /mcp in one process, bound to 127.0.0.1:port."""
     server = make_mcp_server(data_dir)
-    sessions = Sessions()
+    sessions = sessions_for_port(port)
     app = make_review_app(data_dir, lifespan=mcp_lifespan(server), sessions=sessions)
     add_chat(app, data_dir, port, sessions, real_llm=real_llm, share_profile=share_profile)
     mount_mcp(app, server, port)

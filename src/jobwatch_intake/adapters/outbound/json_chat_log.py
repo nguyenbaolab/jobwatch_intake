@@ -1,8 +1,9 @@
 """Layer: adapters.outbound.
 Role: Append one JSON line of numbers for each model call, tool call, and chat turn. No message
-text, arguments, or results are written. Cost is worked out only when both the token counts and
-the two prices are known.
-Depends on: the standard library and application.
+text, arguments, or results are written. The model name comes from the server, so personal data
+in it is masked and it is cut short. Cost is worked out only when both the token counts and the
+two prices are known.
+Depends on: the standard library, application, and domain.
 """
 
 from __future__ import annotations
@@ -15,9 +16,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from jobwatch_intake.application.chat import ModelEvent, ToolEvent, TurnEvent
+from jobwatch_intake.domain.pii import redact
 
 ENV_PRICE_IN = "JOBWATCH_LLM_PRICE_IN_PER_MTOK"
 ENV_PRICE_OUT = "JOBWATCH_LLM_PRICE_OUT_PER_MTOK"
+MAX_TEXT_CHARS = 200
 
 _KINDS = {ModelEvent: "model", ToolEvent: "tool", TurnEvent: "turn"}
 _log = logging.getLogger(__name__)
@@ -61,6 +64,10 @@ class JsonChatLog:
 
     def record(self, event: ModelEvent | ToolEvent | TurnEvent) -> None:
         row = {"event": _KINDS[type(event)], **asdict(event)}
+        row = {
+            name: redact(value)[:MAX_TEXT_CHARS] if isinstance(value, str) else value
+            for name, value in row.items()
+        }
         row["at"] = event.at.isoformat()
         row["seconds"] = round(event.seconds, 6)
         if isinstance(event, ModelEvent):

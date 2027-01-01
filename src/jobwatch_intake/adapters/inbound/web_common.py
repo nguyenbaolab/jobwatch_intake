@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import secrets
+import unicodedata
 from dataclasses import dataclass
 from urllib.parse import parse_qs
 
@@ -32,6 +33,31 @@ def hostname_of(host_header: str) -> str:
 
 def escape(value: object) -> str:
     return html.escape("" if value is None else str(value), quote=True)
+
+
+def _hidden_character(char: str) -> bool:
+    if char in "\n\r\t":
+        return False
+    code = ord(char)
+    # Controls, bidi overrides, zero width and tag characters, then the variation selectors.
+    return (
+        unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp")
+        or 0xFE00 <= code <= 0xFE0F
+        or 0xE0100 <= code <= 0xE01EF
+    )
+
+
+def visible(value: object) -> str:
+    """Write out characters a browser would not show, so a person reads what is really there."""
+    return "".join(
+        f"[U+{ord(char):04X}]" if _hidden_character(char) else char
+        for char in ("" if value is None else str(value))
+    )
+
+
+def sessions_for_port(port: int) -> Sessions:
+    """Cookies do not separate ports, so two servers on one machine need two cookie names."""
+    return Sessions(f"{COOKIE_NAME}_{port}")
 
 
 def page(title: str, body: str) -> str:
@@ -64,11 +90,12 @@ class Session:
 class Sessions:
     """CSRF tokens in memory, one per browser. Both screens use the same object and cookie."""
 
-    def __init__(self) -> None:
+    def __init__(self, cookie_name: str = COOKIE_NAME) -> None:
+        self._cookie_name = cookie_name
         self._tokens: dict[str, str] = {}
 
     def open(self, request: Request) -> Session:
-        session_id = request.cookies.get(COOKIE_NAME)
+        session_id = request.cookies.get(self._cookie_name)
         if session_id and session_id in self._tokens:
             return Session(session_id, self._tokens[session_id], False)
         session_id = secrets.token_urlsafe(24)
@@ -79,7 +106,7 @@ class Sessions:
     def with_cookie(self, response: Response, session: Session) -> Response:
         if session.created:
             response.set_cookie(
-                COOKIE_NAME,
+                self._cookie_name,
                 session.id,
                 httponly=True,
                 samesite="strict",
@@ -89,7 +116,7 @@ class Sessions:
         return response
 
     def csrf_ok(self, request: Request, form: dict[str, str]) -> bool:
-        expected = self._tokens.get(request.cookies.get(COOKIE_NAME) or "")
+        expected = self._tokens.get(request.cookies.get(self._cookie_name) or "")
         given = form.get("csrf_token", "")
         if not expected or not given:
             return False
