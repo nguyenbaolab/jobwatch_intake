@@ -1,5 +1,6 @@
 """Layer: adapters.inbound.
-Role: The commands eval chat (tool trajectory), eval letters (fabrication in saved drafts), and
+Role: The commands eval chat (tool trajectory), eval letters (fabrication in saved drafts),
+eval html (per field), eval retrieval, and
 eval gate (every fake-data check against its threshold, for CI).
 Depends on: the standard library, application, domain, and the inbound adapters.
 """
@@ -28,8 +29,10 @@ from jobwatch_intake.adapters.inbound.eval_set import (
     read_recorded,
     read_thresholds,
 )
+from jobwatch_intake.adapters.inbound.intake_eval import html_metrics, retrieval_metrics
 from jobwatch_intake.application.chat import ChatModel
 from jobwatch_intake.application.evaluate_trajectory import CaseRun, RunTrajectoryCase
+from jobwatch_intake.application.import_job_page import JobPageParser
 from jobwatch_intake.application.ports import (
     DraftRepository,
     JobRepository,
@@ -38,6 +41,7 @@ from jobwatch_intake.application.ports import (
     UnreadableJob,
     UnreadableProfile,
 )
+from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.domain.fabrication import LetterCheck, check_letter, check_sentence
 from jobwatch_intake.domain.job_posting import InvalidJobPosting, JobPosting
@@ -61,6 +65,9 @@ class EvalTools:
     make_replay: Callable[[list[list[tuple[str, dict[str, Any]]]]], ChatModel]
     # The configured model, with other system instructions when the argument is not None.
     make_model: Callable[[str | None], ChatModel]
+    make_page_parser: Callable[[], JobPageParser]
+    # Over an empty in-memory store.
+    make_retrieval: Callable[[], tuple[IndexDocument, Retrieve]]
 
 
 @dataclass(frozen=True)
@@ -316,6 +323,12 @@ def _gate(argv: list[str], tools: EvalTools) -> int:
         results = _run_cases(args.set, world, tools, None)
         metrics = {**_trajectory_metrics(world, results), **_letter_metrics(args.set, world)}
         _print_cases(world, results)
+    for extra, wrong in (
+        html_metrics(args.set, tools.make_page_parser()),
+        retrieval_metrics(args.set, tools.make_retrieval),
+    ):
+        metrics.update(extra)
+        print(*wrong, sep="\n", end="\n" if wrong else "")
     unknown = sorted(set(bounds) - set(metrics)) + sorted(set(metrics) - set(bounds))
     if unknown:
         raise EvalSetError(f"thresholds.json and the metrics differ in: {', '.join(unknown)}")
@@ -335,11 +348,39 @@ def _gate(argv: list[str], tools: EvalTools) -> int:
     return 1 if failed else 0
 
 
-COMMANDS = {"chat": _chat, "letters": _letters, "gate": _gate}
+def _measure(name: str, argv: list[str], run: Callable[[Path], tuple[dict, list[str]]]) -> int:
+    parser = argparse.ArgumentParser(prog=f"eval {name}", description="Measured on fake data.")
+    parser.add_argument("--set", type=Path, default=DEFAULT_SET, help="eval set directory")
+    args = parser.parse_args(argv)
+    metrics, wrong = run(args.set)
+    for line in wrong:
+        print(line)
+    for key, value in metrics.items():
+        print(f"{key}: {_show(value)}")
+    return 0
+
+
+def _html(argv: list[str], tools: EvalTools) -> int:
+    return _measure("html", argv, lambda folder: html_metrics(folder, tools.make_page_parser()))
+
+
+def _retrieval(argv: list[str], tools: EvalTools) -> int:
+    return _measure(
+        "retrieval", argv, lambda folder: retrieval_metrics(folder, tools.make_retrieval)
+    )
+
+
+COMMANDS = {
+    "chat": _chat,
+    "letters": _letters,
+    "html": _html,
+    "retrieval": _retrieval,
+    "gate": _gate,
+}
 
 
 def run_trajectory_eval(argv: list[str], *, tools: EvalTools) -> int:
-    """argv starts with chat, letters, or gate."""
+    """argv starts with a name in COMMANDS."""
     try:
         return COMMANDS[argv[0]](argv[1:], tools)
     except (

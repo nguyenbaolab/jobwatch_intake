@@ -88,7 +88,7 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 - Luật nhãn: `domain/gold_label.py`. Shape file: `GoldLabelFileDTO`.
 - Luật chấm: `docs/EVAL_RULES.md` và `domain/scoring.py`.
 - Lệnh `python -m jobwatch_intake eval --labels <dir> --fake gold`.
-- CLI đọc nhãn, kiểm tên file trùng `job_id`. Extractor giả trong bộ nhớ trả đúng gold. Chưa đọc `predictions/*.json`.
+- CLI đọc nhãn, kiểm tên file trùng `job_id`. Extractor giả trong bộ nhớ trả đúng gold. (Updated 2027-01-01) `predictions/*.json` is now read by `eval --predictions` (`adapters/outbound/json_predictions.py`).
 
 **Chưa có.** Nhãn thật trong `data/labels/` (thư mục chỉ có `.gitkeep`). Hai extractor giả còn lại trong mục 8 của EVAL_RULES: trả rỗng, và đảo thứ tự skill. Extractor LLM là JW-03.
 
@@ -164,7 +164,7 @@ JW-09 đi cùng JW-06 và JW-08: tool đọc phục vụ màn hình, tool ghi ph
 
 **Phụ thuộc.** JW-01 để có file tin. JW-02 để có luật chấm.
 
-**Tác dụng phụ.** Đọc `data/jobs/<job_id>.json`. Không ghi nhãn. Chỗ ghi prediction file: chưa có trong code. EVAL_RULES nói `predictions/<job_id>.json`. Hôm nay extractor giả không ghi file.
+**Tác dụng phụ.** Đọc `data/jobs/<job_id>.json`. Không ghi nhãn. (Updated 2027-01-01) Eval runs write `predictions/<job_id>.json`; see JW-02 and EVAL_RULES section 10.
 
 **Người duyệt.** Không cho từng lần gọi port. Người duyệt nhãn ở JW-02, không duyệt từng token của model.
 

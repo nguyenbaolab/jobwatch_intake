@@ -21,6 +21,10 @@ from jobwatch_intake.adapters.outbound.mail_sources import (
     ImapMailSource,
     load_settings,
 )
+from jobwatch_intake.adapters.outbound.document_readers import FileDocumentReader
+from jobwatch_intake.adapters.outbound.hash_embedder import HashEmbedder
+from jobwatch_intake.adapters.outbound.html_job_page import HtmlJobPageParser
+from jobwatch_intake.adapters.outbound.memory_chunk_store import MemoryChunkStore
 from jobwatch_intake.adapters.outbound.demo_chat_model import COMMANDS, DemoChatModel
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.fake_extractors import (
@@ -61,6 +65,8 @@ from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
 from jobwatch_intake.application.evaluate_trajectory import RunTrajectoryCase
 from jobwatch_intake.application.get_job import GetJob
 from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.import_cv import ImportCv
+from jobwatch_intake.application.import_job_page import ImportJobPage
 from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
 from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.measure_matching import MeasureMatching
@@ -72,6 +78,7 @@ from jobwatch_intake.application.review import (
     LoadReview,
     MarkReviewShown,
 )
+from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
@@ -81,6 +88,19 @@ from jobwatch_intake.domain.gold_label import GoldLabel
 
 def make_save_job(out_dir: Path) -> SaveJob:
     return SaveJob(JsonJobRepository(out_dir), SystemClock())
+
+
+def make_import_cv(data_dir: Path) -> ImportCv:
+    return ImportCv(FileDocumentReader(), JsonProfileRepository(data_dir / "profile.json"))
+
+
+def make_import_job_page(out_dir: Path) -> ImportJobPage:
+    return ImportJobPage(HtmlJobPageParser(), make_save_job(out_dir))
+
+
+def make_retrieval() -> tuple[IndexDocument, Retrieve]:
+    embedder, store = HashEmbedder(), MemoryChunkStore()
+    return IndexDocument(embedder, store), Retrieve(embedder, store)
 
 
 def make_mail_source(
@@ -159,6 +179,8 @@ def make_eval_tools() -> EvalTools:
             McpToolGateway(make_mcp_server(data_dir)), NoChatLog(), SystemClock()
         ),
         make_replay=ReplayModel,
+        make_page_parser=HtmlJobPageParser,
+        make_retrieval=make_retrieval,
         make_model=lambda prompt: OpenAiChatModel.from_env()
         if prompt is None
         else OpenAiChatModel.from_env(system_prompt=prompt),

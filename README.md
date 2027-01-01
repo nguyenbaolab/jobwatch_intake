@@ -46,6 +46,34 @@ To reopen a prepared review later:
 python -m jobwatch_intake review --data data/demo
 ```
 
+## v0.3, part 1: your CV, saved job pages, and search
+
+```powershell
+pip install -e ".[dev]"
+python -m jobwatch_intake import-cv my-cv.pdf --data data
+python -m jobwatch_intake import-html saved-page.html --url https://example.com/job --out data/jobs
+python -m jobwatch_intake retrieve "python pipelines" --data data
+python -m jobwatch_intake eval html
+python -m jobwatch_intake eval retrieval
+```
+
+**CV.** `import-cv` reads `.pdf`, `.docx`, `.txt`, or `.md` and writes `<data>/profile.json` only when the result passes the profile rules. It expects your name on the first line, `Location: ...` and `Years of experience: N` lines, and the headings Summary, Skills, Languages (`English good, Finnish basic`), Experience, and Education. What it cannot find is reported, not guessed. A CV laid out in columns or tables, or scanned, will not read well; there is no OCR. `--dry-run` only checks. PDF text comes from `pypdf` (pure Python, BSD); DOCX needs no library.
+
+**Job pages.** `import-html` reads a page you saved yourself; it opens no link. It uses the page's schema.org `JobPosting` data, then labelled lines and headings, and refuses a page that gives no title, company, or language.
+
+**Search.** `retrieve` splits your CV sections, saved drafts, and `<data>/notes/*.txt` into pieces and ranks them. The "embedding" is a stand-in that hashes words, so it finds shared words, not shared meaning. Everything is held in memory for that one command. No file over 5 MB is read, whether it is a CV, a page, or a note.
+
+**Two users.** A PostgreSQL store with row level security implements the same port and is tested for isolation between two users. No command uses it yet, there is no login, and the local app still has one user.
+
+| Number, on fake data written with the code | Value |
+|---|---|
+| HTML fields right, 8 pages: title, url, language, published, deadline | 1.000 |
+| HTML fields right: company, location, posting text | 0.875 each |
+| Retrieval recall@3 and MRR, 12 questions, word-hash stand-in | 0.917 |
+| Hits from another user's documents | 0 |
+
+These say nothing about real job sites or a real embedding model. The definition-list layout was added to the parser after a fake page showed it was missing, so the HTML numbers are optimistic.
+
 ## v0.1 demo: chat over MCP
 
 One command starts everything on `127.0.0.1`: the review screen, the chat, and the MCP server. The model is a scripted fake that knows five commands, so this shows the plumbing and the confirmations, not language understanding.
@@ -131,7 +159,7 @@ The fake model answers without any language processing, so the chat timings abov
 | Fabrication rate of letter text | 0.000 in letters assembled by code (6 fake postings) and in 2 hand-written chat drafts | not measured |
 | Chat trajectory: tools / filters | 1.000 / 1.000 on 15 fake messages with hand-written replies | not measured |
 
-The fake-data numbers say that the app and the scorers work as written. They say nothing about how good a language model is. The fabrication scorer itself, on 27 hand-labelled sentences of a fake CV, has precision 0.812 and recall 0.929, so a rate from it is an estimate: [docs/EVAL_RULES.md](docs/EVAL_RULES.md), sections 14 to 16. Extraction and matching tables: [docs/EVAL_REPORT_v0.2.md](docs/EVAL_REPORT_v0.2.md).
+The fake-data numbers say that the app and the scorers work as written. They say nothing about how good a language model is. The fabrication scorer itself, on 27 hand-labelled sentences of a fake CV, has precision 0.812 and recall 0.929, so a rate from it is an estimate. Its list of neutral words was extended after false alarms on those same 27 sentences, so 0.812 is higher than it would be on new sentences: [docs/EVAL_RULES.md](docs/EVAL_RULES.md), sections 14 to 16. Extraction and matching tables: [docs/EVAL_REPORT_v0.2.md](docs/EVAL_REPORT_v0.2.md).
 
 The chat prompt now asks the model to read the posting and the profile before writing a draft and to claim nothing the profile does not say. Whether that lowers the rate has **not** been measured.
 
@@ -338,6 +366,8 @@ python -m pytest -q
 ```
 
 `tests/test_architecture.py` parses imports with `ast`. Domain may import only the standard library and other domain modules; application may import only those and application modules. Neither may reach the network, a database, or another process. Inbound and outbound adapters may not import each other. Nothing except `__main__.py` may import `composition`.
+
+The row level security tests start a temporary PostgreSQL cluster of their own (127.0.0.1, trust authentication, deleted afterwards) from the server programs in `JOBWATCH_PG_BIN`, on `PATH`, or in the usual install directory, and skip when there are none. No running service or existing cluster is used. `JOBWATCH_REQUIRE_POSTGRES=1` makes a missing server a failure, as in CI.
 
 After a DTO description changes, regenerate the schema:
 

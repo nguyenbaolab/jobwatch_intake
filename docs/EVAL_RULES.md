@@ -244,4 +244,12 @@ Without `--real-llm` the replies are read from `recorded.json`, written by hand.
 
 ## 16. The gate in CI
 
-`python -m jobwatch_intake eval gate` runs the recorded cases, the letters code assembles for the six postings, and 27 labelled letter sentences (`letters.json`), then compares each number with `examples/eval/thresholds.json`. It exits 1 when one is past its threshold, and 2 when a file of the set cannot be read. `.github/workflows/ci.yml` runs it after the tests. It uses no model, key, or account, so it does **not** notice a worse prompt or a worse model.
+`python -m jobwatch_intake eval gate` runs the recorded cases, the letters code assembles for the six postings, and 27 labelled letter sentences (`letters.json`), then compares each number with `examples/eval/thresholds.json`. It exits 1 when one is past its threshold, and 2 when a file of the set cannot be read. `.github/workflows/ci.yml` runs it after the tests. It uses no model, key, or account, so it does **not** notice a worse prompt or a worse model. It needs the package installed (`pip install -e ".[dev]"`).
+
+**Optimism of the scorer numbers.** The list of neutral words in `domain/fabrication.py` was extended after false alarms seen on the same 27 sentences it is measured on (`speak`, `live`, `hold`, `s`). There is no held-out set, so precision 0.812 is higher than it would be on new sentences.
+
+**Changing a threshold.** Thresholds sit just under the measured values, so one changed label can turn the gate red. When you add labelled sentences, pages, or questions: run `eval gate`, check each new miss by hand, set the count minimum (`labelled_sentences`, `html_pages`, `retrieval_queries`) to the new count, and set each ratio threshold to the new value rounded down to two decimals, in the same commit as the new data. Write in the commit message why a ratio went down. Do not lower a threshold for a code change that only made the number worse.
+
+## 17. HTML pages and retrieval
+
+`eval html` reads the fake pages in `examples/eval/html/` and compares each field with `expected.json`: exact value, and an empty field must stay empty. `text` is right when every listed phrase is in it and no listed menu or footer phrase is. `eval retrieval` indexes the documents of two fake users from `retrieval.json` and reports recall@3 and MRR over documents, and how many hits came from the other user, which must be 0. Both run inside `eval gate`.

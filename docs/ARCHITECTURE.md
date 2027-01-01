@@ -169,6 +169,14 @@ sequenceDiagram
 
 A run is turned into an `EvalRun` (`application/eval_runs.py`: counts, wrong cells with a kind of error, label hashes) and kept through the `RunStore` port. `MeasureMatching` scores each posting with `domain.fit.score_fit`, ranks the ones the person answered, and `domain/ranking.py` takes precision@k with ties averaged. The tables and the error view are text made from stored runs, so they call no model.
 
+## Documents, job pages, and retrieval
+
+- `import-cv`: the `DocumentReader` port gives plain text, `domain/cv_text.py` reads it, and the `Profile` rules decide. Nothing is filled in by guessing.
+- `import-html`: the `JobPageParser` port gives what a saved page states, and the posting goes through `SaveJob`, so it has the same schema and rules as any other. The page is untrusted text; no link is opened.
+- Retrieval: `domain/chunking.py` splits a document; `application/retrieval.py` holds the `Embedder` and `ChunkStore` ports and `IndexDocument` and `Retrieve`. Every store call names one user.
+
+There are two stores: in memory (used by `retrieve` and the eval) and PostgreSQL (`pg_chunk_store.py`, used only by tests so far). In PostgreSQL the policy `own_rows` compares `user_id` with the setting `app.user_id`, which the store sets for one transaction; the table forces row level security and the store refuses a role that is superuser or has `BYPASSRLS`. The search query has no user filter, so the isolation tests test the database. It guards against an application that forgets a filter, not against someone who can run SQL as the application role. Vectors are `double precision[]`, ranked in Python; pgvector and a real embedding model are not used yet.
+
 ## Job alerts by email
 
 `fetch-mail` runs `application/ingest_alerts.py` through three ports: `MailSource` (an IMAP folder opened read-only, or a directory of `.eml` files), `AlertParser`, and `IncompleteStore`. A complete posting goes through `SaveJob`, the same use case as a draft file; anything else becomes a draft file that says what is missing. Email content is untrusted: it is parsed as text, no link is opened, and header values written to a draft are kept on one line.
@@ -236,6 +244,13 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `adapters/outbound/mail_sources.py` | Read-only IMAP and `.eml` directory sources, IMAP settings |
 | `adapters/outbound/alert_email.py` | Split one alert email into postings |
 | `adapters/outbound/incomplete_drafts.py` | Draft files for postings that lack something |
+| `domain/cv_text.py`, `application/import_cv.py` | CV text to a validated profile, and the document port |
+| `application/import_job_page.py` | One HTML page to a saved posting, and the parser port |
+| `adapters/outbound/document_readers.py`, `html_job_page.py` | PDF and DOCX text; job page fields |
+| `domain/chunking.py`, `application/retrieval.py` | Pieces of documents; index and retrieve through ports |
+| `adapters/outbound/hash_embedder.py`, `memory_chunk_store.py`, `pg_chunk_store.py` | Stand-in embedding; the two stores |
+| `domain/field_accuracy.py`, `adapters/inbound/intake_eval.py` | Per-field HTML score; HTML and retrieval eval |
+| `adapters/inbound/documents_cli.py` | `import-cv`, `import-html`, `retrieve` |
 | `application/load_profile.py` | Load the profile through its port |
 | `application/search_jobs.py`, `get_job.py` | Find postings; one posting with its current requirements |
 | `application/prepare_review.py` | The pipeline above |

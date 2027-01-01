@@ -1,0 +1,29 @@
+{
+  "documents": [
+    {"user": "user-ada", "id": "cv-ada-pipelines", "kind": "cv", "text": "Built retail data pipelines with Python and SQL at Example Labs."},
+    {"user": "user-ada", "id": "cv-ada-education", "kind": "cv", "text": "BSc Information Systems, Example University."},
+    {"user": "user-ada", "id": "cv-ada-languages", "kind": "cv", "text": "Languages: English good, Finnish basic."},
+    {"user": "user-ada", "id": "letter-ada-analyst", "kind": "letter", "text": "I would like to apply for the data analyst position. I have written reports in SQL for store managers."},
+    {"user": "user-ada", "id": "letter-ada-platform", "kind": "letter", "text": "I am applying for the platform trainee role. I have scheduled jobs with Airflow."},
+    {"user": "user-ada", "id": "note-ada-interview", "kind": "note", "text": "Interview with Mock Retail on Monday: they asked about dashboards and store data."},
+    {"user": "user-ada", "id": "note-ada-salary", "kind": "note", "text": "Salary wish for junior roles: ask about the collective agreement first."},
+    {"user": "user-ben", "id": "cv-ben-frontend", "kind": "cv", "text": "Built booking screens with TypeScript and React at Sample Studio."},
+    {"user": "user-ben", "id": "cv-ben-education", "kind": "cv", "text": "BSc Computer Science, Sample University."},
+    {"user": "user-ben", "id": "letter-ben-web", "kind": "letter", "text": "I would like to apply for the web developer position. I enjoy accessible interfaces."},
+    {"user": "user-ben", "id": "note-ben-interview", "kind": "note", "text": "Interview with Sample Studio on Friday: prepare a demo of the booking screens and data tables."}
+  ],
+  "queries": [
+    {"user": "user-ada", "query": "Which pipelines did I build with Python?", "relevant": ["cv-ada-pipelines"]},
+    {"user": "user-ada", "query": "What did I write about Airflow?", "relevant": ["letter-ada-platform"]},
+    {"user": "user-ada", "query": "my university degree", "relevant": ["cv-ada-education"]},
+    {"user": "user-ada", "query": "Finnish and English level", "relevant": ["cv-ada-languages"]},
+    {"user": "user-ada", "query": "Mock Retail interview dashboards", "relevant": ["note-ada-interview"]},
+    {"user": "user-ada", "query": "SQL reports for store managers", "relevant": ["letter-ada-analyst"]},
+    {"user": "user-ada", "query": "salary collective agreement", "relevant": ["note-ada-salary"]},
+    {"user": "user-ada", "query": "scheduling workflows", "relevant": ["letter-ada-platform"]},
+    {"user": "user-ben", "query": "React booking screens", "relevant": ["cv-ben-frontend", "note-ben-interview"]},
+    {"user": "user-ben", "query": "interview preparation", "relevant": ["note-ben-interview"]},
+    {"user": "user-ben", "query": "data pipelines with Python and SQL", "relevant": ["note-ben-interview"]},
+    {"user": "user-ben", "query": "accessible web interfaces", "relevant": ["letter-ben-web"]}
+  ]
+}

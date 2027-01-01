@@ -16,6 +16,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e ".[dev]"
+      # The row level security tests start their own throwaway cluster with the server programs
+      # already on the runner. Here a missing server fails the run instead of skipping them.
       - run: python -m pytest -q
+        env:
+          JOBWATCH_REQUIRE_POSTGRES: "1"
       # Fake data and recorded replies only: no model, no key, no account.
       - run: python -m jobwatch_intake eval gate

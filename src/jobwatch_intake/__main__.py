@@ -9,6 +9,11 @@ import sys
 
 from jobwatch_intake.adapters.inbound.cli import run, run_eval, run_labels, run_prepare
 from jobwatch_intake.adapters.inbound.demo import repo_examples_dir, run_demo, serve_local
+from jobwatch_intake.adapters.inbound.documents_cli import (
+    run_import_cv,
+    run_import_html,
+    run_retrieve,
+)
 from jobwatch_intake.adapters.inbound.eval_cli import (
     REPORTS,
     run_eval_report,
@@ -19,6 +24,11 @@ from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
 from jobwatch_intake.adapters.inbound.trajectory_cli import COMMANDS, run_trajectory_eval
 from jobwatch_intake.composition import (
     make_data_applications,
+    make_draft_repository,
+    make_import_cv,
+    make_import_job_page,
+    make_profile_repository,
+    make_retrieval,
     make_eval_tools,
     make_job_repository,
     make_label_predictions,
@@ -60,6 +70,17 @@ def main(argv: list[str] | None = None) -> int:
             make_from_files=make_file_predictions,
             make_from_llm=make_llm_predictions,
             tools=make_run_tools(),
+        )
+    if args[:1] == ["import-cv"]:
+        return run_import_cv(args[1:], make_import=make_import_cv)
+    if args[:1] == ["import-html"]:
+        return run_import_html(args[1:], make_import=make_import_job_page)
+    if args[:1] == ["retrieve"]:
+        return run_retrieve(
+            args[1:],
+            make_tools=make_retrieval,
+            make_profiles=make_profile_repository,
+            make_drafts=make_draft_repository,
         )
     if args[:1] == ["fetch-mail"]:
         return run_fetch_mail(
