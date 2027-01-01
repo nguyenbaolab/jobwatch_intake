@@ -9,12 +9,12 @@ import json
 import re
 
 from jobwatch_intake.adapters.outbound.openai_llm import well_formed
-from jobwatch_intake.application.llm import LlmError
+from jobwatch_intake.application.llm import InvalidReply
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 
-class InvalidLlmReply(LlmError):
+class InvalidLlmReply(InvalidReply):
     """The model answered, but the reply breaks the format it was asked for."""
 
 

@@ -21,6 +21,11 @@ dev = [
     "pytest",
     "httpx",
     "pg8000>=1.31",
+    "celery>=5.4,<6",
+]
+# The queue commands: worker and enqueue. A Redis broker also needs the redis package.
+queue = [
+    "celery>=5.4,<6",
 ]
 # The PostgreSQL chunk store takes a pg8000 connection. No command uses it yet.
 postgres = [

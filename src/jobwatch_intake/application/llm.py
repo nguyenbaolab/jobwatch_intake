@@ -13,6 +13,14 @@ class LlmError(Exception):
     """A model-backed port could not produce a result: no server, a timeout, or an invalid reply."""
 
 
+class InvalidReply(LlmError):
+    """The model answered, but the reply breaks the format it was asked for."""
+
+
+class LlmUnavailable(LlmError):
+    """No answer for now: no server, a timeout, or a busy server. A later try may work."""
+
+
 @dataclass(frozen=True)
 class LlmMessage:
     role: str
@@ -23,6 +31,8 @@ class LlmMessage:
 class LlmCompletion:
     text: str
     model: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
 
 
 class LlmClient(Protocol):

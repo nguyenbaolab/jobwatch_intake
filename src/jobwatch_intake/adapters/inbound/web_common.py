@@ -7,9 +7,11 @@ Depends on: the standard library and FastAPI.
 from __future__ import annotations
 
 import html
+import re
 import secrets
 import unicodedata
 from dataclasses import dataclass
+from typing import Callable
 from urllib.parse import parse_qs
 
 from fastapi import Request
@@ -22,6 +24,8 @@ CONTENT_SECURITY_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
     "frame-ancestors 'none'; base-uri 'none'"
 )
+# The shape of secrets.token_urlsafe(24).
+_SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{32}$")
 # Letters and fillers that a browser draws as nothing or as a blank.
 _BLANK = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
 
@@ -104,10 +108,16 @@ class Sessions:
     def __init__(self, cookie_name: str = COOKIE_NAME) -> None:
         self._cookie_name = cookie_name
         self._tokens: dict[str, str] = {}
+        # Says whether a cookie from before a restart still names something stored.
+        self.known: Callable[[str], bool] | None = None
 
     def open(self, request: Request) -> Session:
         session_id = request.cookies.get(self._cookie_name)
         if session_id and session_id in self._tokens:
+            return Session(session_id, self._tokens[session_id], False)
+        if session_id and self.known and _SESSION_ID.fullmatch(session_id) and self.known(session_id):
+            # Keep the browser's id; the CSRF token is new, so an old page must be reloaded.
+            self._tokens[session_id] = secrets.token_urlsafe(32)
             return Session(session_id, self._tokens[session_id], False)
         session_id = secrets.token_urlsafe(24)
         token = secrets.token_urlsafe(32)

@@ -10,6 +10,7 @@ from typing import Callable, TypeVar
 
 from jobwatch_intake.adapters.outbound.llm_json import InvalidLlmReply
 from jobwatch_intake.application.llm import LlmClient, LlmMessage
+from jobwatch_intake.application.reply_cache import PostingReplies
 from jobwatch_intake.domain.job_posting import JobPosting
 
 POSTING_START = "<<<JOB_POSTING>>>"
@@ -39,18 +40,38 @@ def posting_block(job: JobPosting) -> str:
     return f"{POSTING_START}\n{defuse(header)}\n{defuse(job.text)}\n{POSTING_END}"
 
 
-def ask(llm: LlmClient, system: str, user: str, parse: Callable[[str], Parsed]) -> Parsed:
+def ask(
+    llm: LlmClient,
+    system: str,
+    user: str,
+    parse: Callable[[str], Parsed],
+    cache: PostingReplies | None = None,
+) -> Parsed:
     """Return the parsed reply. An invalid reply gets one retry that says why; then it fails.
 
-    A request that fails (no server, timeout) is not retried here.
+    A request that fails (no server, timeout) is not retried here. With a cache, a stored reply
+    to the same request goes through the same checks as a new one, and only a reply that passed
+    them is stored.
     """
     messages = (LlmMessage(role="system", content=system), LlmMessage(role="user", content=user))
+    if cache is not None and (stored := cache.get(messages)) is not None:
+        try:
+            parsed = parse(stored)
+        except InvalidLlmReply:
+            pass  # Stored under older rules: ask again.
+        else:
+            cache.used()
+            return parsed
     reply = llm.complete(messages).text
     try:
-        return parse(reply)
+        parsed = parse(reply)
     except InvalidLlmReply as exc:
         retry = messages + (
             LlmMessage(role="assistant", content=reply),
             LlmMessage(role="user", content=RETRY_INSTRUCTIONS.format(reason=exc)),
         )
-    return parse(llm.complete(retry).text)
+        reply = llm.complete(retry).text
+        parsed = parse(reply)
+    if cache is not None:
+        cache.put(messages, reply)
+    return parsed

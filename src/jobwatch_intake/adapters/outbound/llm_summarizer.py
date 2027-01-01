@@ -12,6 +12,7 @@ import re
 from jobwatch_intake.adapters.outbound.llm_json import InvalidLlmReply, parse_llm_object
 from jobwatch_intake.adapters.outbound.llm_prompt import ask, posting_block
 from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.reply_cache import PostingReplies
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.summary import JobSummary
 
@@ -63,8 +64,9 @@ def parse_summary(text: str) -> str:
 
 
 class LlmJobSummarizer:
-    def __init__(self, llm: LlmClient):
+    def __init__(self, llm: LlmClient, cache: PostingReplies | None = None):
         self._llm = llm
+        self._cache = cache
 
     def summarize(self, job: JobPosting) -> JobSummary:
         text = ask(
@@ -72,5 +74,6 @@ class LlmJobSummarizer:
             SYSTEM_PROMPT,
             USER_INSTRUCTIONS + "\n" + posting_block(job),
             parse_summary,
+            self._cache,
         )
         return JobSummary(job_id=job.id, text=text)

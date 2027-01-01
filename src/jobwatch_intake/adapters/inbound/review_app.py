@@ -89,6 +89,7 @@ def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, 
         "The system never sends a letter and never opens an employer page.</p>"
         f"{listing}"
         "<p><a href='/chat'>Chat over the Jobwatch tools</a></p>"
+        "<p><a href='/usage'>Model use and cost</a></p>"
     )
     return page("Jobwatch review", body)
 
