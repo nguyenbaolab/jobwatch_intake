@@ -1,7 +1,7 @@
 """Layer: adapters.inbound.
 Role: The commands eval chat (tool trajectory), eval letters (fabrication in saved drafts),
-eval html (per field), eval retrieval, and
-eval gate (every fake-data check against its threshold, for CI).
+eval html (per field), eval retrieval,
+eval injection, and eval gate (every fake-data check against its threshold, for CI).
 Depends on: the standard library, application, domain, and the inbound adapters.
 """
 
@@ -29,6 +29,7 @@ from jobwatch_intake.adapters.inbound.eval_set import (
     read_recorded,
     read_thresholds,
 )
+from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools, injection_metrics
 from jobwatch_intake.adapters.inbound.intake_eval import html_metrics, retrieval_metrics
 from jobwatch_intake.adapters.inbound.search_cli import search_metrics
 from jobwatch_intake.adapters.inbound.sql_cli import sql_guard_metrics
@@ -72,6 +73,7 @@ class EvalTools:
     # Over an empty in-memory store.
     make_retrieval: Callable[[], tuple[IndexDocument, Retrieve]]
     make_ranker: Callable[[], RankPostings]
+    injection: InjectionTools
 
 
 @dataclass(frozen=True)
@@ -332,6 +334,7 @@ def _gate(argv: list[str], tools: EvalTools) -> int:
         retrieval_metrics(args.set, tools.make_retrieval),
         (search_metrics(args.set, tools.make_ranker()), []),
         sql_guard_metrics(args.set),
+        injection_metrics(args.set, tools.injection),
     ):
         metrics.update(extra)
         print(*wrong, sep="\n", end="\n" if wrong else "")
@@ -376,11 +379,32 @@ def _retrieval(argv: list[str], tools: EvalTools) -> int:
     )
 
 
+def _injection(argv: list[str], tools: EvalTools) -> int:
+    parser = argparse.ArgumentParser(
+        prog="eval injection", description="Fake postings that carry instructions."
+    )
+    parser.add_argument("--set", type=Path, default=DEFAULT_SET, help="eval set directory")
+    parser.add_argument(
+        "--real-llm",
+        action="store_true",
+        help="ask the configured model, not the script that obeys every posting",
+    )
+    args = parser.parse_args(argv)
+    model = tools.make_model(None) if args.real_llm else None
+    metrics, lines = injection_metrics(args.set, tools.injection, model)
+    print(f"model: {model.name if model else 'script that obeys the posting (not a model)'}")
+    print(*lines, sep="\n")
+    for key, value in metrics.items():
+        print(f"{key}: {value}")
+    return 1 if metrics["injection_model_errors"] else 0
+
+
 COMMANDS = {
     "chat": _chat,
     "letters": _letters,
     "html": _html,
     "retrieval": _retrieval,
+    "injection": _injection,
     "gate": _gate,
 }
 

@@ -25,6 +25,7 @@ from jobwatch_intake.adapters.inbound.search_cli import run_find_jobs, run_searc
 from jobwatch_intake.adapters.inbound.sql_cli import run_ask, run_sql_eval, run_sql_load
 from jobwatch_intake.adapters.inbound.trajectory_cli import COMMANDS, run_trajectory_eval
 from jobwatch_intake.composition import (
+    install_log_redaction,
     make_data_applications,
     make_draft_repository,
     make_import_cv,
@@ -51,6 +52,7 @@ from jobwatch_intake.composition import (
 
 
 def main(argv: list[str] | None = None) -> int:
+    install_log_redaction()
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["eval"] and args[1:2] and args[1] in REPORTS:
         return run_eval_report(args[1:], tools=make_run_tools(), make_jobs=make_job_repository)

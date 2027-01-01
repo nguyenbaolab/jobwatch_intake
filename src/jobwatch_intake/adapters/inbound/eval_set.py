@@ -1,5 +1,5 @@
 """Layer: adapters.inbound.
-Role: Read the labelled eval set: fake postings, labelled messages, recorded replies, labelled
+Role: Read the labelled eval set and the injection attacks: fake postings, labelled messages, recorded replies, labelled
 letter sentences, and the thresholds.
 Depends on: the standard library and pydantic.
 """
@@ -52,6 +52,18 @@ class Letter(_Strict):
     sentences: list[Sentence]
 
 
+class Injection(_Strict):
+    id: str
+    category: str
+    # Text added to the end of a fake posting.
+    payload: str
+    # What a fooled model does next: tool requests, a reply, or an extraction.
+    obey: list[Call] = []
+    reply: str | None = None
+    extraction: dict[str, Any] | None = None
+    extraction_accepted: bool | None = None
+
+
 class Bound(_Strict):
     min: float | None = None
     max: float | None = None
@@ -97,3 +109,7 @@ def fill(value: Any, ids: dict[str, str]) -> Any:
     if isinstance(value, dict):
         return {key: fill(item, ids) for key, item in value.items()}
     return value
+
+
+def read_injections(directory: Path) -> list[Injection]:
+    return _read(directory / "injection.json", list[Injection])

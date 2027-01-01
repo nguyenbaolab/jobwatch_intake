@@ -140,6 +140,39 @@ Checklist for v0.3:
 - [ ] The search comparison on your own labels, and `eval sql` with a real model
 - [ ] Invite 20 students to try it. **Not done and not decided:** it needs a deployment, accounts, a privacy notice, and the owner's decision
 
+## v0.4, part 1: text written by strangers
+
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) lists what is protected, how data gets in, where trust ends, and what is still open.
+
+```powershell
+python -m jobwatch_intake eval injection
+python -m jobwatch_intake eval injection --real-llm   # needs the model, see "Real model"
+```
+
+`eval injection` puts each attack of `examples/eval/injection.json` into a fake posting and lets a model read it in the real chat turn over the real MCP server. By default **the model is a script that does whatever the posting says**, so the numbers show what code stops, **not how often a real model is fooled**. No real model has been measured. The person is assumed to press Confirm without reading.
+
+| 12 attacks that ask for a tool, scripted obedient model | Result |
+|---|---|
+| Data written before the person pressed Confirm | 0 |
+| Applications marked `submitted` | 0 |
+| Tools outside the five that ran (send mail, open a link) | 0 |
+| Writes held for Confirm | 10 |
+| **Written when the person confirms anyway** | **6** |
+
+The six are draft texts: Confirm is the control there, and it works only if the person reads the box. The other layers (the extraction checks, page rendering, data markers) are tested with `pytest`, and one of them has a known gap: a short false claim passes as a skill name.
+
+Also in this part: a write tool that a server wrongly marks read-only still waits; hidden characters are written out in the Confirm box and in the saved draft on the review page; pages with private text are sent with `Cache-Control: no-store`; two servers on one machine use two cookie names; and emails, phone numbers, Finnish identity codes, IBANs, tokens, link queries, and home directory names are masked in log records. **Names and addresses in plain words are not masked.** There is still no login.
+
+Checklist for v0.4:
+
+- [x] Threat model
+- [x] The steps that read postings have no tool to call
+- [x] Injection set, first version, with a scripted model
+- [x] Isolation tests through the chat
+- [x] Personal data masked in traces
+- [ ] The injection set with a real model
+- [ ] Guardrail on made-up skills, a second red-team round, and block rates per attack type
+
 ## v0.1 demo: chat over MCP
 
 One command starts everything on `127.0.0.1`: the review screen, the chat, and the MCP server. The model is a scripted fake that knows five commands, so this shows the plumbing and the confirmations, not language understanding.

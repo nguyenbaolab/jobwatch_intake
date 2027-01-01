@@ -17,6 +17,7 @@ from jobwatch_intake.adapters.inbound.web_common import (
     hostname_of,
     page,
     read_form,
+    visible,
 )
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
 from jobwatch_intake.application.ports import UnreadableJob, UnreadableProfile
@@ -185,7 +186,7 @@ def _text_draft(view: ReviewView) -> str:
         "<p>Whoever called <code>jobwatch_save_draft</code> wrote this. It is not the letter above, "
         "and nothing here sends it.</p>"
         f"<p class='muted'>Saved {escape(view.text_draft.saved_at.isoformat())}</p>"
-        f"<pre>{escape(view.text_draft.text)}</pre></section>"
+        f"<pre>{escape(visible(view.text_draft.text))}</pre></section>"
     )
 
 
@@ -364,6 +365,8 @@ def create_review_app(
             response = await call_next(request)
         # No other page may put this screen in a frame and trick a click onto a button.
         response.headers["X-Frame-Options"] = "DENY"
+        # The pages hold the profile, drafts, the conversation, and a CSRF token.
+        response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.get("/", response_class=HTMLResponse)

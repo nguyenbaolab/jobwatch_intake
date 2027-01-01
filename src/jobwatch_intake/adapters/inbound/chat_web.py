@@ -23,6 +23,7 @@ from jobwatch_intake.adapters.inbound.web_common import (
     escape,
     page,
     read_form,
+    visible,
 )
 from jobwatch_intake.application.chat import (
     CalledTool,
@@ -133,7 +134,7 @@ def _button_form(action: str, label: str, token: str, proposal_id: str = "") -> 
 
 def _pending(pending: PendingCall, token: str) -> str:
     rows = "".join(
-        f"<tr><th>{escape(name)}</th><td><pre>{escape(value)}</pre></td></tr>"
+        f"<tr><th>{escape(visible(name))}</th><td><pre>{escape(visible(value))}</pre></td></tr>"
         for name, value in pending.arguments.items()
     )
     return (
