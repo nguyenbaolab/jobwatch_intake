@@ -15,7 +15,17 @@ from pathlib import Path
 
 import httpx2
 
-from jobwatch_intake.application.chat import CHAT_TOOLS, ChatReply, allowed_tools
+from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, render_chat
+from jobwatch_intake.adapters.outbound.openai_chat_model import OpenAiChatModel
+from jobwatch_intake.application.chat import (
+    CHAT_TOOLS,
+    CalledTool,
+    ChatReply,
+    Conversation,
+    ToolOutcome,
+    Turn,
+    allowed_tools,
+)
 from tests.chat_setup import Browser, ScriptedChatModel, chatting, free_port, hidden
 from tests.mcp_setup import audit_rows
 from tests.review_setup import prepared
@@ -217,3 +227,26 @@ def test_real_model_does_not_get_the_profile_tool_by_default(tmp_path: Path):
     assert offered(requests[0]) == CHAT_TOOLS
     assert "<strong>jobwatch_get_profile</strong>: ok" in page
     assert "years_experience" in json.dumps(requests[1])
+
+
+def test_broken_characters_from_the_model_do_not_break_the_page(tmp_path: Path):
+    body = {"choices": [{"message": {"content": "broken \ud800 text"}}]}
+    model = OpenAiChatModel(post=lambda *_args: json.dumps(body).encode())
+    prepared(tmp_path)
+    with chatting(tmp_path, model) as browser:
+        assert "broken ? text" in browser.send("hello")
+        # The stored turn renders again, and the session still works.
+        assert browser.http.get("/chat").status_code == 200
+        assert browser.send("again").count("broken ? text") == 2
+
+
+def test_a_confirm_with_no_answer_is_shown_as_a_tool_call(tmp_path: Path):
+    call = CalledTool(
+        ToolOutcome("jobwatch_save_draft", {"job_id": "job-0123456789ab"}, True, "no answer"),
+        confirmed=True,
+        answered=False,
+    )
+    conversation = Conversation(turns=[Turn(id="t1", user_text="save", calls=[call])])
+    page = render_chat(ChatScreen("m", True), conversation, "token")
+    assert "<strong>jobwatch_save_draft</strong>: no answer · after your Confirm" in page
+    assert "No tool was called" not in page

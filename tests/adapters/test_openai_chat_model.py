@@ -93,3 +93,15 @@ def test_usage_is_read_when_present():
     model, _sent = answering(completion({"content": "hi"}))
     reply = model.reply([ChatMessage("user", "go")], [])
     assert (reply.model, reply.prompt_tokens, reply.completion_tokens) == ("some-model", None, None)
+
+
+def test_lone_surrogates_from_the_model_are_replaced():
+    # A JSON escape like this parses into a character that UTF-8 cannot encode.
+    message = call('{"job_id": "job-\\ud800", "k\\udfff": ["\\ud800"]}', "jobwatch_\ud800")
+    message["content"] = "half \ud800 pair"
+    model, _sent = answering(completion(message, model="m\ud800"))
+    reply = model.reply([ChatMessage("user", "go")], [])
+    (request,) = reply.tool_requests
+    assert reply.text == "half ? pair" and reply.model == "m?"
+    assert request.name == "jobwatch_?"
+    assert request.arguments == {"job_id": "job-?", "k?": ["?"]}

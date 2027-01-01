@@ -18,6 +18,7 @@ from jobwatch_intake.adapters.outbound.openai_llm import (
     completions_url,
     default_poster,
     llm_settings_from_env,
+    well_formed,
 )
 from jobwatch_intake.application.chat import ChatMessage, ChatReply, ToolRequest, ToolSpec
 from jobwatch_intake.application.llm import LlmError
@@ -62,17 +63,17 @@ def _tool_request(call: Any) -> ToolRequest:
         raw = call["function"]["arguments"]
         if not isinstance(name, str) or not isinstance(raw, str):
             raise LlmError("LLM tool call had no name or arguments")
-        arguments = json.loads(raw) if raw.strip() else {}
+        arguments = well_formed(json.loads(raw)) if raw.strip() else {}
     except (KeyError, TypeError) as exc:
         raise LlmError("LLM tool call had no name or arguments") from exc
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, RecursionError) as exc:
         raise LlmError("LLM tool call arguments were not JSON") from exc
     if not isinstance(arguments, dict):
         raise LlmError("LLM tool call arguments were not a JSON object")
     call_id = call.get("id")
     if not isinstance(call_id, str) or not call_id:
         call_id = f"call-{uuid.uuid4().hex[:12]}"
-    return ToolRequest(call_id, name, arguments)
+    return ToolRequest(well_formed(call_id), well_formed(name), arguments)
 
 
 def _count(usage: Any, key: str) -> int | None:
@@ -150,9 +151,9 @@ class OpenAiChatModel:
         model = data.get("model")
         usage = data.get("usage")
         return ChatReply(
-            text=text,
+            text=well_formed(text),
             tool_requests=tuple(_tool_request(call) for call in calls),
-            model=model if isinstance(model, str) else self.name,
+            model=well_formed(model) if isinstance(model, str) else self.name,
             prompt_tokens=_count(usage, "prompt_tokens"),
             completion_tokens=_count(usage, "completion_tokens"),
         )

@@ -44,6 +44,7 @@ class FakeGateway:
         self.failures = list(failures)
         self.text = text
         self.calls: list[tuple[str, dict]] = []
+        self.refuse = False
         self.tools = tools or [
             spec("jobwatch_search_jobs", True),
             spec("jobwatch_save_draft", False),
@@ -56,6 +57,8 @@ class FakeGateway:
         self.calls.append((name, arguments))
         if self.failures:
             raise self.failures.pop(0)
+        if self.refuse:
+            return ToolOutcome(name, arguments, True, "Too many calls.")
         return ToolOutcome(name, arguments, False, self.text, {"ok": True})
 
 
@@ -283,3 +286,32 @@ def test_a_repeated_call_id_does_not_overwrite_an_earlier_result():
     run.execute(conversation, "search, then save")
     confirm.execute(conversation, conversation.pending.id)
     assert tool_messages(conversation.history[-1]) == ["found", "found"]
+
+
+def test_no_answer_is_listed_and_a_later_refusal_does_not_claim_nothing_was_written():
+    model = ScriptedChatModel(asks(SAVE), ChatReply("ok"))
+    gateway = FakeGateway(ToolGatewayError("timed out"))
+    run, confirm, _log, conversation = chat(model, gateway)
+    run.execute(conversation, "save it")
+    proposal = conversation.pending.id
+    turn = confirm.execute(conversation, proposal)
+    assert [(call.confirmed, call.answered) for call in turn.calls] == [(True, False)]
+
+    gateway.refuse = True
+    turn = confirm.execute(conversation, proposal)
+    assert conversation.pending is None
+    assert [call.answered for call in turn.calls] == [False, True]
+    assert "Nothing was written" not in turn.notice
+    assert "may already be written" in turn.notice
+    # The model is told the same thing as the person.
+    assert "may already be written" in tool_messages(conversation.history[-1])[0]
+
+
+def test_a_first_refusal_still_says_nothing_was_written():
+    model = ScriptedChatModel(asks(SAVE))
+    gateway = FakeGateway()
+    gateway.refuse = True
+    run, confirm, _log, conversation = chat(model, gateway)
+    run.execute(conversation, "save it")
+    turn = confirm.execute(conversation, conversation.pending.id)
+    assert turn.notice == "Refused by the tool. Nothing was written."

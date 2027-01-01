@@ -158,6 +158,8 @@ class CalledTool:
     outcome: ToolOutcome
     # True when the person pressed Confirm for it.
     confirmed: bool = False
+    # False when no answer came back, so what the tool did is unknown.
+    answered: bool = True
 
 
 @dataclass(frozen=True)
@@ -221,6 +223,10 @@ def _without_key(spec: ToolSpec) -> ToolSpec:
     if "required" in schema:
         schema["required"] = [name for name in schema["required"] if name != KEY_PARAMETER]
     return replace(spec, input_schema=schema)
+
+
+def _no_answer(name: str, arguments: dict[str, Any], error: Exception) -> ToolOutcome:
+    return ToolOutcome(name, arguments, True, f"The MCP call got no answer: {error}.")
 
 
 def _for_model(outcome: ToolOutcome, limit: int) -> str:
@@ -419,13 +425,13 @@ class RunChatTurn:
                         "awaiting_confirmation",
                         "A write is waiting for Confirm. Nothing was written yet.",
                     )
+                answered = True
                 try:
                     outcome = self._tools.call(spec.name, arguments, turn.id, confirmed=False)
                 except ToolGatewayError as exc:
-                    outcome = ToolOutcome(
-                        spec.name, arguments, True, f"The MCP call got no answer: {exc}."
-                    )
-                turn.calls.append(CalledTool(outcome))
+                    answered = False
+                    outcome = _no_answer(spec.name, arguments, exc)
+                turn.calls.append(CalledTool(outcome, answered=answered))
                 messages.append(
                     ChatMessage(
                         "tool",
@@ -501,6 +507,13 @@ class ConfirmToolCall:
             )
         except ToolGatewayError as exc:
             conversation.pending = replace(pending, attempted=True)
+            turn.calls.append(
+                CalledTool(
+                    _no_answer(pending.name, dict(pending.arguments), exc),
+                    confirmed=True,
+                    answered=False,
+                )
+            )
             turn.notice = (
                 f"No answer from the MCP server ({exc}), so it may or may not be written. "
                 "Press Confirm again: it sends the same key, so it cannot be written twice."
@@ -508,14 +521,19 @@ class ConfirmToolCall:
             return turn
         conversation.pending = None
         turn.calls.append(CalledTool(outcome, confirmed=True))
-        turn.notice = (
-            "Refused by the tool. Nothing was written."
-            if outcome.is_error
-            else "Done after your Confirm."
-        )
-        _settle(
-            conversation, pending, _for_model(outcome, self._limits.result_chars), turn.notice
-        )
+        result = _for_model(outcome, self._limits.result_chars)
+        if not outcome.is_error:
+            turn.notice = "Done after your Confirm."
+        elif pending.attempted:
+            # This refusal says nothing about what the unanswered call did.
+            turn.notice = (
+                "Refused by the tool this time. An earlier Confirm got no answer, so it may "
+                "already be written; check the review page."
+            )
+            result = f"{result}\n[{turn.notice}]"
+        else:
+            turn.notice = "Refused by the tool. Nothing was written."
+        _settle(conversation, pending, result, turn.notice)
         return turn
 
 
