@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from jobwatch_intake.application.import_cv import ImportCv, UnreadableDocument
+from jobwatch_intake.application.import_cv import MAX_BYTES, ImportCv, UnreadableDocument
 from jobwatch_intake.application.import_job_page import ImportJobPage
 from jobwatch_intake.application.ports import (
     DraftRepository,
@@ -31,6 +31,12 @@ def _errors(title: str, errors: list[tuple[str, str]]) -> None:
     print(f"{title} ({len(errors)} errors):", file=sys.stderr)
     for field, reason in errors:
         print(f"  - {field}: {reason}", file=sys.stderr)
+
+
+def _read_text(path: Path) -> str:
+    if path.stat().st_size > MAX_BYTES:
+        raise ValueError(f"{path} is larger than 5 MB")
+    return path.read_text(encoding="utf-8-sig")
 
 
 def run_import_cv(argv: list[str], *, make_import: Callable[[Path], ImportCv]) -> int:
@@ -76,9 +82,12 @@ def run_import_html(argv: list[str], *, make_import: Callable[[Path], ImportJobP
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
     try:
-        html = args.file.read_text(encoding="utf-8-sig")
+        html = _read_text(args.file)
     except (OSError, UnicodeDecodeError) as exc:
         print(f"Cannot read {args.file} ({type(exc).__name__}).", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
         return 2
     try:
         result = make_import(args.out).execute(html, url=args.url, force=args.force)
@@ -117,7 +126,7 @@ def run_retrieve(
                 text = drafts.get(path.stem).letter.body
             index.execute(LOCAL_USER, path.stem, DocumentKind.letter, text)
         for path in sorted((args.data / "notes").glob("*.txt")):
-            note = path.read_text(encoding="utf-8-sig")
+            note = _read_text(path)
             index.execute(LOCAL_USER, f"note-{path.stem}", DocumentKind.note, note)
     except (UnreadableProfile, InvalidProfile, UnreadableDraft, OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)

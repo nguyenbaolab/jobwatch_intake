@@ -14,9 +14,8 @@ from xml.etree import ElementTree
 
 from pypdf import PdfReader
 
-from jobwatch_intake.application.import_cv import UnreadableDocument
+from jobwatch_intake.application.import_cv import MAX_BYTES, UnreadableDocument
 
-MAX_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 20
 _WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
@@ -48,18 +47,30 @@ def _docx(path: Path) -> str:
         root = ElementTree.fromstring(xml)
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, RuntimeError) as exc:
         raise UnreadableDocument(f"the DOCX cannot be read ({type(exc).__name__})") from exc
-    lines = []
-    for paragraph in root.iter(f"{_WORD}p"):
-        pieces = []
-        for node in paragraph.iter():
+    return _paragraphs(root)
+
+
+def _paragraphs(root: ElementTree.Element) -> str:
+    """One line per paragraph. Text belongs to the nearest paragraph around it.
+
+    One pass with its own stack: a walk per paragraph takes quadratic time when paragraphs nest.
+    """
+    paragraphs: list[list[str]] = []
+    stack: list[tuple[ElementTree.Element, list[str] | None]] = [(root, None)]
+    while stack:
+        node, pieces = stack.pop()
+        if node.tag == f"{_WORD}p":
+            pieces = []
+            paragraphs.append(pieces)
+        elif pieces is not None:
             if node.tag == f"{_WORD}t":
                 pieces.append(node.text or "")
             elif node.tag == f"{_WORD}tab":
                 pieces.append(" ")
             elif node.tag in (f"{_WORD}br", f"{_WORD}cr"):
                 pieces.append("\n")
-        lines.append("".join(pieces))
-    return "\n".join(lines)
+        stack.extend((child, pieces) for child in reversed(node))
+    return "\n".join("".join(pieces) for pieces in paragraphs)
 
 
 class FileDocumentReader:

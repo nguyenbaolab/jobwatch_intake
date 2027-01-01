@@ -61,7 +61,7 @@ python -m jobwatch_intake eval retrieval
 
 **Job pages.** `import-html` reads a page you saved yourself; it opens no link. It uses the page's schema.org `JobPosting` data, then labelled lines and headings, and refuses a page that gives no title, company, or language.
 
-**Search.** `retrieve` splits your CV sections, saved drafts, and `<data>/notes/*.txt` into pieces and ranks them. The "embedding" is a stand-in that hashes words, so it finds shared words, not shared meaning. Everything is held in memory for that one command.
+**Search.** `retrieve` splits your CV sections, saved drafts, and `<data>/notes/*.txt` into pieces and ranks them. The "embedding" is a stand-in that hashes words, so it finds shared words, not shared meaning. Everything is held in memory for that one command. No file over 5 MB is read, whether it is a CV, a page, or a note.
 
 **Two users.** A PostgreSQL store with row level security implements the same port and is tested for isolation between two users. No command uses it yet, there is no login, and the local app still has one user.
 

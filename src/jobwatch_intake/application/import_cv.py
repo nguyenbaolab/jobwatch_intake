@@ -13,6 +13,10 @@ from jobwatch_intake.domain.cv_text import parse_cv
 from jobwatch_intake.domain.profile import Profile
 
 
+# The largest file of any kind that is read.
+MAX_BYTES = 5 * 1024 * 1024
+
+
 class UnreadableDocument(Exception):
     """The file cannot be turned into text. The message holds no document content."""
 

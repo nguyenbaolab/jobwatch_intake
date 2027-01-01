@@ -6,6 +6,7 @@ Depends on: the standard library.
 from __future__ import annotations
 
 import zipfile
+import zlib
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -37,29 +38,40 @@ def write_docx(path: Path, lines=CV_LINES, prefix: str = "") -> Path:
     body = "".join(
         f"<w:p><w:r><w:t xml:space='preserve'>{escape(line)}</w:t></w:r></w:p>" for line in lines
     )
+    return write_docx_body(path, body, prefix)
+
+
+def write_docx_body(path: Path, body: str, prefix: str = "") -> Path:
     xml = (
         f"<?xml version='1.0' encoding='UTF-8'?>{prefix}<w:document xmlns:w="
         "'http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
         f"<w:body>{body}</w:body></w:document>"
     )
-    with zipfile.ZipFile(path, "w") as archive:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("word/document.xml", xml)
     return path
 
 
-def write_pdf(path: Path, lines=CV_LINES) -> Path:
-    """One page of Helvetica text. An empty line stays a gap."""
+def write_pdf(path: Path, lines=CV_LINES, padding: int = 0) -> Path:
+    """One page of Helvetica text. An empty line stays a gap.
+
+    `padding` adds that many spaces to the page content, which is then compressed.
+    """
     shown = []
     for line in lines:
         clean = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
         shown.append(f"({clean}) Tj T*")
     stream = f"BT /F1 11 Tf 14 TL 50 780 Td {' '.join(shown)} ET".encode("latin-1")
+    packing = b""
+    if padding:
+        stream = zlib.compress(stream + b" " * padding)
+        packing = b" /Filter /FlateDecode"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
         b" /Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Length %d%s >>\nstream\n%s\nendstream" % (len(stream), packing, stream),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     out = bytearray(b"%PDF-1.4\n")

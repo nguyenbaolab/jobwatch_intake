@@ -6,6 +6,7 @@ from pathlib import Path
 
 from jobwatch_intake.__main__ import main
 from jobwatch_intake.adapters.outbound.html_job_page import HtmlJobPageParser
+from jobwatch_intake.application.import_cv import MAX_BYTES
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 PAGES = EXAMPLES / "eval" / "html"
@@ -44,3 +45,10 @@ def test_a_field_that_stops_being_read_fails_the_gate(tmp_path, capsys):
     )
     assert main(["eval", "gate", "--set", str(folder)]) == 1
     assert "FAIL html_company_accuracy" in capsys.readouterr().out
+
+
+def test_a_page_larger_than_the_limit_is_not_read(tmp_path, capsys):
+    page = tmp_path / "big.html"
+    page.write_bytes(b" " * (MAX_BYTES + 1))
+    assert main(["import-html", str(page), "--out", str(tmp_path / "jobs")]) == 2
+    assert "larger than 5 MB" in capsys.readouterr().err

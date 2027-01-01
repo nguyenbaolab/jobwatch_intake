@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
-from cv_files import CV_LINES, write_docx, write_pdf
+from cv_files import CV_LINES, write_docx, write_docx_body, write_pdf
 
 from jobwatch_intake.__main__ import main
 from jobwatch_intake.adapters.outbound.document_readers import FileDocumentReader
@@ -68,3 +69,28 @@ def test_documents_that_cannot_be_read(tmp_path):
         with pytest.raises(UnreadableDocument):
             reader.read_text(path)
     assert main(["import-cv", str(broken), "--data", str(tmp_path)]) == 2
+
+
+def test_deeply_nested_paragraphs_do_not_stall_the_reader(tmp_path):
+    depth = 20_000
+    path = write_docx_body(tmp_path / "deep.docx", "<w:p>" * depth + "</w:p>" * depth)
+    started = time.perf_counter()
+    with pytest.raises(UnreadableDocument):
+        FileDocumentReader().read_text(path)
+    assert time.perf_counter() - started < 1
+
+
+def test_a_paragraph_inside_a_paragraph_is_read_once(tmp_path):
+    def run(text):
+        return f"<w:r><w:t>{text}</w:t></w:r>"
+
+    body = f"<w:p>{run('outer ')}<w:p>{run('inner')}</w:p>{run('end')}</w:p>"
+    path = write_docx_body(tmp_path / "box.docx", body)
+    assert FileDocumentReader().read_text(path) == "outer end\ninner"
+
+
+def test_a_pdf_that_expands_too_far_is_refused(tmp_path):
+    path = write_pdf(tmp_path / "bomb.pdf", padding=80_000_000)
+    assert path.stat().st_size < 200_000
+    with pytest.raises(UnreadableDocument, match="LimitReachedError"):
+        FileDocumentReader().read_text(path)

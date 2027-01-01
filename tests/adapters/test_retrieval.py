@@ -10,6 +10,7 @@ import pytest
 from jobwatch_intake.__main__ import main
 from jobwatch_intake.adapters.outbound.hash_embedder import HashEmbedder
 from jobwatch_intake.adapters.outbound.memory_chunk_store import MemoryChunkStore
+from jobwatch_intake.application.import_cv import MAX_BYTES
 from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.domain.chunking import (
     DocumentKind,
@@ -55,3 +56,11 @@ def test_retrieve_command_searches_cv_and_notes(tmp_path, capsys):
     (tmp_path / "notes" / "talk.txt").write_text("They asked about Kubernetes.", encoding="utf-8")
     assert main(["retrieve", "Kubernetes", "--data", str(tmp_path)]) == 0
     assert "note note-talk" in capsys.readouterr().out
+
+
+def test_retrieve_command_refuses_a_note_larger_than_the_limit(tmp_path, capsys):
+    shutil.copyfile(EXAMPLES / "profile.json", tmp_path / "profile.json")
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "big.txt").write_bytes(b"a" * (MAX_BYTES + 1))
+    assert main(["retrieve", "Kubernetes", "--data", str(tmp_path)]) == 2
+    assert "larger than 5 MB" in capsys.readouterr().err
