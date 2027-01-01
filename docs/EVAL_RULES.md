@@ -159,3 +159,51 @@ Skills micro:
 - The model extractor refuses a skill or city name longer than 50 characters or 6 words, or with a line break, double quotation mark, colon, or sentence. A reply with such a name is retried once and then counted as a failed prediction, so keep label skills inside these limits. Gold labels and `--predictions` files are not limited.
 - The reliability of the gold itself is not measured (one labeler).
 - The model extractor has not been scored on real postings yet, so there is no baseline number.
+
+## 10. Saved runs
+
+The scoring rules above did not change. What is new is that a run is kept, so two runs can be compared.
+
+A run scored from `--predictions` or `--extractor` is saved to `eval_runs/` beside the label directory (`data/labels` gives `data/eval_runs`). `--runs DIR` chooses another place, `--no-save` turns saving off, and `--name` adds a word to the folder name. A `--fake` run checks the scorer, so it is saved only with `--runs`.
+
+A run folder holds `report.json` (counts per field, every wrong cell, failures, the model name, the prompt version, and a hash of each label's scored values) and `predictions/<job_id>.json`, which `--predictions` and `match` can read without calling the model again. It holds no posting text. An earlier run is never overwritten.
+
+## 11. Kinds of error
+
+Each wrong cell gets one kind.
+
+| Kind | Meaning |
+|---|---|
+| no prediction | the extractor produced nothing for this posting |
+| invented | the label is empty and the prediction is not |
+| missed | the prediction is empty and the label is not |
+| wrong value | both have a value and they differ |
+| skill in the other list | every difference is a skill that moved between required and preferred |
+| skills missed, skills added, skills missed and added | the other differences of a skill list |
+
+The three most common errors are counted by (field, kind). A posting with no prediction counts once, not once for each of its twelve fields.
+
+```powershell
+python -m jobwatch_intake eval errors <run folder> --field city --jobs data/jobs --text
+python -m jobwatch_intake eval compare <before folder> <after folder>
+python -m jobwatch_intake eval review <run folder> --match <file.match.json>
+```
+
+`compare` warns when the two runs were scored against different labels.
+
+## 12. Matching: precision@10
+
+`match` ranks the postings you marked fit or not fit by the fit score of `domain/fit.py` and reports the share of fitting postings among the 10 highest.
+
+1. `python -m jobwatch_intake fit-labels new` writes `data/fit_labels.csv` with a random sample of 50 saved postings, an empty `fit` column, and **no score**, so the answer is not led by one. Fill in `yes` or `no`. Rows left empty are not ranked.
+2. `python -m jobwatch_intake match --fit data/fit_labels.csv --predictions <run folder>/predictions` (or `--extractor llm`, or `--from-labels data/labels` to measure the score formula without extraction errors).
+
+Fit scores take few distinct values, so several postings often tie at place 10. The reported value is the expected precision over every order of the tied postings, with the lowest and highest value an order could give. A posting that is saved but has no extraction is ranked last. With fewer than 10 answers the report says so. The share of fitting postings in the whole sample is printed beside it: that is what picking at random would give.
+
+## 13. Changing the extraction prompt
+
+`eval prompt` prints the built-in instructions. Save them to a file, edit it, and pass `--prompt-file` to `eval --extractor llm` or `match --extractor llm`. The system prompt, the markers around the posting, the one retry, and the reply checks do not change. The run records a hash of the file.
+
+To compare honestly: decide the change from the errors of one run, run again on the same labels, and use `eval compare`. Tuning on the same 100 postings you report on makes the "after" number optimistic; keeping some postings aside from the error analysis avoids that.
+
+The results table is in [EVAL_REPORT_v0.2.md](EVAL_REPORT_v0.2.md).

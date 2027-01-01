@@ -9,9 +9,17 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_routes
+from jobwatch_intake.adapters.inbound.eval_cli import RunTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.web_common import Sessions
+from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
+from jobwatch_intake.adapters.outbound.incomplete_drafts import IncompleteDrafts
+from jobwatch_intake.adapters.outbound.mail_sources import (
+    EmlDirectorySource,
+    ImapMailSource,
+    load_settings,
+)
 from jobwatch_intake.adapters.outbound.demo_chat_model import COMMANDS, DemoChatModel
 from jobwatch_intake.adapters.outbound.demo_fake_llm import DemoFakeLlm, default_examples_dir
 from jobwatch_intake.adapters.outbound.fake_extractors import (
@@ -24,16 +32,20 @@ from jobwatch_intake.adapters.outbound.json_audit_log import JsonAuditLog
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_chat_log import JsonChatLog
 from jobwatch_intake.adapters.outbound.json_draft_repository import JsonDraftRepository
+from jobwatch_intake.adapters.outbound.json_eval_runs import JsonRunStore
 from jobwatch_intake.adapters.outbound.json_idempotency_store import JsonIdempotencyStore
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
 from jobwatch_intake.adapters.outbound.json_predictions import JsonPredictionSource
 from jobwatch_intake.adapters.outbound.json_profile_repository import JsonProfileRepository
 from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
-from jobwatch_intake.adapters.outbound.llm_extractor import LlmJobExtractor
+from jobwatch_intake.adapters.outbound.llm_extractor import USER_INSTRUCTIONS, LlmJobExtractor
 from jobwatch_intake.adapters.outbound.llm_summarizer import LlmJobSummarizer
 from jobwatch_intake.adapters.outbound.mcp_tool_gateway import McpToolGateway
 from jobwatch_intake.adapters.outbound.openai_chat_model import OpenAiChatModel
-from jobwatch_intake.adapters.outbound.openai_llm import OpenAiCompatibleLlm
+from jobwatch_intake.adapters.outbound.openai_llm import (
+    OpenAiCompatibleLlm,
+    llm_settings_from_env,
+)
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.audit import MCP_ACTOR
 from jobwatch_intake.application.chat import (
@@ -46,7 +58,9 @@ from jobwatch_intake.application.chat import (
 from jobwatch_intake.application.evaluate_extractor import ExtractorPredictions
 from jobwatch_intake.application.get_job import GetJob
 from jobwatch_intake.application.llm import LlmClient
+from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
 from jobwatch_intake.application.load_profile import LoadProfile
+from jobwatch_intake.application.measure_matching import MeasureMatching
 from jobwatch_intake.application.ports import PredictionSource
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
@@ -66,6 +80,29 @@ def make_save_job(out_dir: Path) -> SaveJob:
     return SaveJob(JsonJobRepository(out_dir), SystemClock())
 
 
+def make_mail_source(
+    eml_dir: Path | None, env_file: Path | None, since_days: int, limit: int
+) -> MailSource:
+    if eml_dir is not None:
+        return EmlDirectorySource(eml_dir)
+    return ImapMailSource(
+        load_settings(env_file),
+        today=SystemClock().now().date(),
+        since_days=since_days,
+        limit=limit,
+    )
+
+
+def make_ingest_alerts(data_dir: Path) -> IngestAlerts:
+    jobs_dir = data_dir / "jobs"
+    return IngestAlerts(
+        EmailAlertParser(),
+        JsonJobRepository(jobs_dir),
+        make_save_job(jobs_dir),
+        IncompleteDrafts(data_dir / "mail_incomplete", jobs_dir),
+    )
+
+
 def make_fake_predictions(kind: str, labels: Sequence[GoldLabel]) -> PredictionSource:
     if kind == "empty":
         return EmptyExtractor()
@@ -78,9 +115,34 @@ def make_file_predictions(directory: Path) -> PredictionSource:
     return JsonPredictionSource(directory)
 
 
-def make_llm_predictions(jobs_dir: Path) -> PredictionSource:
+def make_llm_predictions(
+    jobs_dir: Path, instructions: str = USER_INSTRUCTIONS
+) -> PredictionSource:
     """The model extractor over saved postings. It is built without any label path."""
-    return ExtractorPredictions(JsonJobRepository(jobs_dir), LlmJobExtractor(make_llm()))
+    extractor = LlmJobExtractor(make_llm(), instructions)
+    return ExtractorPredictions(JsonJobRepository(jobs_dir), extractor)
+
+
+def make_label_predictions(labels: Sequence[GoldLabel]) -> PredictionSource:
+    """Gold labels used as the extraction, to measure the score formula alone."""
+    return EchoGoldExtractor(labels)
+
+
+def make_matching(data_dir: Path, source: PredictionSource) -> MeasureMatching:
+    return MeasureMatching(
+        JsonJobRepository(data_dir / "jobs"),
+        JsonProfileRepository(data_dir / "profile.json"),
+        source,
+    )
+
+
+def make_run_tools() -> RunTools:
+    return RunTools(
+        make_store=JsonRunStore,
+        model_name=lambda: llm_settings_from_env()[1],
+        default_prompt=USER_INSTRUCTIONS,
+        clock=SystemClock(),
+    )
 
 
 def make_job_repository(out_dir: Path) -> JsonJobRepository:

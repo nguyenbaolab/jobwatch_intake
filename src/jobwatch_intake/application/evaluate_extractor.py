@@ -5,7 +5,7 @@ Depends on: the standard library, domain, and the ports.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Sequence
 
 from jobwatch_intake.application.llm import LlmError
@@ -35,6 +35,8 @@ class Evaluation:
     missing_predictions: tuple[str, ...]
     unlabeled_predictions: tuple[str, ...]
     failures: tuple[PredictionFailure, ...] = ()
+    # What was scored, so a run can be saved. Two evaluations with the same scores are equal.
+    predictions: tuple[Extraction, ...] = field(default=(), compare=False)
 
 
 class EvaluateExtractor:
@@ -57,6 +59,7 @@ class EvaluateExtractor:
             missing_predictions=missing,
             unlabeled_predictions=unlabeled,
             failures=predictions.failures,
+            predictions=tuple(by_id.values()),
         )
 
 

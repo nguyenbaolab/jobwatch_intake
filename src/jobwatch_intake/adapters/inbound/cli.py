@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from jobwatch_intake.adapters.inbound.draft_reader import DraftError, read_draft
 from jobwatch_intake.adapters.inbound.dto import JobDraftDTO
+from jobwatch_intake.adapters.inbound.eval_cli import RunTools, next_label, read_prompt
 from jobwatch_intake.adapters.inbound.gold_reader import (
     GoldReadError,
     check_gold_labels,
@@ -25,9 +26,11 @@ from jobwatch_intake.application.evaluate_extractor import (
     EvaluateExtractor,
     Evaluation,
 )
+from jobwatch_intake.application.eval_runs import build_eval_run
 from jobwatch_intake.application.llm import LlmError
 from jobwatch_intake.application.ports import (
     ApplicationRepository,
+    JobRepository,
     PredictionSource,
     UnreadableJob,
     UnreadableProfile,
@@ -101,7 +104,8 @@ def run_eval(
     *,
     make_fake: Callable[[str, Sequence[GoldLabel]], PredictionSource],
     make_from_files: Callable[[Path], PredictionSource],
-    make_from_llm: Callable[[Path], PredictionSource],
+    make_from_llm: Callable[..., PredictionSource],
+    tools: RunTools | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(description="Score an extractor against gold labels.")
     parser.add_argument("--labels", type=Path, required=True, help="directory of gold-label JSON files")
@@ -119,7 +123,20 @@ def run_eval(
         help="run the model extractor on saved postings; needs --jobs",
     )
     parser.add_argument("--jobs", type=Path, help="directory of saved postings, for --extractor")
+    parser.add_argument(
+        "--prompt-file", type=Path, help="other extraction instructions, for --extractor"
+    )
+    parser.add_argument(
+        "--runs",
+        type=Path,
+        help="where to save the run. Default: eval_runs beside the label directory. "
+        "A --fake run is saved only when this is given",
+    )
+    parser.add_argument("--no-save", action="store_true", help="do not save the run")
+    parser.add_argument("--name", default="", help="a word to remember this run by")
     args = parser.parse_args(argv)
+    if args.prompt_file and not args.extractor:
+        parser.error("--prompt-file is only used with --extractor")
     if args.extractor and args.jobs is None:
         parser.error("--extractor needs --jobs")
     if args.jobs is not None and not args.extractor:
@@ -138,27 +155,47 @@ def run_eval(
         if directory.resolve().is_relative_to(args.labels.resolve()):
             print(f"{flag} must not be the label directory or inside it.", file=sys.stderr)
             return 1
+    try:
+        prompt = read_prompt(args.prompt_file)
+    except (OSError, ValueError) as exc:
+        print(f"Could not read the prompt file: {_one_line(exc)}", file=sys.stderr)
+        return 1
     if args.fake:
-        predictions = make_fake(args.fake, labels)
+        kind, predictions = f"fake:{args.fake}", make_fake(args.fake, labels)
     elif args.predictions is not None:
-        predictions = make_from_files(args.predictions)
+        kind, predictions = "predictions", make_from_files(args.predictions)
     else:
-        predictions = make_from_llm(args.jobs)
+        extra = () if prompt is None else (prompt,)
+        kind, predictions = "llm", make_from_llm(args.jobs, *extra)
     try:
         result = EvaluateExtractor(predictions).execute(labels)
     except DuplicatePrediction as exc:
         print(str(exc), file=sys.stderr)
         return 1
     _print_report(_format_evaluation(result))
+    if tools is not None and not args.no_save and (args.runs or not args.fake):
+        meta = tools.meta(args.name, kind, prompt)
+        store = tools.make_store(args.runs or args.labels.resolve().parent / "eval_runs")
+        saved = store.save_eval(build_eval_run(meta, labels, result), result.predictions)
+        _print_report(f"\nSaved run: {saved}")
     return 0
 
 
-def run_labels(argv: list[str] | None) -> int:
+def run_labels(
+    argv: list[str] | None, make_jobs: Callable[[Path], JobRepository] | None = None
+) -> int:
     parser = argparse.ArgumentParser(prog="labels", description="Work with gold-label files.")
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="check every label file in a directory")
     check.add_argument("directory", type=Path)
+    new = commands.add_parser("next", help="show one unlabeled posting and write its empty label")
+    new.add_argument("--jobs", type=Path, default=Path("data/jobs"))
+    new.add_argument("--labels", type=Path, default=Path("data/labels"))
     args = parser.parse_args(argv)
+    if args.command == "next":
+        if make_jobs is None:
+            parser.error("labels next is not available here")
+        return next_label(args.jobs, args.labels, make_jobs(args.jobs))
     try:
         result = check_gold_labels(args.directory)
     except GoldReadError as exc:

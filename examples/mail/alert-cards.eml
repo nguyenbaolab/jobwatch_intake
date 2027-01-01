@@ -1,0 +1,26 @@
+From: alerts@example.invalid
+To: jobs@example.invalid
+Subject: 3 new jobs for "data engineer"
+Date: Fri, 01 Jan 2027 08:00:00 +0200
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Here are your new job matches. Everything in this message is fictional.
+
+Data Engineer
+Northwind Analytics Oy · Helsinki
+We are looking for a data engineer to build batch pipelines for our retail customers. You will work with Python and SQL, and we expect at least two years of experience with the tools of the trade.
+https://example.invalid/jobs/2001?utm_source=alert&trackingId=abc123
+
+Platform Developer
+Lumen Labs Oy · Espoo
+Join the platform team.
+https://example.invalid/jobs/2002?utm_source=alert
+
+Backend Developer
+We are a small team and you will work on the services that our customers use every day. The role needs Kotlin, and you will share an on-call rotation with the rest of the team after your first months.
+https://example.invalid/jobs/2003
+
+You are receiving this because you saved a search.
+Unsubscribe: https://example.invalid/unsubscribe/1

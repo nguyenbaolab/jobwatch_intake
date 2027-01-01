@@ -66,6 +66,8 @@ def _json(value: Any) -> str:
 def _called(call: CalledTool) -> str:
     outcome = call.outcome
     status = "error" if outcome.is_error else "ok"
+    if not call.answered:
+        status = "no answer"
     confirmed = " · after your Confirm" if call.confirmed else ""
     result = (
         _json(outcome.structured)
@@ -110,7 +112,8 @@ def _turn(turn: Turn) -> str:
         "<section class='turn'>"
         f"<p><strong>You</strong></p><pre>{escape(turn.user_text)}</pre>"
         "<h3>Tools called</h3>"
-        "<p class='muted'>Listed by the app from what the MCP server returned, not by the model.</p>"
+        "<p class='muted'>Listed by the app from what the MCP server returned, or that it gave "
+        "no answer. Not by the model.</p>"
         f"{calls}{skipped}{reply}{notice}</section>"
     )
 

@@ -263,7 +263,7 @@ def test_eval_command_runs_all_three_kinds_of_source(tmp_path: Path):
         ["--predictions", str(predictions)],
         ["--extractor", "llm", "--jobs", str(jobs)],
     ):
-        done = _command("eval", "--labels", str(LABELS), *extra)
+        done = _command("eval", "--labels", str(LABELS), *extra, "--no-save")
         assert done.returncode == 0, done.stderr
         assert "acc_gold_nonempty" in done.stdout
     assert done.stdout.count("LLM request failed") == 2

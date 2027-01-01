@@ -9,7 +9,7 @@ import http.client
 import json
 import os
 import urllib.request
-from typing import Callable, Sequence
+from typing import Any, Callable, Sequence
 
 from jobwatch_intake.application.llm import LlmCompletion, LlmError, LlmMessage
 
@@ -20,6 +20,21 @@ ENV_MODEL = "JOBWATCH_LLM_MODEL"
 ENV_API_KEY = "JOBWATCH_LLM_API_KEY"
 
 Poster = Callable[[str, dict[str, str], bytes, float], bytes]
+
+
+def well_formed(value: Any) -> Any:
+    """Replace lone surrogates in model text, dict keys included.
+
+    A JSON escape such as "\\ud800" parses into a character that cannot be encoded as UTF-8, so a
+    page or a file holding it would fail every time it is written.
+    """
+    if isinstance(value, str):
+        return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, list):
+        return [well_formed(item) for item in value]
+    if isinstance(value, dict):
+        return {well_formed(key): well_formed(item) for key, item in value.items()}
+    return value
 
 
 def completions_url(base_url: str) -> str:
@@ -96,4 +111,7 @@ class OpenAiCompatibleLlm:
         if not isinstance(text, str):
             raise LlmError("LLM response content was not a string")
         model = data.get("model") if isinstance(data, dict) else None
-        return LlmCompletion(text=text, model=model if isinstance(model, str) else self._model)
+        return LlmCompletion(
+            text=well_formed(text),
+            model=well_formed(model) if isinstance(model, str) else self._model,
+        )

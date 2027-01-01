@@ -1,6 +1,6 @@
 """Layer: adapters.outbound.
 Role: Parse a JSON object from an LLM completion, including a markdown fence.
-Depends on: the standard library and application.
+Depends on: the standard library, application, and openai_llm.
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 
+from jobwatch_intake.adapters.outbound.openai_llm import well_formed
 from jobwatch_intake.application.llm import LlmError
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
@@ -22,7 +23,8 @@ def parse_llm_object(text: str) -> dict:
     if stripped.startswith("```"):
         stripped = _FENCE.sub("", stripped).strip()
     try:
-        data = json.loads(stripped)
+        # Escapes inside the reply are decoded here, so the values are cleaned after parsing.
+        data = well_formed(json.loads(stripped))
     except (json.JSONDecodeError, RecursionError) as exc:
         raise InvalidLlmReply("LLM reply was not JSON") from exc
     if not isinstance(data, dict):
