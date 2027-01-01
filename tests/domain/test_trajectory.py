@@ -38,3 +38,14 @@ def test_a_wrong_tool_fails_tools_and_filters():
 def test_a_case_without_tools_has_no_filter_score():
     assert score_case([], []).filters_ok is None
     assert score_case([], [ActualCall(SEARCH, {})]).tools_ok is False
+
+
+def test_reads_may_come_in_any_order_but_not_after_the_write():
+    job, profile, save = (
+        "jobwatch_get_job",
+        "jobwatch_get_profile",
+        "jobwatch_save_draft",
+    )
+    expected = [ExpectedCall(name, {}) for name in (job, profile, save)]
+    assert score_case(expected, [ActualCall(name, {}) for name in (profile, job, save)]).tools_ok
+    assert not score_case(expected, [ActualCall(name, {}) for name in (job, save, profile)]).tools_ok

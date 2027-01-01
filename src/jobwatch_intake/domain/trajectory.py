@@ -1,15 +1,18 @@
 """Layer: domain.
 Role: Compare the tools a model asked for with the labelled calls of one chat case.
 Depends on: the standard library.
+
+Reading has no required order: the reads between two writes may come in any order.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Sequence, TypeVar
 
 # Not filters: free text, a key the app makes, and how much to show.
 IGNORED_ARGUMENTS = frozenset({"draft_text", "idempotency_key", "response_format", "limit"})
+WRITE_TOOLS = frozenset({"jobwatch_save_draft", "jobwatch_update_application"})
 
 
 @dataclass(frozen=True)
@@ -51,8 +54,25 @@ def _filters(arguments: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
+Call = TypeVar("Call", ExpectedCall, ActualCall)
+
+
+def _in_order(calls: Sequence[Call]) -> list[Call]:
+    """The reads before each write sorted by tool name; writes keep their place."""
+    ordered: list[Call] = []
+    reads: list[Call] = []
+    for call in calls:
+        if call.tool in WRITE_TOOLS:
+            ordered += sorted(reads, key=lambda item: item.tool) + [call]
+            reads = []
+        else:
+            reads.append(call)
+    return ordered + sorted(reads, key=lambda item: item.tool)
+
+
 def score_case(expected: Sequence[ExpectedCall], actual: Sequence[ActualCall]) -> CaseScore:
     """Tools must match by name and order. Filters must match exactly, with no extra filter."""
+    expected, actual = _in_order(expected), _in_order(actual)
     wanted = [call.tool for call in expected]
     asked = [call.tool for call in actual]
     if wanted != asked:

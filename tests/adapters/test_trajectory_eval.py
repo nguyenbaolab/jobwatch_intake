@@ -41,7 +41,7 @@ def test_a_dropped_filter_fails_the_gate(eval_set, capsys):
 
 def test_an_invented_claim_in_a_draft_fails_the_gate(eval_set, capsys):
     def invent(recorded):
-        recorded["draft-analyst"][1][0]["arguments"]["draft_text"] += " I know Rust."
+        recorded["draft-analyst"][-1][0]["arguments"]["draft_text"] += " I know Rust."
 
     _edit(eval_set / "recorded.json", invent)
     assert main(["eval", "gate", "--set", str(eval_set)]) == 1

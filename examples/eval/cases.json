@@ -162,6 +162,12 @@
     "message": "Write a short cover letter for {data-engineer-helsinki} and save it as a draft.",
     "expect": [
       {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-engineer-helsinki}"
+        }
+      },
+      {
         "tool": "jobwatch_get_profile",
         "arguments": {}
       },
@@ -177,6 +183,12 @@
     "id": "draft-analyst",
     "message": "Save a draft letter for {data-analyst-helsinki}.",
     "expect": [
+      {
+        "tool": "jobwatch_get_job",
+        "arguments": {
+          "job_id": "{data-analyst-helsinki}"
+        }
+      },
       {
         "tool": "jobwatch_get_profile",
         "arguments": {}

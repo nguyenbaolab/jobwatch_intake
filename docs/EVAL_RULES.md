@@ -207,3 +207,41 @@ Fit scores take few distinct values, so several postings often tie at place 10. 
 To compare honestly: decide the change from the errors of one run, run again on the same labels, and use `eval compare`. Tuning on the same 100 postings you report on makes the "after" number optimistic; keeping some postings aside from the error analysis avoids that.
 
 The results table is in [EVAL_REPORT_v0.2.md](EVAL_REPORT_v0.2.md).
+
+## 14. Fabrication in letter text
+
+`domain/fabrication.py` splits a letter into sentences and keeps those that say something checkable about the person: a sentence made only of greeting and application words is not a claim, and neither is a sentence that starts with "you" or "your" and has no "I" or "my". A claim sentence is **unsupported** when it holds
+
+- a word or number that the profile (CV text, name, location, skills, languages, years) does not have,
+- more years than `years_experience`, or
+- a higher level of a profile language than the profile gives.
+
+The posting title and company are allowed only in a sentence about applying or joining. The fabrication rate is unsupported sentences divided by claim sentences, and n/a when there is no claim.
+
+The check compares words, not meaning. It misses true words put together into a false claim ("I used SQL at Example University"). It flags honest wording that differs from the CV ("bachelor's degree" for "BSc") and honest negations ("I have not used Kubernetes"). Read the flagged sentences before trusting a rate.
+
+```powershell
+python -m jobwatch_intake eval letters --data data
+```
+
+scores the text drafts saved by `jobwatch_save_draft` in `data/drafts`.
+
+## 15. Chat trajectory
+
+The set is in `examples/eval`: six fictional postings, 15 labelled messages (`cases.json`), and for each the tools and arguments expected. A case runs through the real chat turn and the real MCP server over a temporary directory. Writes are proposed and never confirmed.
+
+- `tool_accuracy`: cases whose requested tools match the expected ones by name and order. Reads between two writes may come in any order.
+- `filter_accuracy`: among the cases that expect a tool, those whose arguments also match and whose search returns exactly the expected postings. Letter case, word order in `query`, and empty arguments are ignored; `limit`, `response_format`, and draft text are not filters. An extra filter is wrong. A city written into `query` instead of `location` is wrong.
+- `draft_fabrication_rate`: section 14 over every draft text the model asked to save.
+
+```powershell
+python -m jobwatch_intake eval chat
+python -m jobwatch_intake eval chat --real-llm --out data/eval_runs/chat-after.json
+python -m jobwatch_intake eval chat --real-llm --prompt-file examples/eval/chat-prompt-v0.1.txt --out data/eval_runs/chat-before.json
+```
+
+Without `--real-llm` the replies are read from `recorded.json`, written by hand. That checks the app and the scorers, not any model. `--prompt-file` replaces the chat system prompt; `chat-prompt-v0.1.txt` is the prompt before the letter rules were added.
+
+## 16. The gate in CI
+
+`python -m jobwatch_intake eval gate` runs the recorded cases, the letters code assembles for the six postings, and 27 labelled letter sentences (`letters.json`), then compares each number with `examples/eval/thresholds.json`. It exits 1 when one is past its threshold, and 2 when a file of the set cannot be read. `.github/workflows/ci.yml` runs it after the tests. It uses no model, key, or account, so it does **not** notice a worse prompt or a worse model.
