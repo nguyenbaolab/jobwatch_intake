@@ -229,13 +229,16 @@ def parse_extraction(job_id: str, text: str) -> Extraction:
 
 
 class LlmJobExtractor:
-    def __init__(self, llm: LlmClient):
+    def __init__(self, llm: LlmClient, instructions: str = USER_INSTRUCTIONS):
+        """instructions replaces only the task text. The system prompt, the data markers around
+        the posting, and the checks on the reply stay the same."""
         self._llm = llm
+        self._instructions = instructions
 
     def extract(self, job: JobPosting) -> Extraction:
         return ask(
             self._llm,
             SYSTEM_PROMPT,
-            USER_INSTRUCTIONS + "\n" + posting_block(job),
+            self._instructions.rstrip("\n") + "\n\n" + posting_block(job),
             lambda text: parse_extraction(job.id, text),
         )

@@ -266,7 +266,19 @@ python -m jobwatch_intake eval --labels data/labels --predictions data/predictio
 python -m jobwatch_intake eval --labels data/labels --extractor llm --jobs data/jobs
 ```
 
-`labels check` names every bad label file. `eval` scores one of three sources against the labels: a fake extractor, a directory of prediction files, or the model extractor run over saved postings. The extractor never gets a label. Rules: [docs/EVAL_RULES.md](docs/EVAL_RULES.md).
+`labels check` names every bad label file, and `labels next` shows one unlabeled posting and writes its empty label. `eval` scores one of three sources against the labels: a fake extractor, a directory of prediction files, or the model extractor run over saved postings. The extractor never gets a label. Rules: [docs/EVAL_RULES.md](docs/EVAL_RULES.md).
+
+### Measuring extraction and matching
+
+```powershell
+python -m jobwatch_intake eval errors <run folder> --jobs data/jobs --text
+python -m jobwatch_intake eval compare <before folder> <after folder>
+python -m jobwatch_intake fit-labels new
+python -m jobwatch_intake match --fit data/fit_labels.csv --predictions <run folder>/predictions
+python -m jobwatch_intake eval review <run folder> --match <file.match.json>
+```
+
+Each eval run of real predictions is saved to `data/eval_runs`, with its wrong cells sorted into kinds of error. `match` reports precision@10 of the fit score against your own yes or no answers. `--prompt-file` tries other extraction instructions. Details: [docs/EVAL_RULES.md](docs/EVAL_RULES.md), sections 10 to 13. The results table, still empty because nothing has been labeled, is [docs/EVAL_REPORT_v0.2.md](docs/EVAL_REPORT_v0.2.md).
 
 ## Architecture
 

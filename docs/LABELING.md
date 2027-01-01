@@ -9,6 +9,8 @@ Purpose: each posting in the set of 100 has one label file that you fill in by h
 3. Label **before** you look at a model's extraction. If you look first, you will label toward the model without noticing.
 4. When the posting is ambiguous, follow the rule below and write the reason in `notes`. One line is enough.
 
+`python -m jobwatch_intake labels next` does steps 2 and 3 for one posting at a time: it prints the text of the next posting without a label and writes `data/labels/<job_id>.json` with every field empty. The label check refuses that file until you fill in `labeler` and `labeled_at`. Read every other field before you do: an untouched `not_mentioned` is an answer too.
+
 The posting and the label live in different directories so an extractor can read the posting and cannot read the answer.
 
 ## Eight rules

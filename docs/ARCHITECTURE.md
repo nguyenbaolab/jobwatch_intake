@@ -165,6 +165,8 @@ sequenceDiagram
 
 `EvaluateExtractor` joins gold labels and predictions by `job_id` and calls `domain.scoring`. A `PredictionSource` is given job ids only, never a label. The three sources are the fake extractors, a directory of prediction files, and `ExtractorPredictions`, which runs the `JobExtractor` port over saved postings. The rules are in [EVAL_RULES.md](EVAL_RULES.md).
 
+A run is turned into an `EvalRun` (`application/eval_runs.py`: counts, wrong cells with a kind of error, label hashes) and kept through the `RunStore` port. `MeasureMatching` scores each posting with `domain.fit.score_fit`, ranks the ones the person answered, and `domain/ranking.py` takes precision@k with ties averaged. The tables and the error view are text made from stored runs, so they call no model.
+
 ## Job alerts by email
 
 `fetch-mail` runs `application/ingest_alerts.py` through three ports: `MailSource` (an IMAP folder opened read-only, or a directory of `.eml` files), `AlertParser`, and `IncompleteStore`. A complete posting goes through `SaveJob`, the same use case as a draft file; anything else becomes a draft file that says what is missing. Email content is untrusted: it is parsed as text, no link is opened, and header values written to a draft are kept on one line.
@@ -241,6 +243,11 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `application/tracker.py` | Open an application, change status, approve submit |
 | `application/idempotency.py`, `audit.py` | Replay a repeated write; one row per tracker write |
 | `application/evaluate_extractor.py` | Eval, and running an extractor over saved postings |
+| `application/eval_runs.py` | The record of one eval or matching run, and its store port |
+| `application/measure_matching.py` | Rank answered postings by fit score |
+| `domain/error_analysis.py`, `ranking.py` | Kinds of error; precision@k |
+| `adapters/inbound/eval_cli.py`, `eval_text.py`, `fit_labels.py` | The commands around eval, their tables, and the fit sheet |
+| `adapters/outbound/json_eval_runs.py` | Saved runs and their predictions |
 | `application/chat.py` | The chat turn, Confirm and Cancel, their limits and ports |
 | `adapters/inbound/cli.py` | Save, `eval`, `labels check`, `prepare`: arguments, messages, exit codes |
 | `adapters/inbound/demo.py` | The one-command demo and the local server |
@@ -273,6 +280,9 @@ Tests are in `tests/domain/`, `tests/application/`, and `tests/adapters/`; `tool
   drafts/             letter drafts and text drafts
   reviews/            review packets (format 5)
   mail_incomplete/    drafts from alert emails that lack something
+  labels/             your gold labels
+  fit_labels.csv      your fit / not fit answers
+  eval_runs/          saved eval and matching runs
   idempotency.json    repeated-write records
   audit.jsonl         tracker writes (actor, action, statuses), without CV, letter, or draft text
   chat_log.jsonl      seconds, counts, tokens, and cost of chat steps, without any chat text

@@ -9,9 +9,19 @@ import sys
 
 from jobwatch_intake.adapters.inbound.cli import run, run_eval, run_labels, run_prepare
 from jobwatch_intake.adapters.inbound.demo import repo_examples_dir, run_demo, serve_local
+from jobwatch_intake.adapters.inbound.eval_cli import (
+    REPORTS,
+    run_eval_report,
+    run_fit_labels,
+    run_match,
+)
 from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
 from jobwatch_intake.composition import (
     make_data_applications,
+    make_job_repository,
+    make_label_predictions,
+    make_matching,
+    make_run_tools,
     make_fake_predictions,
     make_file_predictions,
     make_ingest_alerts,
@@ -26,19 +36,33 @@ from jobwatch_intake.composition import (
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["eval"] and args[1:2] and args[1] in REPORTS:
+        return run_eval_report(args[1:], tools=make_run_tools(), make_jobs=make_job_repository)
+    if args[:1] == ["match"]:
+        return run_match(
+            args[1:],
+            tools=make_run_tools(),
+            make_matching=make_matching,
+            make_from_files=make_file_predictions,
+            make_from_llm=make_llm_predictions,
+            make_from_labels=make_label_predictions,
+        )
+    if args[:1] == ["fit-labels"]:
+        return run_fit_labels(args[1:], make_jobs=make_job_repository)
     if args[:1] == ["eval"]:
         return run_eval(
             args[1:],
             make_fake=make_fake_predictions,
             make_from_files=make_file_predictions,
             make_from_llm=make_llm_predictions,
+            tools=make_run_tools(),
         )
     if args[:1] == ["fetch-mail"]:
         return run_fetch_mail(
             args[1:], make_source=make_mail_source, make_ingest=make_ingest_alerts
         )
     if args[:1] == ["labels"]:
-        return run_labels(args[1:])
+        return run_labels(args[1:], make_job_repository)
     if args[:1] == ["demo"]:
         real = "--real-llm" in args
         examples = repo_examples_dir()
