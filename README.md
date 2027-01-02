@@ -53,7 +53,7 @@ All on fake data, with scripted or hand-written model replies. Full tables and h
 | Tests (with PostgreSQL) | 1101 passed |
 | 30 attacks on the chat and extraction, model fully fooled by script | 16 blocked by code, 12 stopped only by Confirm, 2 got through |
 | 30 hand-written SQL attacks on the code check | 30 refused |
-| Fabrication scorer, 27 sentences it was tuned on | precision 0.812, recall 0.929 |
+| Fabrication scorer, 27 sentences | precision 0.812, recall 0.929; its word list was tuned on the same 27 sentences, so precision on new ones would be lower |
 | Anything with a real model | not measured |
 
 ## Limits

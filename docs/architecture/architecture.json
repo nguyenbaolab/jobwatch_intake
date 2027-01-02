@@ -63,11 +63,11 @@
       "sublabel": "browser and CLI",
       "pos": [
         40,
-        280
+        400
       ],
       "size": [
         220,
-        304
+        64
       ],
       "sources": [
         {
@@ -157,7 +157,7 @@
       "sublabel": "only path to submitted",
       "pos": [
         360,
-        280
+        400
       ],
       "size": [
         220,
@@ -185,7 +185,7 @@
       "sublabel": "skills and CV sections",
       "pos": [
         360,
-        400
+        280
       ],
       "size": [
         220,
@@ -234,8 +234,8 @@
       "label": "MCP server /mcp",
       "sublabel": "5 tools, cannot submit",
       "pos": [
-        360,
-        640
+        680,
+        520
       ],
       "size": [
         220,
@@ -269,7 +269,7 @@
       "sublabel": "code scores, writes letter",
       "pos": [
         680,
-        160
+        40
       ],
       "size": [
         220,
@@ -352,8 +352,8 @@
       "label": "Chat turn",
       "sublabel": "tool loop; writes wait",
       "pos": [
-        680,
-        520
+        360,
+        640
       ],
       "size": [
         220,
@@ -386,8 +386,8 @@
       "label": "Model server",
       "sublabel": "OpenAI-style; or a fake",
       "pos": [
-        1000,
-        160
+        980,
+        40
       ],
       "size": [
         220,
@@ -408,8 +408,8 @@
       "label": "Claude API",
       "sublabel": "optional, off by default",
       "pos": [
-        1000,
-        400
+        980,
+        280
       ],
       "size": [
         220,
@@ -492,13 +492,17 @@
       "id": "status",
       "from": "review",
       "to": "data",
-      "label": "status"
+      "label": "status",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
       "id": "edit",
       "from": "person",
       "to": "profile",
-      "label": "edit"
+      "label": "edit",
+      "fromSide": "top",
+      "toSide": "top"
     },
     {
       "id": "prof",
@@ -548,7 +552,9 @@
       "id": "outside",
       "from": "programs",
       "to": "mcp",
-      "label": "no login"
+      "label": "no login",
+      "fromSide": "top",
+      "toSide": "top"
     },
     {
       "id": "files",
@@ -560,13 +566,17 @@
       "id": "llm1",
       "from": "prepare",
       "to": "model",
-      "label": "posting only"
+      "label": "posting only",
+      "fromSide": "top",
+      "toSide": "top"
     },
     {
       "id": "llm2",
       "from": "chat",
       "to": "model",
-      "label": "chat"
+      "label": "chat",
+      "fromSide": "bottom",
+      "toSide": "left"
     }
   ],
   "cards": [
