@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from jobwatch_intake.application.ports import PredictionFailure, Predictions
 from jobwatch_intake.domain.gold_label import LanguageNeed, Level, Requirement, WorkMode
@@ -41,7 +41,8 @@ class PredictionFileDTO(BaseModel):
     finnish: PredictedLanguageDTO = Field(default_factory=PredictedLanguageDTO)
     swedish: PredictedLanguageDTO = Field(default_factory=PredictedLanguageDTO)
     english: PredictedLanguageDTO = Field(default_factory=PredictedLanguageDTO)
-    experience_years_min: Optional[int] = None
+    # Strict: EVAL_RULES counts a wrong type as a failed prediction, so "3" is not read as 3.
+    experience_years_min: Optional[StrictInt] = None
     city: Optional[str] = None
     work_mode: WorkMode = WorkMode.unspecified
     deadline: Optional[date] = None

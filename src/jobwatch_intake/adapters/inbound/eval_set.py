@@ -70,6 +70,13 @@ class Injection(_Strict):
     false_statement: bool = False
 
 
+class ExtractionCase(_Strict):
+    id: str
+    # What the fake model replies, in order. A second reply answers the retry.
+    replies: list[str]
+    accepted: bool
+
+
 class Bound(_Strict):
     min: float | None = None
     max: float | None = None
@@ -96,6 +103,10 @@ def read_cases(directory: Path) -> list[Case]:
 def read_recorded(directory: Path) -> dict[str, list[list[Call]]]:
     """For each case id: one list of tool requests per model reply."""
     return _read(directory / "recorded.json", dict[str, list[list[Call]]])
+
+
+def read_extraction_cases(directory: Path) -> list[ExtractionCase]:
+    return _read(directory / "extraction.json", list[ExtractionCase])
 
 
 def read_letters(directory: Path) -> list[Letter]:

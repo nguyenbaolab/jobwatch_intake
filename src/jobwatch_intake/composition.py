@@ -5,12 +5,15 @@ Depends on: application and both adapter packages.
 
 from __future__ import annotations
 
+import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_routes
 from jobwatch_intake.adapters.inbound.eval_cli import RunTools
+from jobwatch_intake.adapters.inbound.frameworks_eval import FrameworkTools
 from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
@@ -84,6 +87,7 @@ from jobwatch_intake.adapters.outbound.replay_model import NoChatLog, ReplayMode
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.audit import MCP_ACTOR
 from jobwatch_intake.application.chat import (
+    CHAT_TOOLS,
     PROFILE_TOOL,
     CancelToolCall,
     ConfirmToolCall,
@@ -480,6 +484,100 @@ def _checked_extraction(job_id: str, reply: str) -> Extraction | None:
         return None
 
 
+CHAT_AGENTS = ("loop", "langgraph")
+
+
+def _graph_agent(run: RunChatTurn, confirm=None, cancel=None):
+    # Imported here: LangGraph is an optional extra.
+    from jobwatch_intake.adapters.outbound.langgraph_chat import LangGraphChatAgent
+
+    return LangGraphChatAgent(run, confirm, cancel)
+
+
+def _graph_chat(model, gateway, log, clock):
+    from jobwatch_intake.adapters.outbound.langgraph_chat import GraphConfirm
+
+    agent = _graph_agent(
+        RunChatTurn(model, gateway, log, clock, CHAT_TOOLS),
+        ConfirmToolCall(gateway, log, clock),
+        CancelToolCall(),
+    )
+    return agent, GraphConfirm(agent)
+
+
+def make_framework_tools() -> FrameworkTools:
+    def with_engine(name: str) -> EvalTools:
+        tools = make_eval_tools()
+        if name == "loop":
+            return tools
+
+        def runner(data_dir: Path) -> RunTrajectoryCase:
+            gateway = McpToolGateway(make_mcp_server(data_dir))
+            log, clock = NoChatLog(), SystemClock()
+            return RunTrajectoryCase(
+                gateway,
+                log,
+                clock,
+                make_turn=lambda model: _graph_chat(model, gateway, log, clock)[0],
+            )
+
+        return replace(
+            tools,
+            make_runner=runner,
+            injection=replace(tools.injection, make_chat=_graph_chat),
+        )
+
+    return FrameworkTools(
+        base=make_eval_tools(), with_engine=with_engine, make_extractor=_replay_extractor
+    )
+
+
+def _completion(text: str) -> dict[str, Any]:
+    return {
+        "id": "fake",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "fake-replies",
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": text},
+            }
+        ],
+    }
+
+
+def _replay_extractor(name: str, replies: Sequence[str], sent: list[bytes]):
+    """Either extractor, over a fake server that gives these replies and keeps each request."""
+    left = list(replies)
+
+    def answer(body: bytes) -> bytes:
+        sent.append(body)
+        return json.dumps(_completion(left.pop(0) if left else "no more replies")).encode("utf-8")
+
+    if name == "hand-written":
+        return LlmJobExtractor(
+            OpenAiCompatibleLlm(post=lambda url, headers, body, timeout: answer(body))
+        )
+    import httpx2
+
+    from jobwatch_intake.adapters.outbound.pydantic_ai_extractor import PydanticAiExtractor
+
+    transport = httpx2.MockTransport(
+        lambda request: httpx2.Response(
+            200,
+            content=answer(request.content),
+            headers={"Content-Type": "application/json"},
+        )
+    )
+    return PydanticAiExtractor(
+        "http://127.0.0.1:1",
+        "fake-replies",
+        http_client=httpx2.AsyncClient(transport=transport),
+    )
+
+
 def make_eval_tools() -> EvalTools:
     """The chat eval calls the real MCP server in this process, over a temporary directory."""
     return EvalTools(
@@ -644,6 +742,7 @@ def add_chat(
     real_llm: bool,
     share_profile: bool,
     checkpoints: PgCheckpointStore | None = None,
+    agent: str = "loop",
 ):
     """/chat calls the tools at this server's own /mcp, like any other MCP client."""
     model = MeteredChatModel(
@@ -660,14 +759,16 @@ def add_chat(
         offers_profile=PROFILE_TOOL in allowed,
         commands=() if real_llm else COMMANDS,
     )
+    run = RunChatTurn(model, gateway, log, clock, allowed)
+    confirm, cancel, forget = ConfirmToolCall(gateway, log, clock), CancelToolCall(), None
+    if agent == "langgraph":
+        from jobwatch_intake.adapters.outbound.langgraph_chat import GraphCancel, GraphConfirm
+
+        graph = _graph_agent(run, confirm, cancel)
+        run, confirm, cancel = graph, GraphConfirm(graph), GraphCancel(graph)
+        forget = graph.forget
     return add_chat_routes(
-        app,
-        sessions,
-        screen,
-        RunChatTurn(model, gateway, log, clock, allowed),
-        ConfirmToolCall(gateway, log, clock),
-        CancelToolCall(),
-        checkpoints,
+        app, sessions, screen, run, confirm, cancel, checkpoints, forget
     )
 
 
@@ -677,6 +778,7 @@ def make_web_app(
     real_llm: bool = False,
     share_profile: bool = False,
     checkpoint: bool = False,
+    agent: str = "loop",
 ):
     """The review screen, the chat, and /mcp in one process, bound to 127.0.0.1:port."""
     server = make_mcp_server(data_dir)
@@ -691,6 +793,7 @@ def make_web_app(
         real_llm=real_llm,
         share_profile=share_profile,
         checkpoints=checkpoints,
+        agent=agent,
     )
     add_data_routes(app, sessions, _data_sources(data_dir, checkpoints), quiet)
     mount_mcp(app, server, port)

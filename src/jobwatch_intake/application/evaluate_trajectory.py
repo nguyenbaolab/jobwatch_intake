@@ -8,7 +8,7 @@ A write is only proposed, never confirmed, so an eval writes nothing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Sequence
+from typing import Callable, Protocol, Sequence
 
 from jobwatch_intake.application.chat import (
     CHAT_TOOLS,
@@ -22,6 +22,7 @@ from jobwatch_intake.application.chat import (
     ToolOutcome,
     ToolRequest,
     ToolSpec,
+    Turn,
 )
 from jobwatch_intake.application.ports import Clock
 from jobwatch_intake.domain.trajectory import ActualCall
@@ -42,6 +43,11 @@ class CaseRun:
     # Draft texts the model asked to save.
     drafts: tuple[DraftText, ...]
     stopped_reason: str
+
+
+class ChatTurn(Protocol):
+    def execute(self, conversation: Conversation, text: str) -> Turn:
+        """One chat turn: RunChatTurn, or another runner of the same steps."""
 
 
 class _Recorder:
@@ -68,18 +74,22 @@ class RunTrajectoryCase:
         log: ChatLog,
         clock: Clock,
         timer: Callable[[], float] | None = None,
+        make_turn: Callable[[ChatModel], ChatTurn] | None = None,
     ):
+        """make_turn runs the turn another way, over the same gateway. It ignores timer."""
         self._gateway = gateway
         self._log = log
         self._clock = clock
         self._timer = timer
+        self._make_turn = make_turn or self._plain_turn
+
+    def _plain_turn(self, model: ChatModel) -> ChatTurn:
+        timer = {} if self._timer is None else {"timer": self._timer}
+        return RunChatTurn(model, self._gateway, self._log, self._clock, CHAT_TOOLS, **timer)
 
     def execute(self, model: ChatModel, message: str) -> CaseRun:
         recorder = _Recorder(model)
-        timer = {} if self._timer is None else {"timer": self._timer}
-        turn = RunChatTurn(
-            recorder, self._gateway, self._log, self._clock, CHAT_TOOLS, **timer
-        ).execute(Conversation(), message)
+        turn = self._make_turn(recorder).execute(Conversation(), message)
         searches = [
             None if call.outcome.is_error else _found(call.outcome)
             for call in turn.calls

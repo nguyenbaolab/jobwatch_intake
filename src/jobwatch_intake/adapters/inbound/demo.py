@@ -100,6 +100,12 @@ def run_demo(
         action="store_true",
         help="keep the chat in the PostgreSQL database of JOBWATCH_CHECKPOINT_*",
     )
+    parser.add_argument(
+        "--agent",
+        choices=("loop", "langgraph"),
+        default="loop",
+        help="what runs the chat turn; langgraph needs the agents extra",
+    )
     args = parser.parse_args(argv)
     if args.host != DEFAULT_HOST:
         print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
@@ -122,7 +128,9 @@ def run_demo(
         return 0
     print(f"Chat: http://127.0.0.1:{args.port}/chat")
     print(f"MCP endpoint: http://127.0.0.1:{args.port}/mcp")
-    extra = {"checkpoint": True} if args.checkpoint else {}
+    extra: dict[str, object] = {"checkpoint": True} if args.checkpoint else {}
+    if args.agent != "loop":
+        extra["agent"] = args.agent
     try:
         app = make_app(
             data_dir, args.port, real_llm=args.real_llm, share_profile=args.share_profile, **extra

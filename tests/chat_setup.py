@@ -90,7 +90,12 @@ def running(app, port: int) -> Iterator[None]:
 
 
 def make_chat_web(
-    data_dir: Path, port: int, model=None, allowed: frozenset[str] = CHAT_TOOLS, checkpoints=None
+    data_dir: Path,
+    port: int,
+    model=None,
+    allowed: frozenset[str] = CHAT_TOOLS,
+    checkpoints=None,
+    agent: str = "loop",
 ):
     """The same wiring as composition.make_web_app, with a model the test chooses."""
     model = model or DemoChatModel()
@@ -101,15 +106,19 @@ def make_chat_web(
     log = JsonChatLog(data_dir / "chat_log.jsonl")
     clock = SystemClock()
     screen = ChatScreen(model.name, PROFILE_TOOL in allowed, COMMANDS)
-    add_chat_routes(
-        app,
-        sessions,
-        screen,
-        RunChatTurn(model, gateway, log, clock, allowed),
-        ConfirmToolCall(gateway, log, clock),
-        CancelToolCall(),
-        checkpoints,
-    )
+    run = RunChatTurn(model, gateway, log, clock, allowed)
+    confirm, cancel, forget = ConfirmToolCall(gateway, log, clock), CancelToolCall(), None
+    if agent == "langgraph":
+        from jobwatch_intake.adapters.outbound.langgraph_chat import (
+            GraphCancel,
+            GraphConfirm,
+            LangGraphChatAgent,
+        )
+
+        graph = LangGraphChatAgent(run, confirm, cancel)
+        run, confirm, cancel = graph, GraphConfirm(graph), GraphCancel(graph)
+        forget = graph.forget
+    add_chat_routes(app, sessions, screen, run, confirm, cancel, checkpoints, forget)
     mount_mcp(app, server, port)
     return app
 

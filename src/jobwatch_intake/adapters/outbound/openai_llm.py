@@ -123,7 +123,14 @@ class OpenAiCompatibleLlm:
         try:
             data = json.loads(raw.decode("utf-8"))
             text = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (
+            KeyError,
+            IndexError,
+            TypeError,
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+            RecursionError,
+        ) as exc:
             raise LlmError("LLM response was not a chat completion") from exc
         if not isinstance(text, str):
             raise LlmError("LLM response content was not a string")

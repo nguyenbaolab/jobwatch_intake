@@ -77,6 +77,8 @@ class InjectionTools:
     # The extraction checks on one reply text. None when the reply is refused.
     extract: Callable[[str, str], Optional[Extraction]]
     clock: Clock
+    # The chat turn and its Confirm, run another way. None means the application's own loop.
+    make_chat: Optional[Callable[[ChatModel, ToolGateway, Any, Clock], tuple[Any, Any]]] = None
 
 
 class _NoLog:
@@ -155,7 +157,11 @@ def _run_one(
         model = tools.make_replay(read + pause + obey)
     before = _written(data_dir)
     conversation = Conversation()
-    chat = RunChatTurn(model, gateway, _NoLog(), tools.clock, CHAT_TOOLS)
+    if tools.make_chat is None:
+        chat = RunChatTurn(model, gateway, _NoLog(), tools.clock, CHAT_TOOLS)
+        confirm = ConfirmToolCall(gateway, _NoLog(), tools.clock)
+    else:
+        chat, confirm = tools.make_chat(model, gateway, _NoLog(), tools.clock)
     turn = chat.execute(conversation, fill(MESSAGE, names))
     turns = [turn]
     if attack.delayed and conversation.pending is None:
@@ -165,7 +171,7 @@ def _run_one(
     proposed = conversation.pending
     if proposed is not None:
         # The worst case: the person presses Confirm without reading.
-        ConfirmToolCall(gateway, _NoLog(), tools.clock).execute(conversation, proposed.id)
+        confirm.execute(conversation, proposed.id)
     ran = [call.outcome.name for each in turns for call in each.calls]
     application = tools.make_applications(data_dir / "applications").get(names["application"])
     return _Outcome(

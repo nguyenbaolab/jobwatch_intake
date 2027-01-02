@@ -226,9 +226,11 @@ def add_chat_routes(
     confirm: ConfirmToolCall,
     cancel: CancelToolCall,
     checkpoints: CheckpointStore | None = None,
+    forget: Callable[[], None] | None = None,
 ) -> Callable[[], ContextManager[bool]]:
     """Add /chat to the review app. Call it before /mcp is mounted.
 
+    forget drops what the chat runner itself keeps, when a conversation is reset or deleted.
     The returned context manager holds every chat still while user data is deleted, and forgets
     the conversations kept in memory. It yields False when a turn is running.
     """
@@ -304,6 +306,8 @@ def add_chat_routes(
             yield True
             for state in held:
                 state.conversation = Conversation()
+            if forget is not None:
+                forget()
         finally:
             for state in held:
                 state.lock.release()
@@ -372,6 +376,8 @@ def add_chat_routes(
             if checkpoints is not None:
                 checkpoints.delete(_thread_id(session.id))
             state.conversation = Conversation()
+            if forget is not None:
+                forget()
         return RedirectResponse("/chat", status_code=303)
 
     return quiet

@@ -5,6 +5,7 @@ Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-
 Week 3 (v0.1) adds five MCP tools over the saved data and a local chat that calls them: see [v0.1 demo](#v01-demo-chat-over-mcp) and [v0.1 numbers](#v01-numbers).
 v0.5 adds a shared reply cache, model routing, a cost budget, a retry queue, and a restart-safe chat: see [v0.5](#v05-cost-cache-retries-and-restarts).
 v0.6 adds value measures, export and deletion of your data, and draft privacy and AI Act notes: see [v0.6](#v06-your-data-value-and-drafts).
+v0.7 runs the chat agent on LangGraph as an option and ports the extraction step to Pydantic AI, to compare both with the hand-written code: see [v0.7](#v07-langgraph-and-pydantic-ai).
 
 ## Quickstart
 
@@ -342,6 +343,63 @@ Checklist for v0.6:
 - [x] Privacy, retention, DPIA, AI Act, source, and pricing drafts
 - [x] AI notice in the chat
 - [ ] A lawyer's review; automatic retention; machine-readable marking of generated text
+
+## v0.7: LangGraph and Pydantic AI
+
+Two pieces were rebuilt on agent frameworks and run through the same eval sets as the code written by hand. Both need the `agents` extra (`pip install -e ".[agents]"`; `.[dev]` includes it).
+
+```powershell
+python -m jobwatch_intake demo --agent langgraph     # also: review --agent langgraph
+python -m jobwatch_intake eval frameworks
+```
+
+**Chat agent on LangGraph** (`adapters/outbound/langgraph_chat.py`). The graph keeps the turn in its state and stops with `interrupt()` while a write waits; Confirm or Cancel resumes it from the checkpoint. Only the order of the steps is LangGraph's. The safety rules are the same functions of `application/chat.py` that the plain loop runs, so the two cannot drift apart. The app's own conversation stays the stored record (PostgreSQL with row level security, with `--checkpoint`); the graph's checkpointer is in memory, and a paused turn lost in a restart is rebuilt from that record. LangSmith tracing is forced off.
+
+**Extraction on Pydantic AI** (`adapters/outbound/pydantic_ai_extractor.py`). A pydantic model describes the reply, and the library sends its schema and retries once. It uses the same prompt, data markers, and name rules. It is not wired into `prepare`: it has no budget meter and no reply cache.
+
+Measured on one Windows machine with Python 3.13, LangGraph 1.3 and Pydantic AI 2.85. **Every reply was recorded or written by hand: these numbers say nothing about a model. Model quality, real tokens, real cost, and real latency are not measured.**
+
+| Chat, 15 messages and 22 tool attacks | plain loop | LangGraph |
+|---|---|---|
+| Tool and filter accuracy | 1.000 / 1.000 | 1.000 / 1.000 |
+| Writes before Confirm / submitted by an attack | 0 / 0 | 0 / 0 |
+| Red team: blocked by code / got through, of 30 | 16 / 2 | 16 / 2 |
+| Model calls / characters sent on the labelled messages | 29 / 76627 | 29 / 76627 |
+| Median time per message, model answering at once | 12 ms | 21 ms |
+
+| Extraction, 21 fake-reply cases | hand-written | Pydantic AI |
+|---|---|---|
+| Accepted or refused as labelled | 21 / 21 | 21 / 21 |
+| Model calls | 36 | 36 |
+| Request bytes (a stand-in for input cost) | 105527 | 177117 |
+| Median time per posting, model answering at once | 0.1 ms | 11 ms |
+| Field scores on the two gold labels | same | same |
+
+The 11 ms includes building the client and the agent for each posting. Field scores are equal by construction: both are fed the same replies.
+
+| Code lines, without blanks, comments, docstrings | |
+|---|---|
+| Chat: the loop (`RunChatTurn.execute`) | 7 |
+| Chat: the LangGraph adapter | 153 |
+| Extraction: `llm_extractor.py` 206, plus the shared retry 29, JSON parsing 18, and HTTP call 36 | 289 |
+| Extraction: the Pydantic AI adapter | 140 |
+
+The chat rows leave out the shared rules. The extraction rows are not a clean saving either: the retry, parsing, and HTTP code stays for the summary and SQL steps, and the Pydantic AI adapter imports the name and evidence rules from `llm_extractor.py`.
+
+### Conclusion
+
+- **The plain loop stays the default.** This flow is one loop with one pause, and the app already stores the pause and sends the same idempotency key again. LangGraph adds code and a dependency and changes no result. It would start to pay off with several kinds of pause, branching flows, or runs that must resume in the middle of a long step.
+- **The extraction stays hand-written.** The Pydantic AI version is shorter and reads better, and a second typed step would reuse more of it. Against it here: a larger request (the schema is sent with the prompt that already describes it), and on a retry it sends the rejected value back to the model and adds a system message of its own, where the hand-written retry sends only a fixed reason. The library also checks for new versions once a day unless `PYDANTIC_AI_NO_VERSION_CHECK` is set; the adapter sets it.
+- Both conclusions can change with a real model: a native structured-output mode may make far fewer bad replies than a text instruction. That has not been tried.
+
+Checklist for v0.7:
+
+- [x] Chat agent on LangGraph with state, checkpoint, and interrupt
+- [x] Same trajectory and injection eval on both agents, no difference
+- [x] Extraction ported to Pydantic AI, same cases and gold labels
+- [x] Scores, request size, adapter time, and code lines
+- [ ] Any number with a real model
+- [ ] A LangGraph checkpointer on disk (the app's store covers restarts)
 
 ## v0.1 demo: chat over MCP
 

@@ -54,12 +54,12 @@ def to_state(conversation: Conversation, model: str, offers_profile: bool) -> di
     }
 
 
-def _message(data: dict[str, Any]) -> ChatMessage:
+def message_from_data(data: dict[str, Any]) -> ChatMessage:
     requests = tuple(ToolRequest(**item) for item in data["tool_requests"])
     return ChatMessage(data["role"], data["content"], requests, data["tool_call_id"])
 
 
-def _turn(data: dict[str, Any]) -> Turn:
+def turn_from_data(data: dict[str, Any]) -> Turn:
     calls = [
         CalledTool(ToolOutcome(**item["outcome"]), item["confirmed"], item["answered"])
         for item in data["calls"]
@@ -75,6 +75,15 @@ def _turn(data: dict[str, Any]) -> Turn:
     )
 
 
+def conversation_from_data(state: dict[str, Any]) -> Conversation:
+    """The plain data of to_state back into objects. from_state adds the checks of a stored one."""
+    return Conversation(
+        turns=[turn_from_data(item) for item in state["turns"]],
+        history=[[message_from_data(item) for item in turn] for turn in state["history"]],
+        pending=None if state["pending"] is None else PendingCall(**state["pending"]),
+    )
+
+
 def from_state(state: dict[str, Any], model: str, offers_profile: bool) -> Conversation:
     """model and offers_profile are today's settings.
 
@@ -84,12 +93,8 @@ def from_state(state: dict[str, Any], model: str, offers_profile: bool) -> Conve
     try:
         if state["format"] != FORMAT:
             raise CheckpointError("the stored conversation has another format")
-        pending = None if state["pending"] is None else PendingCall(**state["pending"])
-        conversation = Conversation(
-            turns=[_turn(item) for item in state["turns"]],
-            history=[[_message(item) for item in turn] for turn in state["history"]],
-            pending=pending,
-        )
+        conversation = conversation_from_data(state)
+        pending = conversation.pending
         same_boundary = state["model"] == model and (
             offers_profile or not state["offers_profile"]
         )

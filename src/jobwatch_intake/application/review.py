@@ -17,7 +17,10 @@ from jobwatch_intake.application.ports import (
     ProfileRepository,
     ReviewRepository,
     TextDraft,
+    UnreadableApplication,
     UnreadableDraft,
+    UnreadableJob,
+    UnreadableProfile,
 )
 from jobwatch_intake.application.review_packet import (
     INTENDED_ACTION,
@@ -33,7 +36,7 @@ from jobwatch_intake.application.tracker import (
 from jobwatch_intake.domain.application import Application, ApplicationStatus
 from jobwatch_intake.domain.job_posting import JobPosting
 from jobwatch_intake.domain.letter import InvalidLetter, compose_letter
-from jobwatch_intake.domain.profile import Profile
+from jobwatch_intake.domain.profile import InvalidProfile, Profile
 
 
 class ReviewNotFound(Exception):
@@ -85,6 +88,24 @@ class ReviewView:
         )
 
 
+# What can be wrong with the files behind one review.
+_BROKEN = (
+    ReviewNotFound,
+    UnreadableApplication,
+    UnreadableJob,
+    UnreadableProfile,
+    InvalidProfile,
+)
+
+
+@dataclass(frozen=True)
+class BrokenReview:
+    """A readable packet whose posting, profile, or application is damaged or missing."""
+
+    application_id: str
+    reason: str
+
+
 @dataclass(frozen=True)
 class OutdatedReview:
     """A stored packet that cannot be shown, with the application status when known."""
@@ -133,15 +154,29 @@ class LoadReview:
         )
 
     def list_all(self) -> tuple[ReviewView, ...]:
+        """Every review that can be shown. list_broken names the others."""
+        return self._load_all()[0]
+
+    def list_broken(self) -> tuple[BrokenReview, ...]:
+        return self._load_all()[1]
+
+    def _load_all(self) -> tuple[tuple[ReviewView, ...], tuple[BrokenReview, ...]]:
         views: list[ReviewView] = []
+        broken: list[BrokenReview] = []
         for packet in self._reviews.list_all():
-            views.append(self.execute(packet.application_id))
-        return tuple(views)
+            try:
+                views.append(self.execute(packet.application_id))
+            except _BROKEN as exc:
+                broken.append(BrokenReview(packet.application_id, str(exc)))
+        return tuple(views), tuple(broken)
 
     def list_outdated(self) -> tuple[OutdatedReview, ...]:
         found: list[OutdatedReview] = []
         for application_id in self._reviews.list_unreadable():
-            application = self._applications.get(application_id)
+            try:
+                application = self._applications.get(application_id)
+            except UnreadableApplication:
+                application = None
             status = "unknown" if application is None else application.status.value
             found.append(OutdatedReview(application_id, status))
         return tuple(found)

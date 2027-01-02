@@ -155,6 +155,7 @@ class OpenAiChatModel:
             TypeError,
             json.JSONDecodeError,
             UnicodeDecodeError,
+            RecursionError,
         ) as exc:
             raise LlmError("LLM response was not a chat completion") from exc
         if not isinstance(calls, list):

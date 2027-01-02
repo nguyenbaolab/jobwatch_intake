@@ -273,6 +273,8 @@ Paths start at `src/jobwatch_intake/`. Package `__init__.py` files are left out.
 | `adapters/inbound/demo.py` | The one-command demo and the local server |
 | `adapters/inbound/review_app.py` | The review screen (127.0.0.1, CSRF, Host check, no framing) |
 | `adapters/inbound/chat_web.py` | The chat screen |
+| `adapters/inbound/frameworks_eval.py` | `eval frameworks`: hand-written code against the framework ports |
+| `adapters/outbound/langgraph_chat.py`, `pydantic_ai_extractor.py` | The LangGraph chat agent; the Pydantic AI extraction port |
 | `adapters/inbound/web_common.py` | Page frame, escaping, session cookie and CSRF token of both screens |
 | `adapters/inbound/mcp_server.py` | The five MCP tools, their limits, and `/mcp` |
 | `adapters/inbound/draft_reader.py`, `dto.py`, `gold_reader.py` | Read drafts and label files |
@@ -341,7 +343,15 @@ Postgres, for example, without editing the domain:
 - `domain/routing.py` holds the rule; `application/routing.py` wraps two summarizers or extractors behind the same ports.
 - `application/usage.py` holds the budget and the ledger port. `MeteredLlm` wraps the pipeline model and `adapters/outbound/metered_chat_model.py` the chat model.
 - `adapters/inbound/task_queue.py` is the only module that imports Celery, and only when a queue command runs.
-- `application/chat_checkpoint.py` turns a conversation into plain data. `adapters/inbound/chat_web.py` stores it around each step; the turn logic in `application/chat.py` is unchanged. `adapters/outbound/pg_checkpoint_store.py` opens one connection per call. LangGraph is not used.
+- `application/chat_checkpoint.py` turns a conversation into plain data. `adapters/inbound/chat_web.py` stores it around each step; the turn logic lives in `application/chat.py`. `adapters/outbound/pg_checkpoint_store.py` opens one connection per call.
+
+## Agent frameworks (v0.7)
+
+- `RunChatTurn` is four steps: `start`, `ask_model`, `run_requests`, `finish`. Its `execute` runs them in a loop. `adapters/outbound/langgraph_chat.py` runs the same steps as graph nodes and adds one `pause` node with `interrupt()`, which calls `ConfirmToolCall` or `CancelToolCall`.
+- The graph state is plain data. One paused turn is one thread; a thread is deleted when it ends, and on reset and data deletion.
+- `interrupt()` is the first statement of `pause`, because LangGraph runs the node again on resume. A confirmed write repeated after a crash carries the same idempotency key.
+- `adapters/outbound/pydantic_ai_extractor.py` is a second `JobExtractor`, used only by `eval frameworks`.
+- `tests/test_architecture.py` lets only these two modules import LangGraph, Pydantic AI, or the `openai` client.
 
 ## Your data and value (v0.6)
 

@@ -2,6 +2,8 @@
 Role: One chat turn over tools. A model asks for tools, the app runs the read-only ones through a
 tool gateway, and holds every write until a person confirms it. The limits are enforced here, and
 the record of which tools ran is made from the gateway's results, never from the model's words.
+The turn is four steps (start, ask_model, run_requests, finish). RunChatTurn.execute runs them in
+a plain loop; another runner may order them itself, and gets the same rules.
 Depends on: the standard library and application.
 """
 
@@ -212,6 +214,34 @@ class NothingWaiting(Exception):
     """The proposal being confirmed or cancelled is not the one waiting now."""
 
 
+@dataclass
+class TurnWork:
+    """One turn in progress. The turn has stopped once turn.stopped_reason is set."""
+
+    turn: Turn
+    messages: list[ChatMessage]
+    started: float
+    offered: dict[str, ToolSpec] = field(default_factory=dict)
+    model_calls: int = 0
+    tool_calls: int = 0
+    # What the last model reply asked for and nothing has run yet.
+    requests: tuple[ToolRequest, ...] = ()
+
+    @property
+    def stopped(self) -> bool:
+        return bool(self.turn.stopped_reason)
+
+    def stop(self, reason: str, notice: str) -> None:
+        self.turn.stopped_reason = reason
+        self.turn.notice = notice
+
+    def skip(self, request: ToolRequest, reason: str) -> None:
+        self.turn.skipped.append(SkippedTool(request.name, dict(request.arguments), reason))
+        self.messages.append(
+            ChatMessage("tool", f"Not run: {reason}.", tool_call_id=request.id)
+        )
+
+
 def _new_id() -> str:
     return uuid.uuid4().hex
 
@@ -298,6 +328,15 @@ class RunChatTurn:
         self._new_id = new_id
 
     def execute(self, conversation: Conversation, text: str) -> Turn:
+        work = self.start(conversation, text)
+        while not work.stopped:
+            self.ask_model(conversation, work)
+            if not work.stopped:
+                self.run_requests(conversation, work)
+        return self.finish(conversation, work)
+
+    def start(self, conversation: Conversation, text: str) -> TurnWork:
+        """Refuse a message that may start no turn, then ask the server which tools it has."""
         text = text.strip()
         if not text:
             raise MessageRefused("The message is empty.")
@@ -309,10 +348,18 @@ class RunChatTurn:
             raise MessageRefused("Confirm or cancel the waiting write first.")
 
         turn = Turn(id=self._new_id(), user_text=text)
-        messages = [ChatMessage("user", text)]
-        started = self._timer()
-        model_calls, tool_calls = self._loop(conversation, turn, messages, started)
+        work = TurnWork(turn, [ChatMessage("user", text)], self._timer())
+        try:
+            listed = self._tools.gateway.list_tools()
+        except ToolGatewayError as exc:
+            work.stop("gateway_error", f"The MCP server could not be reached: {exc}.")
+            return work
+        work.offered = {spec.name: spec for spec in listed if spec.name in self._allowed}
+        return work
 
+    def finish(self, conversation: Conversation, work: TurnWork) -> Turn:
+        """Put the stopped turn into the conversation and log it."""
+        turn, messages = work.turn, work.messages
         if turn.stopped_reason != "answered":
             # History always ends with the assistant, so the next message follows cleanly.
             messages.append(ChatMessage("assistant", f"[{turn.notice}]"))
@@ -324,124 +371,111 @@ class RunChatTurn:
             TurnEvent(
                 at=self._clock.now(),
                 turn_id=turn.id,
-                model_calls=model_calls,
-                tool_calls=tool_calls,
-                seconds=self._timer() - started,
+                model_calls=work.model_calls,
+                tool_calls=work.tool_calls,
+                seconds=self._timer() - work.started,
                 stopped_reason=turn.stopped_reason,
             )
         )
         return turn
 
-    def _loop(
-        self,
-        conversation: Conversation,
-        turn: Turn,
-        messages: list[ChatMessage],
-        started: float,
-    ) -> tuple[int, int]:
-        """Run the turn until it stops. Return how many model calls and tool requests it used."""
+    def _late(self, work: TurnWork) -> bool:
+        return self._timer() - work.started >= self._limits.turn_seconds
+
+    def _too_slow(self) -> str:
+        return f"Turn stopped: it took longer than {self._limits.turn_seconds:g} seconds."
+
+    def ask_model(self, conversation: Conversation, work: TurnWork) -> None:
+        """One model call. It stops the turn, or leaves the tools asked for in work.requests."""
         limits = self._limits
-        model_calls = 0
-        tool_calls = 0
-
-        def stop(reason: str, notice: str) -> tuple[int, int]:
-            turn.stopped_reason = reason
-            turn.notice = notice
-            return model_calls, tool_calls
-
-        def late() -> bool:
-            return self._timer() - started >= limits.turn_seconds
-
-        def skip(request: ToolRequest, reason: str) -> None:
-            turn.skipped.append(SkippedTool(request.name, dict(request.arguments), reason))
-            messages.append(
-                ChatMessage("tool", f"Not run: {reason}.", tool_call_id=request.id)
+        if work.model_calls >= limits.model_calls:
+            work.stop(
+                "model_call_limit",
+                f"Turn stopped: the model was called {limits.model_calls} times.",
             )
-
-        too_slow = f"Turn stopped: it took longer than {limits.turn_seconds:g} seconds."
+            return
+        if self._late(work):
+            work.stop("deadline", self._too_slow())
+            return
+        past = [message for earlier in conversation.history for message in earlier]
+        shown_to_model = tuple(_without_key(spec) for spec in work.offered.values())
+        work.model_calls += 1
         try:
-            listed = self._tools.gateway.list_tools()
-        except ToolGatewayError as exc:
-            return stop("gateway_error", f"The MCP server could not be reached: {exc}.")
-        offered = {spec.name: spec for spec in listed if spec.name in self._allowed}
-        shown_to_model = tuple(_without_key(spec) for spec in offered.values())
+            reply = self._ask(work.turn.id, past + work.messages, shown_to_model)
+        except LlmError as exc:
+            work.stop("model_error", f"The model could not answer: {exc}")
+            return
+        work.turn.reply = reply.text
+        work.messages.append(ChatMessage("assistant", reply.text, reply.tool_requests))
+        work.requests = reply.tool_requests
+        if not work.requests:
+            work.stop("answered", "")
 
-        while True:
-            if model_calls >= limits.model_calls:
-                return stop(
-                    "model_call_limit",
-                    f"Turn stopped: the model was called {limits.model_calls} times.",
+    def run_requests(self, conversation: Conversation, work: TurnWork) -> None:
+        """Run the reads of one batch. A write is held for Confirm and stops the turn."""
+        limits = self._limits
+        turn, requests = work.turn, work.requests
+        work.requests = ()
+
+        # The whole batch is checked before any of it runs.
+        if work.tool_calls + len(requests) > limits.tool_calls:
+            for request in requests:
+                work.skip(request, "over the tool call limit")
+            work.stop(
+                "tool_call_limit",
+                f"Turn stopped: more than {limits.tool_calls} tool calls were asked for. "
+                "None of the last batch ran.",
+            )
+            return
+        work.tool_calls += len(requests)
+
+        for index, request in enumerate(requests):
+            spec = work.offered.get(request.name)
+            if spec is None:
+                work.skip(request, "there is no tool with that name")
+                continue
+            if self._late(work):
+                for rest in requests[index:]:
+                    work.skip(rest, "the turn took too long")
+                work.stop("deadline", self._too_slow())
+                return
+            arguments = {
+                name: value
+                for name, value in request.arguments.items()
+                if name != KEY_PARAMETER
+            }
+            # Fail closed: a server that marks a write as read-only cannot make it run.
+            if spec.name not in READ_TOOLS or spec.read_only is not True:
+                arguments[KEY_PARAMETER] = f"chat-{self._new_id()}"
+                conversation.pending = PendingCall(
+                    id=self._new_id(),
+                    turn_id=turn.id,
+                    tool_call_id=request.id,
+                    name=spec.name,
+                    arguments=arguments,
                 )
-            if late():
-                return stop("deadline", too_slow)
-            past = [message for earlier in conversation.history for message in earlier]
-            model_calls += 1
+                work.messages.append(ChatMessage("tool", _WAITING, tool_call_id=request.id))
+                for rest in requests[index + 1 :]:
+                    work.skip(rest, "a write is waiting for confirmation")
+                work.stop(
+                    "awaiting_confirmation",
+                    "A write is waiting for Confirm. Nothing was written yet.",
+                )
+                return
+            answered = True
             try:
-                reply = self._ask(turn.id, past + messages, shown_to_model)
-            except LlmError as exc:
-                return stop("model_error", f"The model could not answer: {exc}")
-            turn.reply = reply.text
-            messages.append(ChatMessage("assistant", reply.text, reply.tool_requests))
-            requests = reply.tool_requests
-            if not requests:
-                return stop("answered", "")
-
-            # The whole batch is checked before any of it runs.
-            if tool_calls + len(requests) > limits.tool_calls:
-                for request in requests:
-                    skip(request, "over the tool call limit")
-                return stop(
-                    "tool_call_limit",
-                    f"Turn stopped: more than {limits.tool_calls} tool calls were asked for. "
-                    "None of the last batch ran.",
+                outcome = self._tools.call(spec.name, arguments, turn.id, confirmed=False)
+            except ToolGatewayError as exc:
+                answered = False
+                outcome = _no_answer(spec.name, arguments, exc)
+            turn.calls.append(CalledTool(outcome, answered=answered))
+            work.messages.append(
+                ChatMessage(
+                    "tool",
+                    _for_model(outcome, limits.result_chars),
+                    tool_call_id=request.id,
                 )
-            tool_calls += len(requests)
-
-            for index, request in enumerate(requests):
-                spec = offered.get(request.name)
-                if spec is None:
-                    skip(request, "there is no tool with that name")
-                    continue
-                if late():
-                    for rest in requests[index:]:
-                        skip(rest, "the turn took too long")
-                    return stop("deadline", too_slow)
-                arguments = {
-                    name: value
-                    for name, value in request.arguments.items()
-                    if name != KEY_PARAMETER
-                }
-                # Fail closed: a server that marks a write as read-only cannot make it run.
-                if spec.name not in READ_TOOLS or spec.read_only is not True:
-                    arguments[KEY_PARAMETER] = f"chat-{self._new_id()}"
-                    conversation.pending = PendingCall(
-                        id=self._new_id(),
-                        turn_id=turn.id,
-                        tool_call_id=request.id,
-                        name=spec.name,
-                        arguments=arguments,
-                    )
-                    messages.append(ChatMessage("tool", _WAITING, tool_call_id=request.id))
-                    for rest in requests[index + 1 :]:
-                        skip(rest, "a write is waiting for confirmation")
-                    return stop(
-                        "awaiting_confirmation",
-                        "A write is waiting for Confirm. Nothing was written yet.",
-                    )
-                answered = True
-                try:
-                    outcome = self._tools.call(spec.name, arguments, turn.id, confirmed=False)
-                except ToolGatewayError as exc:
-                    answered = False
-                    outcome = _no_answer(spec.name, arguments, exc)
-                turn.calls.append(CalledTool(outcome, answered=answered))
-                messages.append(
-                    ChatMessage(
-                        "tool",
-                        _for_model(outcome, limits.result_chars),
-                        tool_call_id=request.id,
-                    )
-                )
+            )
 
     def _ask(
         self, turn_id: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec]
@@ -470,7 +504,7 @@ class RunChatTurn:
             )
 
 
-def _waiting(conversation: Conversation, proposal_id: str) -> PendingCall:
+def waiting_call(conversation: Conversation, proposal_id: str) -> PendingCall:
     pending = conversation.pending
     if pending is None or pending.id != proposal_id:
         raise NothingWaiting("That proposal is not waiting any more. Nothing new was written.")
@@ -502,7 +536,7 @@ class ConfirmToolCall:
         self._limits = limits
 
     def execute(self, conversation: Conversation, proposal_id: str) -> Turn:
-        pending = _waiting(conversation, proposal_id)
+        pending = waiting_call(conversation, proposal_id)
         turn = conversation.turns[-1]
         # The waiting write may come from a stored conversation, so it is checked again here.
         try:
@@ -572,7 +606,7 @@ def _refuse(conversation: Conversation, turn: Turn, pending: PendingCall, proble
 
 class CancelToolCall:
     def execute(self, conversation: Conversation, proposal_id: str) -> Turn:
-        pending = _waiting(conversation, proposal_id)
+        pending = waiting_call(conversation, proposal_id)
         turn = conversation.turns[-1]
         conversation.pending = None
         turn.notice = (
