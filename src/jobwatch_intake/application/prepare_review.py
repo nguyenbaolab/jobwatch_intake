@@ -33,7 +33,7 @@ from jobwatch_intake.domain.application import ApplicationStatus, InvalidApplica
 from jobwatch_intake.domain.cv_advice import CvSuggestion
 from jobwatch_intake.domain.evidence import verified_evidence
 from jobwatch_intake.domain.fit import score_fit
-from jobwatch_intake.domain.job_posting import JobPosting, Language
+from jobwatch_intake.domain.job_posting import NOT_ENOUGH_FOR_DOCUMENTS, JobPosting, Language
 from jobwatch_intake.domain.profile import Profile
 from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.skill_guard import keep_named_skills
@@ -80,6 +80,8 @@ class PrepareReview:
         job = self._jobs.get(job_id)
         if job is None:
             raise JobNotFound(f"job {job_id} does not exist")
+        if job.summary_only:
+            raise InvalidApplication([("job", NOT_ENOUGH_FOR_DOCUMENTS)])
         existing = self._applications.get_by_job(job.id)
         if existing is not None and existing.status != ApplicationStatus.draft:
             try:

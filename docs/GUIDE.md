@@ -13,7 +13,7 @@ python -m jobwatch_intake eval html
 python -m jobwatch_intake eval retrieval
 ```
 
-**CV.** `import-cv` reads `.pdf`, `.docx`, `.txt`, or `.md` and writes `<data>/profile.json` only when the result passes the profile rules. It expects your name on the first line, `Location: ...` and `Years of experience: N` lines, and the headings Summary, Skills, Languages (`English good, Finnish basic`), Experience, and Education. What it cannot find is reported, not guessed. A CV laid out in columns or tables, or scanned, will not read well; there is no OCR. It has been tried only on PDF and DOCX files that the tests build themselves, **not on a file exported by Word, Google Docs, or another real tool**. `--dry-run` only checks. PDF text comes from `pypdf` (pure Python, BSD); DOCX needs no library.
+**CV.** `import-cv` reads `.pdf`, `.docx`, `.txt`, or `.md` and writes `<data>/profile.json` only when the result passes the profile rules. It expects your name on the first line, `Location: ...` and `Years of experience: N` lines, and the headings Summary, Skills, Languages (`English good, Finnish basic`), Experience, Projects, and Education. What it cannot find is reported, not guessed. A CV laid out in columns or tables, or scanned, will not read well; there is no OCR. It has been tried only on PDF and DOCX files that the tests build themselves, **not on a file exported by Word, Google Docs, or another real tool**. `--dry-run` only checks. PDF text comes from `pypdf` (pure Python, BSD); DOCX needs no library.
 
 **Job pages.** `import-html` reads a page you saved yourself; it opens no link. It uses the page's schema.org `JobPosting` data, then labelled lines and headings, and refuses a page that gives no title, company, or language.
 
@@ -173,6 +173,16 @@ What this does not catch:
 The **Letter** part of a review is a text box holding the current version, with a line above it that says which version it is. Edit it, fill in the contact line (your profile has no email or phone field, so it starts with your location), and press **Download as PDF**.
 
 The PDF is one A4 page: your name and contact line, the date, the company and position, the text exactly as you left it (greeting, body, closing), then "Sincerely," and your name. The type shrinks from 11 to 9 points to fit; a longer letter is refused, as is a character the font cannot draw (for example Chinese). Vietnamese and Finnish letters are covered by the embedded DejaVu Sans. Edits are not saved, the file is not stored by the app, and nothing is sent to anyone. It works with API mode off. A review that is out of date has no export.
+
+## Profile page, CV export, and job alerts on screen
+
+The web app (`review` or `demo`) has two more pages.
+
+**Profile** (`/profile`). View and edit your skills, spoken languages, years, city, and CV sections (experience, projects, and the rest). For each saved posting it lists the skills the profile has and lacks. They come from the review of that posting if there is one, else from the job alert, else from a word search against a fixed list of skill names, which can miss skills. The page says which. Saving a change makes earlier reviews out of date; prepare them again.
+
+**CV for one posting.** On a current review, "Arrange your CV for this posting" shows your CV sections in the order for that posting, plus the skills it asks for that a section mentions. Code adds no skill, number, or sentence, and moves no line from one section to another. Edit the text, then download PDF (up to three A4 pages) or DOCX. Text of your CV outside the profile's sections is not included. The letter can be downloaded as DOCX too; the DOCX uses the fonts of the program that opens it. Downloads are not saved, and nothing is sent or submitted.
+
+**Job alerts** (`/mail`). The mail counters, a "Fetch mail now" button, and the short listings that still need a description, each with a box to paste it. A short listing is not enough to write from: no review, letter, CV, or text draft is made for it until it has a description.
 
 ## Real model
 

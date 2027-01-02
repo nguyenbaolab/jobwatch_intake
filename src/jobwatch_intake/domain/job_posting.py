@@ -14,6 +14,11 @@ from typing import Optional
 
 JOB_ID_PATTERN = re.compile(r"^job-[0-9a-f]{12}$")
 MIN_TEXT_CHARS = 150
+# Why no letter or CV is made from a summary posting.
+NOT_ENOUGH_FOR_DOCUMENTS = (
+    "This posting is only a short listing, which is not enough information to write a letter or a "
+    "CV for it. Paste its description first."
+)
 
 
 class Language(str, Enum):

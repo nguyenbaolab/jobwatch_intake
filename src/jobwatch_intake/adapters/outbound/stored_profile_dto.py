@@ -24,7 +24,7 @@ class CvSectionDTO(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    kind: Literal["summary", "skill", "language", "experience", "education"]
+    kind: Literal["summary", "skill", "language", "experience", "project", "education"]
     title: str
     text: str
 

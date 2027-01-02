@@ -26,6 +26,8 @@ CONTENT_SECURITY_POLICY = (
 )
 # The largest real form is a chat message of 4000 characters, at most 36 kB when encoded.
 MAX_FORM_BYTES = 100_000
+# For a long pasted text. Vietnamese takes up to nine bytes a letter when a form encodes it.
+MAX_LONG_FORM_BYTES = 200_000
 MAX_FORM_FIELDS = 20
 # The shape of secrets.token_urlsafe(24).
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{32}$")
@@ -149,7 +151,7 @@ button:hover{background:#eef2f5;}
 .delete button:hover{background:#8f1c13;}
 form{margin:0.75rem 0;}
 form.inline{display:inline-block;margin:0.25rem 0.75rem 0.25rem 0;}
-textarea,input:not([type=hidden]){font:inherit;color:inherit;background:var(--card);
+textarea,select,input:not([type=hidden]){font:inherit;color:inherit;background:var(--card);
 border:1px solid #8795a4;border-radius:8px;padding:0.6rem 0.75rem;}
 textarea{width:100%;resize:vertical;}
 input:not([type=hidden]){min-height:44px;max-width:100%;}
@@ -182,7 +184,14 @@ table.stack,.stack tbody,.stack tr,.stack td,.stack th{display:block;width:100%;
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;}}
 """
-_NAV = (("/", "Reviews"), ("/chat", "Chat"), ("/usage", "Usage"), ("/data", "Your data"))
+_NAV = (
+    ("/", "Reviews"),
+    ("/profile", "Profile"),
+    ("/mail", "Job alerts"),
+    ("/chat", "Chat"),
+    ("/usage", "Usage"),
+    ("/data", "Your data"),
+)
 
 
 def page(title: str, body: str, current: str = "") -> str:
@@ -261,12 +270,12 @@ class Sessions:
         return secrets.compare_digest(expected, given)
 
 
-async def read_form(request: Request) -> dict[str, str]:
+async def read_form(request: Request, limit: int = MAX_FORM_BYTES) -> dict[str, str]:
     """The fields of a posted form. A body too large for any of the forms is refused unread."""
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_FORM_BYTES:
+        if len(body) > limit:
             raise HTTPException(413, "the form is too large")
     raw = body.decode("utf-8", errors="replace")
     try:

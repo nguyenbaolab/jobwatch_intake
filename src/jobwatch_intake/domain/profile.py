@@ -21,6 +21,7 @@ class SectionKind(str, Enum):
     skill = "skill"
     language = "language"
     experience = "experience"
+    project = "project"
     education = "education"
 
 
@@ -134,7 +135,7 @@ class Profile:
                 errors.append(("sections", "section id is duplicated"))
             seen_ids.add(section.id)
             if not isinstance(section.kind, SectionKind):
-                errors.append((f"sections[{index}].kind", "kind must be summary, skill, language, experience, or education"))
+                errors.append((f"sections[{index}].kind", "kind must be summary, skill, language, experience, project, or education"))
             if not isinstance(section.title, str) or len(section.title) < 2:
                 errors.append((f"sections[{index}].title", "title must be at least 2 characters"))
             if not isinstance(section.text, str) or len(section.text) < 8:

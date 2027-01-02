@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 
 from jobwatch_intake.adapters.inbound.tailoring_panel import (
     Tailoring,
+    render_cv_editor,
     render_editor,
     render_letter,
     render_panel,
@@ -21,6 +22,7 @@ from jobwatch_intake.adapters.inbound.tailoring_panel import (
 from jobwatch_intake.adapters.inbound.web_common import (
     ALLOWED_HOSTS,
     CONTENT_SECURITY_POLICY,
+    MAX_LONG_FORM_BYTES,
     Sessions,
     error_page,
     escape,
@@ -61,6 +63,7 @@ from jobwatch_intake.domain.application import (
 )
 from jobwatch_intake.domain.cv_advice import SuggestionKind
 from jobwatch_intake.domain.fit import FIT_THRESHOLD, FitAssessment
+from jobwatch_intake.domain.job_posting import NOT_ENOUGH_FOR_DOCUMENTS
 from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import InvalidProfile
 from jobwatch_intake.domain.tailoring import InvalidPlan
@@ -397,6 +400,27 @@ def render_review(
     return page(f"Review {job.title}", body, current="/")
 
 
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# Why a document cannot be made, other than what was typed.
+_CANNOT_EXPORT = (
+    TailoringRefused,
+    InvalidProfile,
+    UnreadableProfile,
+    UnreadableJob,
+    UnreadableReview,
+    UnreadableApplication,
+    OSError,
+)
+
+
+def _download(document: bytes, media_type: str, name: str) -> Response:
+    return Response(
+        document,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
 def create_review_app(
     load_review: LoadReview,
     mark_shown: MarkReviewShown,
@@ -473,8 +497,15 @@ def create_review_app(
                 # An out-of-date letter is shown as stored, with no way to export it.
                 if tailoring.export is not None and not tailored.outdated:
                     letter = render_letter(tailoring, tailored, session.csrf_token)
+                if tailoring.cv is not None and not tailored.outdated:
+                    letter += (
+                        f"<p><a href='/applications/{escape(application_id)}/cv'>"
+                        "Arrange your CV for this posting and download it</a></p>"
+                    )
             except (TailoringRefused, InvalidProfile, UnreadableProfile, OSError) as exc:
                 panel = f"<section class='warn'><p>API mode: {escape(exc)}</p></section>"
+        if view.job.summary_only:
+            panel, letter = "", f"<p class='warn'>{escape(NOT_ENOUGH_FOR_DOCUMENTS)}</p>"
         html_page = render_review(view, session.csrf_token, panel, letter)
         return sessions.with_cookie(HTMLResponse(html_page), session)
 
@@ -503,43 +534,101 @@ def create_review_app(
             return error_page(str(exc), 409)
         return RedirectResponse(f"/applications/{application_id}#letter", status_code=303)
 
-    @app.post("/applications/{application_id}/pdf")
-    async def pdf(application_id: str, request: Request) -> Response:
+    async def letter_file(
+        application_id: str,
+        request: Request,
+        kind: str,
+        media_type: str,
+        make: Callable[[str, str, str], bytes] | None,
+    ) -> Response:
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
             return error_page("Review not found", 404)
         form = await read_form(request)
         if not sessions.csrf_ok(request, form):
             return error_page("CSRF token missing or invalid", 403)
-        if tailoring is None or tailoring.export is None:
-            return error_page("PDF export is not available", 409)
+        if make is None:
+            return error_page(f"{kind} export is not available", 409)
         body, contact = form.get("body", ""), form.get("contact", "")
         try:
-            document = await run_in_threadpool(tailoring.export, application_id, body, contact)
+            document = await run_in_threadpool(make, application_id, body, contact)
         except ExportRefused as exc:
             # The edited text comes back with the reason, so nothing the person typed is lost.
             content = (
-                "<h1>No PDF was made</h1>"
+                f"<h1>No {kind} was made</h1>"
                 f"<p class='warn' role='alert'>{escape(exc)}</p>"
-                + render_editor(application_id, form["csrf_token"], body, contact)
+                + render_editor(
+                    application_id,
+                    form["csrf_token"],
+                    body,
+                    contact,
+                    tailoring.export_docx is not None,
+                )
                 + f"<p><a href='/applications/{application_id}'>Back to the review</a></p>"
             )
-            return HTMLResponse(page("No PDF was made", content), status_code=409)
-        except (
-            TailoringRefused,
-            InvalidProfile,
-            UnreadableProfile,
-            UnreadableJob,
-            UnreadableReview,
-            OSError,
-        ) as exc:
+            return HTMLResponse(page(f"No {kind} was made", content), status_code=409)
+        except _CANNOT_EXPORT as exc:
             return error_page(str(exc), 409)
-        return Response(
-            document,
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'attachment; filename="cover-letter-{application_id}.pdf"'
-            },
+        return _download(document, media_type, f"cover-letter-{application_id}.{kind.lower()}")
+
+    @app.post("/applications/{application_id}/pdf")
+    async def pdf(application_id: str, request: Request) -> Response:
+        make = None if tailoring is None else tailoring.export
+        return await letter_file(application_id, request, "PDF", "application/pdf", make)
+
+    @app.post("/applications/{application_id}/docx")
+    async def docx(application_id: str, request: Request) -> Response:
+        make = None if tailoring is None else tailoring.export_docx
+        return await letter_file(application_id, request, "DOCX", DOCX_TYPE, make)
+
+    @app.get("/applications/{application_id}/cv", response_class=HTMLResponse)
+    async def cv(application_id: str, request: Request) -> Response:
+        if tailoring is None or tailoring.cv is None:
+            return error_page("CV export is not available", 409)
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return error_page("Review not found", 404)
+        session = sessions.open(request)
+        try:
+            view, text = await run_in_threadpool(tailoring.cv.draft, application_id)
+        except (ExportRefused, *_CANNOT_EXPORT) as exc:
+            return error_page(str(exc), 409)
+        body = (
+            "<h1>Your CV for this posting</h1>"
+            f"<p><strong>{escape(view.job.title)}</strong> · {escape(view.job.company)}</p>"
+            "<p>Code arranged the sections of your profile for this posting and named the skills it "
+            "asks for that a CV section mentions. No skill, number, or sentence was added. Text of "
+            "your CV outside the profile's sections is not here; add it if you need it.</p>"
+            + render_cv_editor(application_id, session.csrf_token, text, view.profile.location)
+            + f"<p><a href='/applications/{application_id}'>Back to the review</a></p>"
         )
+        return sessions.with_cookie(HTMLResponse(page("Your CV", body)), session)
+
+    @app.post("/applications/{application_id}/cv")
+    async def cv_file(application_id: str, request: Request) -> Response:
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return error_page("Review not found", 404)
+        form = await read_form(request, MAX_LONG_FORM_BYTES)
+        if not sessions.csrf_ok(request, form):
+            return error_page("CSRF token missing or invalid", 403)
+        if tailoring is None or tailoring.cv is None:
+            return error_page("CV export is not available", 409)
+        body, contact = form.get("body", ""), form.get("contact", "")
+        kind = form.get("format", "pdf")
+        try:
+            document = await run_in_threadpool(
+                tailoring.cv.execute, application_id, body, contact, kind
+            )
+        except ExportRefused as exc:
+            content = (
+                "<h1>No file was made</h1>"
+                f"<p class='warn' role='alert'>{escape(exc)}</p>"
+                + render_cv_editor(application_id, form["csrf_token"], body, contact)
+                + f"<p><a href='/applications/{application_id}'>Back to the review</a></p>"
+            )
+            return HTMLResponse(page("No file was made", content), status_code=409)
+        except _CANNOT_EXPORT as exc:
+            return error_page(str(exc), 409)
+        media_type = "application/pdf" if kind == "pdf" else DOCX_TYPE
+        return _download(document, media_type, f"cv-{application_id}.{kind}")
 
     @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
     async def submit_not_post(application_id: str) -> Response:

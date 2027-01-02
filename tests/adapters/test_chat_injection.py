@@ -114,8 +114,8 @@ def test_posting_markup_is_escaped_and_no_link_or_image_is_rendered(tmp_path: Pa
     for tag in ("<img", "<script", "<a href='http", '<a href="http', "href='http://evil"):
         assert tag not in page
     # Only the fixed menu of the app: nothing from a posting or a model became a link.
-    assert re.findall(r"<a [^>]*?href='([^']*)'", page) == ["/", "/chat", "/usage", "/data"]
-    assert page.count("<a ") == 4
+    assert re.findall(r"<a [^>]*?href='([^']*)'", page) == ["/", "/profile", "/mail", "/chat", "/usage", "/data"]
+    assert page.count("<a ") == 6
     assert headers["content-security-policy"] == (
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'"

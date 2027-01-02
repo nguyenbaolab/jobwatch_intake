@@ -17,7 +17,11 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 from fpdf import FPDF
 
+from jobwatch_intake.application.export_cv import CvDocument
 from jobwatch_intake.application.export_letter import ExportRefused, LetterDocument
+from jobwatch_intake.domain.cv_document import HEADING
+
+MAX_CV_PAGES = 3
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR = FONT_DIR / "DejaVuSans.ttf"
@@ -67,30 +71,70 @@ def _lay_out(blocks: list[Block], size: float, title: str) -> FPDF:
     return pdf
 
 
+def render_pages(blocks: list[Block], title: str, max_pages: int) -> bytes:
+    """The largest type that keeps the text within max_pages. Every failure is ExportRefused."""
+    try:
+        blocks = [
+            Block(_printable(b.text), b.bold, b.space_after) for b in blocks if b.text.strip()
+        ]
+        missing = _missing("".join(block.text for block in blocks))
+        if missing:
+            raise ExportRefused(
+                f"the PDF font cannot draw these characters: {' '.join(missing[:10])}"
+            )
+        for size in SIZES:
+            pdf = _lay_out(blocks, size, _printable(title))
+            if pdf.pages_count <= max_pages:
+                return bytes(pdf.output())
+    except ExportRefused:
+        raise
+    # fpdf2 and fontTools raise many unrelated types. Only the type is named: the rest may quote
+    # the CV.
+    except Exception as exc:
+        raise ExportRefused(f"the PDF could not be made ({type(exc).__name__})") from exc
+    limit = "one A4 page" if max_pages == 1 else f"{max_pages} A4 pages"
+    raise ExportRefused(f"the text does not fit on {limit}; shorten it")
+
+
 def render_one_page(blocks: list[Block], title: str) -> bytes:
-    blocks = [Block(_printable(b.text), b.bold, b.space_after) for b in blocks if b.text.strip()]
-    missing = _missing("".join(block.text for block in blocks))
-    if missing:
-        raise ExportRefused(f"the PDF font cannot draw these characters: {' '.join(missing[:10])}")
-    for size in SIZES:
-        pdf = _lay_out(blocks, size, _printable(title))
-        if pdf.pages_count == 1:
-            return bytes(pdf.output())
-    raise ExportRefused("the text does not fit on one A4 page; shorten it")
+    return render_pages(blocks, title, 1)
+
+
+def letter_blocks(document: LetterDocument) -> list[Block]:
+    paragraphs = [part for part in document.body.split("\n\n") if part.strip()]
+    return [
+        Block(document.name, bold=True),
+        Block(document.contact),
+        Block(document.date, space_after=1),
+        Block(document.company),
+        Block(document.position, space_after=1),
+        *(Block(part.strip("\n"), space_after=0.6) for part in paragraphs),
+        Block(document.sign_off, space_after=0.2),
+        Block(document.name),
+    ]
+
+
+def cv_blocks(document: CvDocument) -> list[Block]:
+    blocks = [Block(document.name, bold=True), Block(document.contact, space_after=1)]
+    for paragraph in document.body.split("\n\n"):
+        lines: list[str] = []
+        for line in paragraph.strip("\n").split("\n"):
+            if line.startswith(HEADING):
+                blocks.append(Block("\n".join(lines)))
+                blocks.append(Block(line[len(HEADING) :], bold=True, space_after=0.2))
+                lines = []
+            else:
+                lines.append(line)
+        blocks.append(Block("\n".join(lines), space_after=0.8))
+    return blocks
 
 
 class PdfLetterRenderer:
     def render(self, document: LetterDocument) -> bytes:
-        paragraphs = [part for part in document.body.split("\n\n") if part.strip()]
-        blocks = [
-            Block(document.name, bold=True),
-            Block(document.contact),
-            Block(document.date, space_after=1),
-            Block(document.company),
-            Block(document.position, space_after=1),
-            *(Block(part.strip("\n"), space_after=0.6) for part in paragraphs),
-            Block(document.sign_off, space_after=0.2),
-            Block(document.name),
-        ]
         # The space under the header belongs to the date even when there is no contact line.
-        return render_one_page(blocks, f"Cover letter - {document.name}")
+        return render_one_page(letter_blocks(document), f"Cover letter - {document.name}")
+
+
+class PdfCvRenderer:
+    def render(self, document: CvDocument) -> bytes:
+        return render_pages(cv_blocks(document), f"CV - {document.name}", MAX_CV_PAGES)

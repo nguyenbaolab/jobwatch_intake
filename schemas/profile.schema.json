@@ -39,7 +39,7 @@
         "required": ["id", "kind", "title", "text"],
         "properties": {
           "id": {"type": "string"},
-          "kind": {"enum": ["summary", "skill", "language", "experience", "education"]},
+          "kind": {"enum": ["summary", "skill", "language", "experience", "project", "education"]},
           "title": {"type": "string"},
           "text": {"type": "string"}
         }

@@ -174,6 +174,32 @@ def unsupported_skills(
     return tuple(found.values())
 
 
+def _canonical(skill: str) -> str:
+    """One name for the ways SKILL_NAMES knows a skill is written; else the skill in lower case."""
+    text = " ".join(skill.split())
+    for name, pattern in SKILL_NAMES:
+        if pattern.fullmatch(text):
+            return name
+    return text.lower()
+
+
+def named_skills(text: str) -> tuple[str, ...]:
+    """Skills of SKILL_NAMES that the text mentions. Any other skill is not seen."""
+    text = readable(text)
+    return tuple(name for name, pattern in SKILL_NAMES if pattern.search(text))
+
+
+def match_skills(
+    wanted: Sequence[str], profile_skills: Sequence[str]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The wanted skills the profile lists, and the ones it does not, each once."""
+    have = {_canonical(skill) for skill in profile_skills}
+    unique = {_canonical(skill): skill.strip() for skill in wanted if skill.strip()}
+    matched = tuple(written for key, written in unique.items() if key in have)
+    missing = tuple(written for key, written in unique.items() if key not in have)
+    return matched, missing
+
+
 def _named_in(skill: str, posting: str, inflected: bool) -> bool:
     if _ABOUT_A_PERSON.search(skill):
         return False
