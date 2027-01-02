@@ -18,12 +18,13 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, ContextManager, Iterator, Sequence
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from jobwatch_intake.adapters.inbound.web_common import (
     CONTENT_SECURITY_POLICY,
     Session,
     Sessions,
+    error_page,
     escape,
     page,
     read_form,
@@ -103,9 +104,9 @@ def _skipped(skipped: SkippedTool) -> str:
     )
 
 
-def _turn(turn: Turn) -> str:
+def _turn(turn: Turn, latest: bool = False) -> str:
     calls = (
-        f"<ol>{''.join(_called(call) for call in turn.calls)}</ol>"
+        f"<ol class='calls'>{''.join(_called(call) for call in turn.calls)}</ol>"
         if turn.calls
         else "<p>No tool was called.</p>"
     )
@@ -123,9 +124,10 @@ def _turn(turn: Turn) -> str:
         else ""
     )
     notice = f"<p class='warn'>{escape(turn.notice)}</p>" if turn.notice else ""
+    anchor = " id='end'" if latest else ""
     return (
-        "<section class='turn'>"
-        f"<p><strong>You</strong></p><pre>{escape(turn.user_text)}</pre>"
+        f"<section class='turn'{anchor}>"
+        f"<p><strong>You</strong></p><pre class='said'>{escape(turn.user_text)}</pre>"
         "<h3>Tools called</h3>"
         "<p class='muted'>Listed by the app from what the MCP server returned, or that it gave "
         "no answer. Not by the model.</p>"
@@ -133,14 +135,16 @@ def _turn(turn: Turn) -> str:
     )
 
 
-def _button_form(action: str, label: str, token: str, proposal_id: str = "") -> str:
+def _button_form(
+    action: str, label: str, token: str, proposal_id: str = "", style: str = ""
+) -> str:
     proposal = (
         f"<input type='hidden' name='proposal_id' value='{escape(proposal_id)}'>"
         if proposal_id
         else ""
     )
     return (
-        f"<form class='inline' method='post' action='{action}'>"
+        f"<form class='{('inline ' + style).strip()}' method='post' action='{action}'>"
         f"<input type='hidden' name='csrf_token' value='{escape(token)}'>{proposal}"
         f"<button type='submit'>{label}</button></form>"
     )
@@ -167,8 +171,8 @@ def _pending(pending: PendingCall, token: str) -> str:
         f"<p>The model asks to call <strong>{escape(pending.name)}</strong>. It has not run. "
         "Read every value: the model chose them, except the idempotency key, which the app made.</p>"
         f"{attempted}"
-        f"<table>{rows}</table>"
-        f"{_button_form('/chat/confirm', 'Confirm', token, pending.id)}"
+        f"<table class='kv stack'>{rows}</table>"
+        f"{_button_form('/chat/confirm', 'Confirm', token, pending.id, 'primary')}"
         f"{_button_form('/chat/cancel', 'Cancel', token, pending.id)}"
         "</section>"
     )
@@ -190,7 +194,7 @@ def render_chat(
     commands = ""
     if screen.commands:
         items = "".join(f"<li><code>{escape(command)}</code></li>" for command in screen.commands)
-        commands = f"<p>The fake model knows these commands:</p><ul>{items}</ul>"
+        commands = f"<p>The fake model knows these commands:</p><ul class='commands'>{items}</ul>"
     withheld = (
         ""
         if screen.offers_profile
@@ -198,24 +202,29 @@ def render_chat(
     )
     flash = f"<p class='warn'>{escape(message)}</p>" if message else ""
     pending = "" if conversation.pending is None else _pending(conversation.pending, token)
+    count = len(conversation.turns)
+    turns = "".join(
+        _turn(turn, latest=index == count - 1) for index, turn in enumerate(conversation.turns)
+    )
+    # A post lands on the newest turn, so its results and any Confirm box are in view.
+    anchor = "" if count else " id='end'"
     body = (
         "<h1>Jobwatch chat</h1>"
-        "<p><a href='/'>Review list</a></p>"
         f"<p class='warn'><strong>{escape(_notice(screen))}</strong></p>"
         f"<p class='muted'>Model: {escape(screen.model_name)}. Every tool is called over MCP. "
         "A read runs at once; a write waits for your Confirm. Nothing is sent to an employer, and "
         "no tool can mark an application as submitted.</p>"
         f"{commands}{withheld}"
-        f"{''.join(_turn(turn) for turn in conversation.turns)}"
+        f"{turns}"
         f"{flash}{pending}"
-        "<h2 id='end'>Message</h2>"
-        "<form method='post' action='/chat'>"
+        f"<section class='composer'><h2{anchor}>Message</h2>"
+        "<form class='primary' method='post' action='/chat'>"
         f"<input type='hidden' name='csrf_token' value='{escape(token)}'>"
         "<p><textarea name='message' rows='3' aria-label='Message'></textarea></p>"
-        "<button type='submit'>Send</button></form>"
+        "<button type='submit'>Send</button></form></section>"
         f"<p>{_button_form('/chat/reset', 'Start over', token)}</p>"
     )
-    return page("Jobwatch chat", body)
+    return page("Jobwatch chat", body, current="/chat")
 
 
 def add_chat_routes(
@@ -272,7 +281,7 @@ def add_chat_routes(
 
     @app.exception_handler(CheckpointError)
     def _unavailable(request: Request, exc: CheckpointError) -> Response:
-        return PlainTextResponse(f"The chat cannot be opened: {exc}. Nothing was changed.", 503)
+        return error_page(f"The chat cannot be opened: {exc}. Nothing was changed.", 503)
 
     def _show(session: Session, state: _State, message: str = "", status: int = 200) -> Response:
         response = HTMLResponse(
@@ -284,7 +293,7 @@ def add_chat_routes(
     def _refused(request: Request, form: dict[str, str]) -> Response | None:
         if sessions.csrf_ok(request, form):
             return None
-        return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+        return error_page("CSRF token missing or invalid", 403)
 
     @app.get("/chat", response_class=HTMLResponse)
     def show(request: Request) -> Response:
@@ -313,7 +322,7 @@ def add_chat_routes(
                 state.lock.release()
 
     def _not_post() -> Response:
-        return PlainTextResponse("this action takes a POST from the chat page", status_code=405)
+        return error_page("this action takes a POST from the chat page", 405)
 
     # Without these a GET would fall through to the MCP app mounted at the root.
     for path in ("/chat/confirm", "/chat/cancel", "/chat/reset"):
