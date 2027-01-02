@@ -1,5 +1,5 @@
 """Layer: adapters.outbound.
-Role: Write each tailoring record (ids and skill names, no CV text) to one JSON file.
+Role: Write each tailoring record (ids, skill names, and the model's paragraphs) to one JSON file.
 Depends on: the standard library, application, and domain.
 """
 
@@ -11,6 +11,7 @@ from pathlib import Path
 from jobwatch_intake.adapters.outbound.atomic_json import read_json, write_json
 from jobwatch_intake.application.tailor import TailoringRecord, UnreadableTailoring
 from jobwatch_intake.domain.application import APPLICATION_ID_PATTERN
+from jobwatch_intake.domain.letter_prose import Sentence
 from jobwatch_intake.domain.tailoring import TailorPlan
 
 FORMAT = 1
@@ -21,6 +22,15 @@ def _strings(value: object) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise ValueError("expected a list of strings")
     return tuple(value)
+
+
+def _paragraphs(value: object) -> tuple[tuple[Sentence, ...], ...]:
+    if not isinstance(value, list) or not all(isinstance(item, list) for item in value):
+        raise ValueError("expected a list of paragraphs")
+    return tuple(
+        tuple(Sentence(str(item["text"]), _strings(item["lines"])) for item in paragraph)
+        for paragraph in value
+    )
 
 
 class JsonTailoringRepository:
@@ -43,7 +53,11 @@ class JsonTailoringRepository:
             return TailoringRecord(
                 application_id=application_id,
                 job_id=str(data["job_id"]),
-                plan=TailorPlan(**{name: _strings(data["plan"][name]) for name in _PLAN_FIELDS}),
+                plan=TailorPlan(
+                    **{name: _strings(data["plan"][name]) for name in _PLAN_FIELDS},
+                    # Records made before Claude wrote paragraphs have none.
+                    paragraphs=_paragraphs(data["plan"].get("paragraphs", [])),
+                ),
                 model=str(data["model"]),
                 created_at=datetime.fromisoformat(data["created_at"]),
                 job_fingerprint=str(data["job_fingerprint"]),
@@ -59,7 +73,13 @@ class JsonTailoringRepository:
                 "format": FORMAT,
                 "application_id": record.application_id,
                 "job_id": record.job_id,
-                "plan": {name: list(getattr(record.plan, name)) for name in _PLAN_FIELDS},
+                "plan": {
+                    **{name: list(getattr(record.plan, name)) for name in _PLAN_FIELDS},
+                    "paragraphs": [
+                        [{"text": item.text, "lines": list(item.lines)} for item in paragraph]
+                        for paragraph in record.plan.paragraphs
+                    ],
+                },
                 "model": record.model,
                 "created_at": record.created_at.isoformat(),
                 "job_fingerprint": record.job_fingerprint,

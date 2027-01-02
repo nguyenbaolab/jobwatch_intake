@@ -2,7 +2,7 @@
 
 A local job-application assistant, built as a portfolio project (version 0.7). It reads a job posting, extracts the requirements, scores the fit, assembles a cover-letter draft from your CV, and shows everything on a review screen. A chat calls the same data through MCP tools. The system never submits an application, never sends a letter, and never opens an employer page.
 
-A local language model reads the posting. Code writes the score, the letter, and the CV suggestions. An optional, paid API mode (off by default) lets Claude Haiku 5.5 choose which lines of your CV to use; it writes no text of its own. The demo uses a scripted fake model, and **no real model has been measured**.
+A local language model reads the posting. Code writes the score, the letter, and the CV suggestions. An optional, paid API mode (off by default) lets Claude Haiku 5.5 write the letter's paragraphs from the job description and your CV; code rejects them if they use words or numbers the CV lines they cite do not have. The demo uses a scripted fake model, and **no real model has been measured**.
 
 ## Architecture
 
@@ -26,7 +26,8 @@ The demo prepares a review of a fictional posting for a fictional person and ser
 ## What it does
 
 - **Pipeline:** summary, requirement extraction, fit score with quotes from the posting, letter draft, CV suggestions.
-- **Optional API mode:** Claude picks and orders CV lines for one posting, code copies them word for word, under a monthly cost cap. It [sends your CV sections to Anthropic](docs/GUIDE.md#api-mode-optional-paid).
+- **Optional API mode:** Claude writes the letter for one posting, code checks it against your CV and falls back to copied CV lines, under a monthly cost cap. It [sends the job description and your CV sections to Anthropic](docs/GUIDE.md#api-mode-optional-paid).
+- **Letter editor and PDF:** edit the letter on the review page and [download it as a one-page A4 PDF](docs/GUIDE.md#edit-the-letter-and-download-a-pdf).
 - **Human in the loop:** only the **Mark as submitted** button sets `submitted`. Every write the chat proposes waits for **Confirm**.
 - **Input:** a CV (PDF, DOCX, text), saved job pages, job-alert email (IMAP, read-only).
 - **Search and questions:** full-text, word-hash vector, and fused search; text-to-SQL behind a read-only database role and a code check.
@@ -93,4 +94,4 @@ I designed the architecture, validation rules and label format. Implementation w
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The bundled DejaVu Sans font has [its own licence](src/jobwatch_intake/adapters/outbound/fonts/LICENSE-DejaVu.txt).

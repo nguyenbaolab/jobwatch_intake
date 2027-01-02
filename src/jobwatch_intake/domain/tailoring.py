@@ -1,11 +1,12 @@
 """Layer: domain.
-Role: Build a tailored letter and CV advice from a plan that only points at things the CV already says.
-Depends on: the standard library, domain.job_posting, domain.letter, domain.profile, and domain.scoring.
+Role: Build a tailored letter and CV advice from a plan a model made.
+Depends on: the standard library, domain.job_posting, domain.letter, domain.letter_prose,
+domain.profile, and domain.scoring.
 
-A plan (made by a model) holds ids and skill names, never text of its own. Code looks every id up in
-the CV and copies the CV's words, so a plan cannot add a skill, a number, or a claim. A plan that
-points at anything else is refused as a whole. What a plan can still do is leave context out, which
-is why the CV is only cut between whole sentences or list items, and why the person reads the result.
+A plan holds ids and skill names, and may hold letter paragraphs. Code looks every id up in the CV,
+and a plan that points at anything else is refused as a whole. The paragraphs are used only when they
+pass domain.letter_prose; otherwise the letter is the chosen CV lines, copied word for word. Either
+way the CV is only cut between whole sentences or list items, and the person reads the result.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from jobwatch_intake.domain.letter import (
     declared_wanted_skills,
     skills_as_written,
 )
+from jobwatch_intake.domain.letter_prose import Evidence, Sentence, check_prose, clean
 from jobwatch_intake.domain.profile import CvSection, Profile
 from jobwatch_intake.domain.scoring import Extraction
 
@@ -56,12 +58,13 @@ class CvUnit:
 
 @dataclass(frozen=True)
 class TailorPlan:
-    """Only references: unit ids, section ids, and skill names from the profile."""
+    """References (unit ids, section ids, skill names) and the paragraphs, if the model wrote any."""
 
     letter_units: tuple[str, ...]
     skills: tuple[str, ...]
     section_order: tuple[str, ...]
     lead_units: tuple[str, ...]
+    paragraphs: tuple[tuple[Sentence, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,10 @@ class Tailored:
     # Lines of the CV worth putting first for this posting.
     lead_units: tuple[CvUnit, ...]
     skills: tuple[str, ...]
+    # True when the letter is the model's paragraphs, False when it is copied CV lines.
+    written: bool = False
+    # Why the paragraphs were not used.
+    rejected: tuple[str, ...] = ()
 
 
 def _blocks(text: str) -> list[str]:
@@ -175,8 +182,35 @@ def build_tailored(
     extra = untraceable_lines(body, job, profile)
     if extra:
         raise InvalidPlan("the built letter holds a line the CV does not support")
+    evidence = {
+        unit.id: Evidence(unit.text, sections[unit.section_id].title) for unit in units.values()
+    }
+    rejected = check_prose(plan.paragraphs, evidence, profile)
+    if not rejected:
+        written_paragraphs = [
+            " ".join(clean(sentence.text) for sentence in paragraph)
+            for paragraph in plan.paragraphs
+            if paragraph
+        ]
+        body = "\n\n".join(
+            [
+                GREETING,
+                INTRO.format(title=_one_line(job.title), company=_one_line(job.company)),
+                *written_paragraphs,
+                CLOSING,
+            ]
+        )
+        cited = {
+            units[line].section_id
+            for paragraph in plan.paragraphs
+            for sentence in paragraph
+            for line in sentence.lines
+        }
+        used = [section_id for section_id in order if section_id in cited]
     return Tailored(
         letter=CoverLetter(job_id=job.id, body=body, section_ids=tuple(used)),
+        written=not rejected,
+        rejected=rejected,
         section_order=order,
         lead_units=tuple(units[item] for item in lead[:MAX_LEAD_UNITS]),
         skills=skills,

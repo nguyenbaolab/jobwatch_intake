@@ -20,7 +20,7 @@ from jobwatch_intake.domain.profile import Profile
 
 _TOKEN = re.compile(r"[^\W_]+(?:\+\+|#)?")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
-_NUMBER_WORDS = {
+NUMBER_WORDS = {
     word: str(value)
     for value, word in enumerate(
         "two three four five six seven eight nine ten eleven twelve".split(), start=2
@@ -58,10 +58,10 @@ def _stem(word: str) -> str:
 
 
 def _tokens(text: str) -> list[str]:
-    return [_NUMBER_WORDS.get(word, word) for word in _TOKEN.findall(text.casefold())]
+    return [NUMBER_WORDS.get(word, word) for word in _TOKEN.findall(text.casefold())]
 
 
-def _vocabulary(*texts: str) -> set[str]:
+def vocabulary(*texts: str) -> set[str]:
     return {_stem(word) for text in texts for word in _tokens(text)}
 
 
@@ -96,8 +96,8 @@ def split_sentences(text: str) -> tuple[str, ...]:
     return tuple(part.strip(" \t\r-*•") for part in _SENTENCE_END.split(text) if part.strip(" \t\r-*•"))
 
 
-def _years_overclaimed(sentence: str, profile: Profile) -> list[str]:
-    spelled = " ".join(_NUMBER_WORDS.get(word, word) for word in sentence.casefold().split())
+def years_overclaimed(sentence: str, profile: Profile) -> list[str]:
+    spelled = " ".join(NUMBER_WORDS.get(word, word) for word in sentence.casefold().split())
     return [
         f"{found} years"
         for found in _YEARS.findall(spelled)
@@ -105,7 +105,7 @@ def _years_overclaimed(sentence: str, profile: Profile) -> list[str]:
     ]
 
 
-def _levels_overclaimed(sentence: str, profile: Profile) -> list[str]:
+def levels_overclaimed(sentence: str, profile: Profile) -> list[str]:
     lowered = sentence.casefold()
     found: list[str] = []
     for language in profile.languages:
@@ -131,13 +131,13 @@ def check_sentence(sentence: str, profile: Profile, job: JobPosting | None) -> S
         return None
     allowed = set(_NEUTRAL_WORDS)
     if job is not None and _APPLYING.intersection(words):
-        allowed |= _vocabulary(job.title, job.company)
+        allowed |= vocabulary(job.title, job.company)
     content = [word for word in words if _stem(word) not in allowed]
-    levels = _levels_overclaimed(sentence, profile)
-    years = _years_overclaimed(sentence, profile)
+    levels = levels_overclaimed(sentence, profile)
+    years = years_overclaimed(sentence, profile)
     if not content and not levels and not years:
         return None
-    known = _vocabulary(
+    known = vocabulary(
         profile.cv_text,
         profile.display_name,
         profile.location,

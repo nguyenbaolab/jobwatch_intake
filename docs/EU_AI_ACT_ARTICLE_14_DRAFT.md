@@ -49,7 +49,7 @@ The review screen is a local page bound to 127.0.0.1. It shows:
 - which of the summary or the CV suggestions is missing, when that step failed
 - a warning that the review is out of date, when the posting or the CV and profile changed after it was prepared
 
-A language model writes the summary and extracts the requirements. It writes no sentence of the letter or of the CV suggestions: code writes those. In the optional API mode a second model chooses CV lines by id, which code copies; the screen says which model chose. The CV suggestions and score reasons quote skill names, and the reasons a city, that the model extracted from the posting; the extractor limits how long such a name can be. The application stays `draft` until a person presses **Mark as submitted**. That button only records a status. The system does not send a letter and does not open an employer page.
+A language model writes the summary and extracts the requirements. It writes no sentence of the letter or of the CV suggestions. In the optional API mode a second model writes the letter's paragraphs, which code checks against the CV lines each sentence cites, or chooses CV lines that code copies when the check fails; the screen says which version is shown, and the person can edit it. The CV suggestions and score reasons quote skill names, and the reasons a city, that the model extracted from the posting; the extractor limits how long such a name can be. The application stays `draft` until a person presses **Mark as submitted**. That button only records a status. The system does not send a letter and does not open an employer page.
 
 ## Mapping draft (not a compliance finding)
 

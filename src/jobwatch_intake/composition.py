@@ -42,6 +42,7 @@ from jobwatch_intake.adapters.outbound.json_reply_cache import JsonReplyCache
 from jobwatch_intake.adapters.outbound.json_usage_ledger import JsonUsageLedger
 from jobwatch_intake.adapters.outbound.claude_tailor import PRICES as API_PRICES, ClaudeTailor
 from jobwatch_intake.adapters.outbound.json_tailoring_repository import JsonTailoringRepository
+from jobwatch_intake.adapters.outbound.pdf_document import PdfLetterRenderer
 from jobwatch_intake.adapters.outbound.local_user_data import LocalFiles, OwnUsageRows
 from jobwatch_intake.adapters.outbound.metered_chat_model import MeteredChatModel
 from jobwatch_intake.adapters.outbound.pg_checkpoint_store import (
@@ -130,6 +131,7 @@ from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
+from jobwatch_intake.application.export_letter import ExportLetter
 from jobwatch_intake.application.tailor import LoadTailored, TailorDocuments
 from jobwatch_intake.application.text_to_sql import QueryFailed
 from jobwatch_intake.application.tracker import ApproveSubmit, UpdateApplication
@@ -211,14 +213,16 @@ def make_tailoring(data_dir: Path) -> Tailoring:
     profiles = JsonProfileRepository(data_dir / "profile.json")
     records = JsonTailoringRepository(data_dir / "tailored")
     load = LoadTailored(reviews, jobs, profiles, records).execute
+    export = ExportLetter(load, PdfLetterRenderer(), SystemClock()).execute
     mode = _env("JOBWATCH_API_MODE").lower()
     if mode in ("", "off"):
-        return Tailoring(load, None)
+        return Tailoring(load, None, export=export)
     if mode != "on":
         raise ValueError("JOBWATCH_API_MODE must be on or off")
     key = _env("JOBWATCH_ANTHROPIC_API_KEY")
     if not key:
-        return Tailoring(load, None, "API mode is on, but JOBWATCH_ANTHROPIC_API_KEY is not set.")
+        reason = "API mode is on, but JOBWATCH_ANTHROPIC_API_KEY is not set."
+        return Tailoring(load, None, reason, export=export)
     cap = _amount("JOBWATCH_API_MONTHLY_BUDGET_USD")
     budget = ApiBudget(
         JsonUsageLedger(_shared_dir(data_dir) / "usage.jsonl"),
@@ -230,7 +234,8 @@ def make_tailoring(data_dir: Path) -> Tailoring:
     try:
         tailor = ClaudeTailor(key, budget)
     except ImportError:
-        return Tailoring(load, None, 'API mode needs the extra: pip install -e ".[api]".')
+        reason = 'API mode needs the extra: pip install -e ".[api]".'
+        return Tailoring(load, None, reason, export=export)
     run = TailorDocuments(
         reviews,
         jobs,
@@ -247,7 +252,7 @@ def make_tailoring(data_dir: Path) -> Tailoring:
         except OSError:
             return "API spend cannot be read, so no call will be made."
 
-    return Tailoring(load, run, "", spend)
+    return Tailoring(load, run, "", spend, export)
 
 
 def make_measure_value(data_dir: Path) -> MeasureValue:

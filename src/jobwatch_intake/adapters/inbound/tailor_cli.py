@@ -28,7 +28,7 @@ def _print(text: str) -> None:
 def run_tailor(argv: list[str], *, make_tailoring: Callable[[Path], Tailoring]) -> int:
     parser = argparse.ArgumentParser(
         prog="tailor",
-        description="With API mode on, let Claude choose CV lines for one application. " + DISCLOSURE,
+        description="With API mode on, let Claude write the letter for one application. " + DISCLOSURE,
     )
     parser.add_argument("application_id", help="app-xxxxxxxxxxxx, shown by prepare")
     parser.add_argument("--data", type=Path, required=True)
@@ -56,6 +56,13 @@ def run_tailor(argv: list[str], *, make_tailoring: Callable[[Path], Tailoring]) 
         print(f"Nothing was made: {exc}", file=sys.stderr)
         return 1
     order, leads = describe(view)
+    if view.written:
+        _print("\nVersion: written by Claude. Check every sentence.")
+    else:
+        _print(
+            "\nVersion: fallback, CV lines joined by code. Claude's paragraphs were not used: "
+            + "; ".join(view.rejected[:3])
+        )
     _print(f"\n{view.letter.body}\n\nCV section order: {order}")
     if leads:
         _print(f"Lines to lead with:\n{leads}")
