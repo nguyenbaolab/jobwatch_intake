@@ -17,6 +17,7 @@ from jobwatch_intake.application.chat import (
     ChatMessage,
     Conversation,
     PendingCall,
+    READ_TOOLS,
     SkippedTool,
     ToolOutcome,
     ToolRequest,
@@ -94,15 +95,27 @@ def from_state(state: dict[str, Any], model: str, offers_profile: bool) -> Conve
         )
     except (KeyError, TypeError, AttributeError) as exc:
         raise CheckpointError("the stored conversation cannot be read") from exc
-    if pending is not None and (
-        pending.name not in CHAT_TOOLS or not conversation.turns or not conversation.history
-    ):
+    if pending is not None and not _possible(pending, conversation):
         raise CheckpointError("the stored conversation has an impossible waiting write")
     if not same_boundary:
         conversation.history = (
             [] if pending is None else [[ChatMessage("assistant", NOT_CARRIED)]]
         )
     return conversation
+
+
+def _possible(pending: PendingCall, conversation: Conversation) -> bool:
+    """A write the app itself could have left waiting. Its arguments are checked at Confirm."""
+    texts = (pending.id, pending.turn_id, pending.tool_call_id, pending.name)
+    return (
+        all(isinstance(value, str) for value in texts)
+        and isinstance(pending.arguments, dict)
+        and isinstance(pending.attempted, bool)
+        and pending.name in CHAT_TOOLS - READ_TOOLS
+        and bool(conversation.history)
+        and bool(conversation.turns)
+        and conversation.turns[-1].id == pending.turn_id
+    )
 
 
 def about_to_confirm(conversation: Conversation) -> Conversation:

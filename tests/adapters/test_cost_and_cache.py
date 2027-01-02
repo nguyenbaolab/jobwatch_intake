@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import subprocess
+import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -310,3 +315,59 @@ def test_prepare_and_usage_name_a_bad_setting(tmp_path: Path, monkeypatch, capsy
     monkeypatch.setenv(name, value)
     assert main(["prepare", "job-a1abfcca01d0", "--data", str(tmp_path)]) == 1
     assert name in capsys.readouterr().err
+
+
+class SlowLlm(CountingLlm):
+    def complete(self, messages):
+        time.sleep(0.2)
+        return super().complete(messages)
+
+
+def test_calls_at_the_same_time_do_not_add_to_the_overshoot(tmp_path: Path):
+    """The budget holds one call. Eight threads with ledgers of their own get exactly one."""
+    llm = SlowLlm("ok", tokens=(1_000_000, 0))
+    refused = []
+
+    def call():
+        metered = MeteredLlm(llm, meter_for(tmp_path, budget=1.0), "summary", "m", Prices(1, 1))
+        try:
+            metered.complete([])
+        except BudgetExceeded:
+            refused.append(1)
+
+    threads = [threading.Thread(target=call) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert (llm.calls, len(refused)) == (1, 7)
+
+
+def test_the_budget_lock_holds_across_processes_and_gives_up(tmp_path: Path):
+    ledger = tmp_path / "usage.jsonl"
+    code = (
+        "import sys, pathlib\n"
+        "from jobwatch_intake.adapters.outbound.json_usage_ledger import JsonUsageLedger\n"
+        "with JsonUsageLedger(pathlib.Path(sys.argv[1])).exclusive('user-a'):\n"
+        "    print('held', flush=True)\n"
+        "    sys.stdin.readline()\n"
+    )
+    holder = subprocess.Popen(
+        [sys.executable, "-c", code, str(ledger)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+    )
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        with pytest.raises(LlmUnavailable):
+            with JsonUsageLedger(ledger, lock_wait_seconds=0.2).exclusive("user-a"):
+                pass
+        # Another user does not wait.
+        with JsonUsageLedger(ledger, lock_wait_seconds=0.2).exclusive("user-b"):
+            pass
+    finally:
+        holder.communicate("\n", timeout=30)
+    with JsonUsageLedger(ledger, lock_wait_seconds=5).exclusive("user-a"):
+        pass

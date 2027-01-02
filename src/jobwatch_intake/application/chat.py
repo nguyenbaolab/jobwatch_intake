@@ -15,6 +15,7 @@ from typing import Any, Callable, Protocol, Sequence
 
 from jobwatch_intake.application.llm import LlmError
 from jobwatch_intake.application.ports import Clock
+from jobwatch_intake.application.tool_arguments import argument_problem
 
 PROFILE_TOOL = "jobwatch_get_profile"
 # The chat offers a tool only when it is named here, whatever the server lists.
@@ -503,6 +504,17 @@ class ConfirmToolCall:
     def execute(self, conversation: Conversation, proposal_id: str) -> Turn:
         pending = _waiting(conversation, proposal_id)
         turn = conversation.turns[-1]
+        # The waiting write may come from a stored conversation, so it is checked again here.
+        try:
+            problem = self._problem(pending)
+        except ToolGatewayError as exc:
+            turn.notice = (
+                f"No answer from the MCP server ({exc}), so the write could not be checked and "
+                "was not sent. Press Confirm again."
+            )
+            return turn
+        if problem:
+            return _refuse(conversation, turn, pending, problem)
         try:
             outcome = self._tools.call(
                 pending.name, pending.arguments, pending.turn_id, confirmed=True
@@ -537,6 +549,25 @@ class ConfirmToolCall:
             turn.notice = "Refused by the tool. Nothing was written."
         _settle(conversation, pending, result, turn.notice)
         return turn
+
+    def _problem(self, pending: PendingCall) -> str:
+        """Why the arguments do not fit the schema the server lists now; "" when they do."""
+        specs = {spec.name: spec for spec in self._tools.gateway.list_tools()}
+        spec = specs.get(pending.name)
+        if spec is None:
+            return "the server has no tool with that name"
+        return argument_problem(spec.input_schema, pending.arguments)
+
+
+def _refuse(conversation: Conversation, turn: Turn, pending: PendingCall, problem: str) -> Turn:
+    conversation.pending = None
+    turn.notice = f"Not run: {problem}." + (
+        " An earlier Confirm got no answer, so it may already be written; check the review page."
+        if pending.attempted
+        else " Nothing was written."
+    )
+    _settle(conversation, pending, turn.notice, turn.notice)
+    return turn
 
 
 class CancelToolCall:

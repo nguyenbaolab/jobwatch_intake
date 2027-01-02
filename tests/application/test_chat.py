@@ -3,6 +3,8 @@ Role: The chat turn: reads run, writes wait for the person, and the limits hold.
 Depends on: application, with fake model and gateway.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
@@ -35,6 +37,7 @@ def spec(name: str, read_only: bool) -> ToolSpec:
     if not read_only:
         properties["idempotency_key"] = {"type": "string"}
         required.append("idempotency_key")
+        properties["draft_text"] = {"type": "string"}
     schema = {"type": "object", "properties": properties, "required": required}
     return ToolSpec(name, name, schema, read_only)
 
@@ -315,3 +318,28 @@ def test_a_first_refusal_still_says_nothing_was_written():
     run.execute(conversation, "save it")
     turn = confirm.execute(conversation, conversation.pending.id)
     assert turn.notice == "Refused by the tool. Nothing was written."
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"job_id": 7},
+        {"job_id": "job-0123456789ab", "status": "submitted"},
+        {},
+    ],
+)
+def test_a_waiting_write_that_does_not_fit_the_schema_is_not_sent(arguments):
+    """What a restored conversation holds could have been changed in the database."""
+    model = ScriptedChatModel(asks(SAVE))
+    gateway = FakeGateway()
+    run, confirm, _log, conversation = chat(model, gateway)
+    run.execute(conversation, "save it")
+    pending = replace(
+        conversation.pending,
+        arguments={**arguments, "idempotency_key": "chat-1"} if arguments else {},
+    )
+    conversation.pending = pending
+    turn = confirm.execute(conversation, pending.id)
+    assert gateway.calls == [] and conversation.pending is None
+    assert turn.notice.startswith("Not run:") and "Nothing was written" in turn.notice
+    assert conversation.history[-1][-1].content == f"[{turn.notice}]"

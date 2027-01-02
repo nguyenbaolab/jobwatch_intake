@@ -82,9 +82,10 @@ The chat model that reads a posting is the same one that may *propose* a write. 
 | The profile goes to an external model | Withheld unless `--share-profile` | `test_chat_web.py` | Anything the person types, and posting text, is sent |
 | One user learns another's data through the shared cache | Cached requests are built from the posting alone; the key is a hash of the whole request | `test_cost_and_cache.py` | Speed and the ledger show that a posting was read before |
 | A planted cache entry | Stored replies pass the same checks as new ones | `test_cost_and_cache.py` | A well formed wrong reply is believed; whoever writes the shared directory can plant one |
-| A model bill grows | Monthly budget per user id, checked before each call | `test_cost_and_cache.py` | Calls in flight overshoot; the user id and the ledger are not protected |
+| A model bill grows | Monthly budget per user id, checked before each call; with a limit set, one call of a user at a time (file lock) | `test_cost_and_cache.py` | The last call can end over; the user id and the ledger are not protected; a shared folder on a network drive is not tried |
+| Export or delete is used against the person | POST with CSRF, typed word for delete; only known files and the own ledger lines; links leading outside are not followed | `test_user_data.py` | Any local program can do both (B5) |
 | A restart repeats or forgets a confirmed write | Recorded before it runs; same idempotency key | `test_chat_checkpoint.py` | A crash between the draft file and the idempotency record can add a second audit row |
-| Stored chat state is altered | Row level security; tool names are checked on restore; a write still needs Confirm | `test_chat_checkpoint.py` | Someone with the role's password can plant a write that the person then confirms |
+| Stored chat state is altered | Row level security; the waiting write is checked on restore, and its arguments against the tool's schema at Confirm; a write still needs Confirm | `test_chat_checkpoint.py` | Someone with the role's password can plant a write that the person then confirms |
 | Too many tool calls, endless turns | Limits per minute and per turn | `test_chat.py`, `test_mcp_tools.py` | First guesses, not measured |
 
 ## OWASP Agentic (ASI) checklist, round 2

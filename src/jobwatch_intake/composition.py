@@ -17,6 +17,7 @@ from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
 from jobwatch_intake.adapters.inbound.task_queue import broker_settings, make_celery_app
 from jobwatch_intake.adapters.inbound.usage_screen import add_usage_route
+from jobwatch_intake.adapters.inbound.user_data_screen import add_data_routes
 from jobwatch_intake.adapters.inbound.trajectory_cli import EvalTools
 from jobwatch_intake.adapters.inbound.web_common import Sessions, sessions_for_port
 from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
@@ -33,8 +34,10 @@ from jobwatch_intake.adapters.outbound.memory_chunk_store import MemoryChunkStor
 from jobwatch_intake.adapters.outbound.chat_turn_times import ChatTurnTimes
 from jobwatch_intake.adapters.outbound.json_reply_cache import JsonReplyCache
 from jobwatch_intake.adapters.outbound.json_usage_ledger import JsonUsageLedger
+from jobwatch_intake.adapters.outbound.local_user_data import LocalFiles, OwnUsageRows
 from jobwatch_intake.adapters.outbound.metered_chat_model import MeteredChatModel
 from jobwatch_intake.adapters.outbound.pg_checkpoint_store import (
+    OwnChatThreads,
     PgCheckpointStore,
     create_checkpoint_schema,
 )
@@ -101,6 +104,8 @@ from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
 from jobwatch_intake.application.job_search import RankPostings
 from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.measure_matching import MeasureMatching
+from jobwatch_intake.application.measure_value import MeasureValue
+from jobwatch_intake.application.user_data import UserDataSource
 from jobwatch_intake.application.ports import PredictionSource
 from jobwatch_intake.application.prepare_review import PrepareReview
 from jobwatch_intake.application.review import (
@@ -182,6 +187,29 @@ def make_report_costs(data_dir: Path) -> ReportCosts:
         ChatTurnTimes(data_dir / "chat_log.jsonl"),
         SystemClock(),
     )
+
+
+def make_measure_value(data_dir: Path) -> MeasureValue:
+    return MeasureValue(
+        JsonApplicationRepository(data_dir / "applications"),
+        JsonReviewRepository(data_dir / "reviews"),
+        JsonAuditLog(data_dir / "audit.jsonl"),
+        SystemClock(),
+    )
+
+
+def _data_sources(data_dir: Path, store: PgCheckpointStore | None) -> list[UserDataSource]:
+    """Stored chat goes first: if the database does not answer, no file has been removed yet."""
+    chat = [] if store is None else [OwnChatThreads(store)]
+    return [
+        *chat,
+        LocalFiles(data_dir, own_cache=not _env("JOBWATCH_SHARED_DIR")),
+        OwnUsageRows(JsonUsageLedger(_shared_dir(data_dir) / "usage.jsonl"), _user_id()),
+    ]
+
+
+def make_user_data_sources(data_dir: Path, checkpoint: bool) -> list[UserDataSource]:
+    return _data_sources(data_dir, make_checkpoint_store() if checkpoint else None)
 
 
 def _small_model_llm() -> tuple[OpenAiCompatibleLlm, str] | None:
@@ -615,8 +643,8 @@ def add_chat(
     *,
     real_llm: bool,
     share_profile: bool,
-    checkpoint: bool = False,
-) -> None:
+    checkpoints: PgCheckpointStore | None = None,
+):
     """/chat calls the tools at this server's own /mcp, like any other MCP client."""
     model = MeteredChatModel(
         OpenAiChatModel.from_env() if real_llm else DemoChatModel(),
@@ -632,14 +660,14 @@ def add_chat(
         offers_profile=PROFILE_TOOL in allowed,
         commands=() if real_llm else COMMANDS,
     )
-    add_chat_routes(
+    return add_chat_routes(
         app,
         sessions,
         screen,
         RunChatTurn(model, gateway, log, clock, allowed),
         ConfirmToolCall(gateway, log, clock),
         CancelToolCall(),
-        make_checkpoint_store() if checkpoint else None,
+        checkpoints,
     )
 
 
@@ -654,14 +682,16 @@ def make_web_app(
     server = make_mcp_server(data_dir)
     sessions = sessions_for_port(port)
     app = make_review_app(data_dir, lifespan=mcp_lifespan(server), sessions=sessions)
-    add_chat(
+    checkpoints = make_checkpoint_store() if checkpoint else None
+    quiet = add_chat(
         app,
         data_dir,
         port,
         sessions,
         real_llm=real_llm,
         share_profile=share_profile,
-        checkpoint=checkpoint,
+        checkpoints=checkpoints,
     )
+    add_data_routes(app, sessions, _data_sources(data_dir, checkpoints), quiet)
     mount_mcp(app, server, port)
     return app

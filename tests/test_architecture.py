@@ -312,6 +312,8 @@ CHAT_MAY_IMPORT = (
     "jobwatch_intake.domain.pii",
     "jobwatch_intake.application.llm",
     "jobwatch_intake.application.chat_checkpoint",
+    # A pure check of a write's arguments against its schema.
+    "jobwatch_intake.application.tool_arguments",
     # Budget and cost of the chat's model calls. It reads and writes no job data.
     "jobwatch_intake.application.usage",
     "jobwatch_intake.domain.usage",

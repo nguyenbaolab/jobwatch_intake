@@ -5,8 +5,9 @@ Depends on: the standard library, application.llm, application.ports, and domain
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from typing import ContextManager, Iterator, Protocol, Sequence
 
 from jobwatch_intake.application.llm import LlmClient, LlmCompletion, LlmError, LlmMessage
 from jobwatch_intake.application.ports import Clock
@@ -33,6 +34,13 @@ class UsageLedger(Protocol):
     def entries(self) -> Sequence[UsageEntry]:
         """Every readable entry. Raise OSError when the ledger exists and cannot be read."""
 
+    def exclusive(self, user_id: str) -> ContextManager[None]:
+        """Let one holder at a time, also in another process, spend for this user.
+
+        Raise OSError when the ledger cannot be locked, and LlmUnavailable when another
+        holder does not let go in time.
+        """
+
 
 class TurnTimes(Protocol):
     def turn_seconds(self, month: str) -> Sequence[float]:
@@ -43,7 +51,8 @@ class CostMeter:
     """The usage of one user. budget_usd is for one UTC calendar month; None means no limit.
 
     The limit is checked before a call and the cost is known after it, so the last call of a month
-    may end over the limit, and so may calls that run at the same time.
+    may end over the limit. With a limit set, calls of one user run one at a time, so calls at the
+    same time do not add to that.
     """
 
     def __init__(
@@ -71,6 +80,23 @@ class CostMeter:
             raise BudgetExceeded(
                 f"the monthly budget of {self.budget_usd:g} USD is used up ({used:.4f} USD)"
             )
+
+    @contextmanager
+    def guard(self, prices: Prices | None) -> Iterator[None]:
+        """Hold this around one model call and its record."""
+        if self.budget_usd is None:
+            yield
+            return
+        lock = self._ledger.exclusive(self.user_id)
+        try:
+            lock.__enter__()
+        except OSError as exc:
+            raise BudgetExceeded("the usage ledger cannot be locked, so no model is called") from exc
+        try:
+            self.check(prices)
+            yield
+        finally:
+            lock.__exit__(None, None, None)
 
     def record(
         self,
@@ -119,18 +145,18 @@ class MeteredLlm:
         self._prices = prices
 
     def complete(self, messages: Sequence[LlmMessage]) -> LlmCompletion:
-        self._meter.check(self._prices)
-        completion = self._llm.complete(messages)
-        # The configured name, not the server's: a server must not choose what is written here.
-        self._meter.record(
-            self._step,
-            self._model,
-            self._prices,
-            completion.prompt_tokens,
-            completion.completion_tokens,
-            sum(len(item.content) for item in messages),
-            len(completion.text),
-        )
+        with self._meter.guard(self._prices):
+            completion = self._llm.complete(messages)
+            # The configured name, not the server's: a server must not choose what is written here.
+            self._meter.record(
+                self._step,
+                self._model,
+                self._prices,
+                completion.prompt_tokens,
+                completion.completion_tokens,
+                sum(len(item.content) for item in messages),
+                len(completion.text),
+            )
         return completion
 
 
