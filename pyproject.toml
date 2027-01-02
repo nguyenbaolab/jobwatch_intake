@@ -27,6 +27,11 @@ dev = [
     "pydantic-ai-slim[openai]>=2.85,<3",
     "langsmith>=0.3",
     "openai>=1",
+    "anthropic>=1,<2",
+]
+# API mode: letter and CV choices from Claude, billed to your own key.
+api = [
+    "anthropic>=1,<2",
 ]
 # The LangGraph chat agent (--agent langgraph) and the Pydantic AI extraction port.
 agents = [

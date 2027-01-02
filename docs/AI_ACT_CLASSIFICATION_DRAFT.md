@@ -4,7 +4,7 @@ An argument to be checked, not a conformity assessment, not legal advice, and no
 
 ## What the system does with AI
 
-A language model summarizes a posting, extracts its requirements, and answers in a chat that can propose writes. The fit score, the letter, and the CV suggestions are made by code. A person decides everything that leaves the computer.
+A language model summarizes a posting, extracts its requirements, and answers in a chat that can propose writes. The fit score, the letter, and the CV suggestions are made by code. In the optional API mode a model also chooses which CV lines and skills to put first; code copies them and the model writes none of the text. A person decides everything that leaves the computer.
 
 ## High risk? The argument that it is not
 

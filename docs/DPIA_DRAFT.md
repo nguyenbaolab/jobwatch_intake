@@ -11,7 +11,7 @@ Run by one person for their own job search, the processing is likely covered by 
 - **People:** the user; people named in a CV (referees); recruiters named in postings and alert emails.
 - **Data:** name, location, work and education history, skills, languages; application status and dates; draft letters; chat messages; and anything else the user writes into a CV, which can include special categories (health, union membership, religion). The app does not look for or remove those.
 - **Steps:** import a CV, extract requirements from a posting (a model, without the CV), score the fit (code), assemble a letter (code), chat over the saved data (a model), track status.
-- **Recipients:** a model server when configured, a mail provider, a database the operator configures. See the privacy policy draft.
+- **Recipients:** a model server when configured, Anthropic when API mode is on and the user asks (CV sections and the posting), a mail provider, a database the operator configures. See the privacy policy draft.
 - **Retention:** nothing is deleted automatically. Proposed periods are in [PRIVACY_POLICY_DRAFT.md](PRIVACY_POLICY_DRAFT.md).
 
 ## (b) Necessity and proportionality
@@ -19,7 +19,7 @@ Run by one person for their own job search, the processing is likely covered by 
 | Question | Today |
 |---|---|
 | Purpose | Help the user choose postings and prepare applications |
-| Data minimisation | The posting pipeline never receives the CV. The chat model is not offered the profile without `--share-profile`. Logs hold numbers, not text |
+| Data minimisation | The posting pipeline never receives the CV. API mode sends CV sections, not the profile's name or location fields, and only when asked. The chat model is not offered the profile without `--share-profile`. Logs hold numbers, not text |
 | Legal basis for an operator | Not decided. Contract or consent; consent or another condition under Article 9 if a CV holds special categories |
 | Access and portability (15, 20) | Zip export of the stored files |
 | Erasure (17) | Delete with confirmation; the limits are listed on the page |
@@ -34,7 +34,7 @@ Likelihood and severity are judgments of the author, not measurements.
 | Risk | Likelihood | Severity | Measures in the code | Left over |
 |---|---|---|---|---|
 | Another program or user on the computer reads the CV, exports it, or deletes it | Medium on a shared computer | High | Bind to 127.0.0.1, Host and CSRF checks | No login, no encryption. **Not acceptable for a hosted service** |
-| CV data goes to an external model | Medium | High | Withheld unless `--share-profile` | Anything typed in the chat is sent |
+| CV data goes to an external model | Medium | High | Chat: withheld unless `--share-profile`. API mode: off by default, sent only on a button or command, disclosed beside it, patterns masked | Anything typed in the chat is sent; API mode sends CV section text, names and addresses included |
 | A posting manipulates the model into writing or leaking | Medium | Medium | Writes wait for Confirm, no tool sends | The person confirms without reading |
 | A false claim about the person reaches an employer | Medium | Medium | Letters are assembled from the CV by code; skill guardrail on drafts | Word matching is narrow |
 | A wrong extraction makes the user skip a suitable job | Medium | Medium | Quotes, warnings, the review screen | Accuracy with a real model is not measured |

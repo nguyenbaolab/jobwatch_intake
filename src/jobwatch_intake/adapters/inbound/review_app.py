@@ -9,8 +9,10 @@ from dataclasses import replace
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
+from jobwatch_intake.adapters.inbound.tailoring_panel import Tailoring, render_panel
 from jobwatch_intake.adapters.inbound.web_common import (
     ALLOWED_HOSTS,
     CONTENT_SECURITY_POLICY,
@@ -23,6 +25,7 @@ from jobwatch_intake.adapters.inbound.web_common import (
     visible,
 )
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
+from jobwatch_intake.application.llm import LlmError
 from jobwatch_intake.application.ports import (
     UnreadableApplication,
     UnreadableIdempotencyRecords,
@@ -43,6 +46,7 @@ from jobwatch_intake.application.review import (
     ReviewView,
 )
 from jobwatch_intake.application.review_packet import ReviewPacket, UnreadableReview
+from jobwatch_intake.application.tailor import TailoringRefused
 from jobwatch_intake.application.tracker import ApplicationNotFound
 from jobwatch_intake.domain.application import (
     APPLICATION_ID_PATTERN,
@@ -53,6 +57,7 @@ from jobwatch_intake.domain.cv_advice import SuggestionKind
 from jobwatch_intake.domain.fit import FIT_THRESHOLD, FitAssessment
 from jobwatch_intake.domain.letter import InvalidLetter
 from jobwatch_intake.domain.profile import InvalidProfile
+from jobwatch_intake.domain.tailoring import InvalidPlan
 
 SUGGESTION_LABELS = {
     SuggestionKind.move_up: "Move a section up",
@@ -220,7 +225,7 @@ def _text_draft(view: ReviewView) -> str:
     )
 
 
-def render_review(view: ReviewView, csrf_token: str) -> str:
+def render_review(view: ReviewView, csrf_token: str, api_panel: str = "") -> str:
     job = view.job
     packet = view.packet
     extraction = packet.extraction
@@ -351,6 +356,7 @@ def render_review(view: ReviewView, csrf_token: str) -> str:
 <pre>{escape(packet.letter.body)}</pre>
 </section>
 {_text_draft(view)}
+{api_panel}
 <section>
 <h2>CV sections copied into the letter</h2>
 <table>
@@ -383,6 +389,7 @@ def create_review_app(
     disregard: DisregardReview,
     sessions: Sessions | None = None,
     lifespan: Callable[[Any], Any] | None = None,
+    tailoring: Tailoring | None = None,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     sessions = sessions or Sessions()
@@ -438,8 +445,44 @@ def create_review_app(
                 HTMLResponse(page("Cannot show", f"<h1>Cannot show</h1><p class='warn'>{escape(exc)}</p>"), status_code=409),
                 session,
             )
-        html_page = render_review(view, session.csrf_token)
+        panel = ""
+        if tailoring is not None:
+            try:
+                panel = render_panel(
+                    tailoring,
+                    tailoring.load(application_id),
+                    session.csrf_token,
+                    can_run=view.application.status.value == "draft" and not view.changed,
+                )
+            except (TailoringRefused, InvalidProfile, UnreadableProfile, OSError) as exc:
+                panel = f"<section class='warn'><p>API mode: {escape(exc)}</p></section>"
+        html_page = render_review(view, session.csrf_token, panel)
         return sessions.with_cookie(HTMLResponse(html_page), session)
+
+    @app.post("/applications/{application_id}/tailor")
+    async def tailor(application_id: str, request: Request) -> Response:
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return error_page("Review not found", 404)
+        form = await read_form(request)
+        if not sessions.csrf_ok(request, form):
+            return error_page("CSRF token missing or invalid", 403)
+        if tailoring is None or tailoring.run is None:
+            return error_page("API mode is off; nothing was sent", 409)
+        try:
+            await run_in_threadpool(tailoring.run, application_id)
+        except (
+            TailoringRefused,
+            LlmError,
+            InvalidPlan,
+            InvalidProfile,
+            UnreadableProfile,
+            UnreadableJob,
+            UnreadableReview,
+            UnreadableApplication,
+            OSError,
+        ) as exc:
+            return error_page(str(exc), 409)
+        return RedirectResponse(f"/applications/{application_id}#claude", status_code=303)
 
     @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
     async def submit_not_post(application_id: str) -> Response:

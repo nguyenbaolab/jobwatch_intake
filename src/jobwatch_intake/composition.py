@@ -18,6 +18,7 @@ from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
+from jobwatch_intake.adapters.inbound.tailoring_panel import Tailoring
 from jobwatch_intake.adapters.inbound.task_queue import broker_settings, make_celery_app
 from jobwatch_intake.adapters.inbound.usage_screen import add_usage_route
 from jobwatch_intake.adapters.inbound.user_data_screen import add_data_routes
@@ -37,6 +38,8 @@ from jobwatch_intake.adapters.outbound.memory_chunk_store import MemoryChunkStor
 from jobwatch_intake.adapters.outbound.chat_turn_times import ChatTurnTimes
 from jobwatch_intake.adapters.outbound.json_reply_cache import JsonReplyCache
 from jobwatch_intake.adapters.outbound.json_usage_ledger import JsonUsageLedger
+from jobwatch_intake.adapters.outbound.claude_tailor import PRICES as API_PRICES, ClaudeTailor
+from jobwatch_intake.adapters.outbound.json_tailoring_repository import JsonTailoringRepository
 from jobwatch_intake.adapters.outbound.local_user_data import LocalFiles, OwnUsageRows
 from jobwatch_intake.adapters.outbound.metered_chat_model import MeteredChatModel
 from jobwatch_intake.adapters.outbound.pg_checkpoint_store import (
@@ -85,6 +88,7 @@ from jobwatch_intake.adapters.outbound.pg_job_database import (
 from jobwatch_intake.adapters.outbound.redacted_logging import install_log_redaction  # noqa: F401
 from jobwatch_intake.adapters.outbound.replay_model import NoChatLog, ReplayModel
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
+from jobwatch_intake.application.api_budget import ApiBudget
 from jobwatch_intake.application.audit import MCP_ACTOR
 from jobwatch_intake.application.chat import (
     CHAT_TOOLS,
@@ -122,6 +126,7 @@ from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
+from jobwatch_intake.application.tailor import LoadTailored, TailorDocuments
 from jobwatch_intake.application.text_to_sql import QueryFailed
 from jobwatch_intake.application.tracker import ApproveSubmit, UpdateApplication
 from jobwatch_intake.domain.chunking import InvalidUser, check_user_id
@@ -130,6 +135,8 @@ from jobwatch_intake.domain.scoring import Extraction
 from jobwatch_intake.domain.usage import Prices
 
 DEFAULT_USER = "user-local"
+# Used when JOBWATCH_API_MONTHLY_BUDGET_USD is not set: API mode always has a cap.
+DEFAULT_API_BUDGET_USD = 1.0
 
 
 def _env(name: str) -> str:
@@ -191,6 +198,52 @@ def make_report_costs(data_dir: Path) -> ReportCosts:
         ChatTurnTimes(data_dir / "chat_log.jsonl"),
         SystemClock(),
     )
+
+
+def make_tailoring(data_dir: Path) -> Tailoring:
+    """API mode is off unless JOBWATCH_API_MODE=on. The key is read only from the environment."""
+    reviews = JsonReviewRepository(data_dir / "reviews")
+    jobs = JsonJobRepository(data_dir / "jobs")
+    profiles = JsonProfileRepository(data_dir / "profile.json")
+    records = JsonTailoringRepository(data_dir / "tailored")
+    load = LoadTailored(reviews, jobs, profiles, records).execute
+    mode = _env("JOBWATCH_API_MODE").lower()
+    if mode in ("", "off"):
+        return Tailoring(load, None)
+    if mode != "on":
+        raise ValueError("JOBWATCH_API_MODE must be on or off")
+    key = _env("JOBWATCH_ANTHROPIC_API_KEY")
+    if not key:
+        return Tailoring(load, None, "API mode is on, but JOBWATCH_ANTHROPIC_API_KEY is not set.")
+    cap = _amount("JOBWATCH_API_MONTHLY_BUDGET_USD")
+    budget = ApiBudget(
+        JsonUsageLedger(_shared_dir(data_dir) / "usage.jsonl"),
+        _meter(data_dir),
+        SystemClock(),
+        DEFAULT_API_BUDGET_USD if cap is None else cap,
+        API_PRICES,
+    )
+    try:
+        tailor = ClaudeTailor(key, budget)
+    except ImportError:
+        return Tailoring(load, None, 'API mode needs the extra: pip install -e ".[api]".')
+    run = TailorDocuments(
+        reviews,
+        jobs,
+        profiles,
+        JsonApplicationRepository(data_dir / "applications"),
+        records,
+        tailor,
+        SystemClock(),
+    ).execute
+
+    def spend() -> str:
+        try:
+            return f"API spend this month: {budget.spent_usd():.4f} of {budget.cap_usd:g} USD."
+        except OSError:
+            return "API spend cannot be read, so no call will be made."
+
+    return Tailoring(load, run, "", spend)
 
 
 def make_measure_value(data_dir: Path) -> MeasureValue:
@@ -703,6 +756,7 @@ def make_review_app(
         DisregardReview(reviews, clock, applications),
         sessions=sessions,
         lifespan=lifespan,
+        tailoring=make_tailoring(data_dir),
     )
     add_usage_route(app, lambda: make_report_costs(data_dir).execute())
     return app

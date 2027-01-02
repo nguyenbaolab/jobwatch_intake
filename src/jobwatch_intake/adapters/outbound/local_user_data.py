@@ -22,6 +22,7 @@ _FILES: tuple[tuple[str, str, str], ...] = (
     ("applications", "applications", r"app-[0-9a-f]{12}\.json"),
     ("letter and text drafts", "drafts", r".+\.json"),
     ("review packets", "reviews", r"app-[0-9a-f]{12}\.json"),
+    ("API letter choices", "tailored", r"app-[0-9a-f]{12}\.json"),
     ("your notes", "notes", r".+\.txt"),
     ("unfinished mail postings", "mail_incomplete", r"job-[0-9a-f]{12}\.txt"),
     ("your fit answers", "", r"fit_labels\.csv"),

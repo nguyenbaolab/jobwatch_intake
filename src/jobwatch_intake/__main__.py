@@ -23,6 +23,7 @@ from jobwatch_intake.adapters.inbound.eval_cli import (
 from jobwatch_intake.adapters.inbound.frameworks_eval import run_frameworks_eval
 from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
 from jobwatch_intake.adapters.inbound.routing_eval import run_routing_eval
+from jobwatch_intake.adapters.inbound.tailor_cli import run_tailor
 from jobwatch_intake.adapters.inbound.task_queue import run_queue
 from jobwatch_intake.adapters.inbound.usage_screen import run_usage
 from jobwatch_intake.adapters.inbound.user_data_screen import run_delete_data, run_export_data
@@ -54,6 +55,7 @@ from jobwatch_intake.composition import (
     make_save_job,
     make_ranker,
     make_sql_tools,
+    make_tailoring,
     make_web_app,
     make_queue_app,
     make_report_costs,
@@ -156,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
             make_prepare=make_own_prepare,
             make_applications=make_data_applications,
         )
+    if args[:1] == ["tailor"]:
+        return run_tailor(args[1:], make_tailoring=make_tailoring)
     if args[:1] == ["review"]:
         return _run_review(args[1:])
     if args[:1] == ["usage"]:
