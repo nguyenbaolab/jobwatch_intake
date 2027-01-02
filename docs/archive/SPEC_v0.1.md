@@ -1,6 +1,6 @@
 # SPEC v0.1: Jobwatch business cards
 
-Day 5. Sources: `docs/BPMN_v0.1.html`, `docs/MCP_TOOLS_v0.1.md`, `docs/EVAL_RULES.md`, `docs/ARCHITECTURE.md`.
+Day 5. Sources: `docs/archive/BPMN_v0.1.html`, `docs/archive/MCP_TOOLS_v0.1.md`, `docs/EVAL_RULES.md`, `docs/ARCHITECTURE.md`.
 
 Translated from Vietnamese. It is the plan as written for v0.1; statuses such as "not yet" describe that day, not the current code.
 
@@ -32,7 +32,7 @@ JW-09 goes with JW-06 and JW-08: the read tools serve the screen, the write tool
 
 ## Out of scope for v0.1
 
-- Sending an application out. `docs/MCP_TOOLS_v0.1.md` has no tool that sends a letter or applies on someone's behalf.
+- Sending an application out. `docs/archive/MCP_TOOLS_v0.1.md` has no tool that sends a letter or applies on someone's behalf.
 - A total score and fuzzy matching. `docs/EVAL_RULES.md` sections 5 and 9.
 - A Postgres store. `docs/ARCHITECTURE.md` only says how to add one later.
 - The five requirements of Article 14 of the EU AI Act. Filled in during Week 2, see JW-07.
@@ -297,7 +297,7 @@ Faithfulness (say only what is in the text; add no salary, benefit, or skill) is
 
 **Goal.** An agent works with postings, profile, drafts, and application status through exactly the five named tools. No sixth tool in v0.1.
 
-The names below are taken from the table in `docs/MCP_TOOLS_v0.1.md`.
+The names below are taken from the table in `docs/archive/MCP_TOOLS_v0.1.md`.
 
 **Acceptance criteria.**
 
@@ -359,7 +359,7 @@ The names below are taken from the table in `docs/MCP_TOOLS_v0.1.md`.
 
 **Reviewer.** None per log line. A person approves the submission in JW-08. The log only records it.
 
-The checklist sentence in `docs/MCP_TOOLS_v0.1.md` says every write tool has an audit log. The detailed part describes auditing only for `jobwatch_update_application`. How the spec records it: see Assumptions.
+The checklist sentence in `docs/archive/MCP_TOOLS_v0.1.md` says every write tool has an audit log. The detailed part describes auditing only for `jobwatch_update_application`. How the spec records it: see Assumptions.
 
 ## JW-11: Idempotency key for write tools
 

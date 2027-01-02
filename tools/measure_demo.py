@@ -1,4 +1,4 @@
-"""Measure the v0.1 demo and print the table used in the README.
+"""Measure the v0.1 demo and print the table used in docs/RESULTS.md.
 
 It starts its own `python -m jobwatch_intake demo` in a temporary directory on a free port of
 127.0.0.1, drives the chat and the review screen as a person would (on the fictional data only),

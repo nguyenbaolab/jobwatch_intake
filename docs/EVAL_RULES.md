@@ -252,4 +252,4 @@ Without `--real-llm` the replies are read from `recorded.json`, written by hand.
 
 ## 17. HTML pages and retrieval
 
-`eval html` reads the fake pages in `examples/eval/html/` and compares each field with `expected.json`: exact value, and an empty field must stay empty. `text` is right when every listed phrase is in it and no listed menu or footer phrase is. `eval retrieval` indexes the documents of two fake users from `retrieval.json` and reports recall@3 and MRR over documents, and how many hits came from the other user, which must be 0. Both run inside `eval gate`.
+`eval html` reads the fake pages in `examples/eval/html/` and compares each field with `expected.json`: exact value, and an empty field must stay empty. `text` is right when every listed phrase is in it and no listed menu or footer phrase is. `eval retrieval` indexes the documents of two fake users from `retrieval.json` and reports recall@3 and MRR over documents, and how many hits came from the other user, which must be 0. The in-memory store it uses keeps users apart by construction, so that 0 guards the code and measures nothing about row level security. Both run inside `eval gate`.
