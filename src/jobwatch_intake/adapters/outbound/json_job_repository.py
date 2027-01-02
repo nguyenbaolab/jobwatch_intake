@@ -62,9 +62,12 @@ class JsonJobRepository:
     def save(self, job: JobPosting) -> str:
         self._out_dir.mkdir(parents=True, exist_ok=True)
         target = self._target(job.id)
+        dto = StoredJobDTO.from_job(job)
+        # Left out when empty, so a full posting keeps the shape it had before summaries.
+        empty = {name for name in ("summary_only", "salary", "skills") if not getattr(dto, name)}
         payload = (
             json.dumps(
-                StoredJobDTO.from_job(job).model_dump(mode="json"),
+                dto.model_dump(mode="json", exclude=empty),
                 ensure_ascii=False,
                 indent=2,
             )

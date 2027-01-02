@@ -19,7 +19,7 @@ class StoredJobDTO(BaseModel):
     id: str
     source: str = Field(description="Source name, e.g. duunitori, company-site")
     url: Optional[str] = None
-    language: Literal["fi", "en", "sv"]
+    language: Literal["fi", "en", "sv", "vi", "unknown"]
     title: str
     company: str
     location: Optional[str] = None
@@ -27,6 +27,9 @@ class StoredJobDTO(BaseModel):
     deadline: Optional[date] = None
     text: str
     captured_at: datetime
+    summary_only: bool = False
+    salary: Optional[str] = None
+    skills: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_job(cls, job: JobPosting) -> StoredJobDTO:
@@ -42,6 +45,9 @@ class StoredJobDTO(BaseModel):
             deadline=job.deadline,
             text=job.text,
             captured_at=job.captured_at,
+            summary_only=job.summary_only,
+            salary=job.salary,
+            skills=list(job.skills),
         )
 
     def to_job(self) -> JobPosting:
@@ -57,4 +63,7 @@ class StoredJobDTO(BaseModel):
             deadline=self.deadline,
             text=self.text,
             captured_at=self.captured_at,
+            summary_only=self.summary_only,
+            salary=self.salary,
+            skills=tuple(self.skills),
         )

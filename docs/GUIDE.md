@@ -201,43 +201,89 @@ python -m jobwatch_intake review --data data
 
 ## Job alerts by email
 
-`fetch-mail` reads job-alert emails, splits them into postings, and saves the complete ones to `<data>/jobs`, where `prepare` finds them. Use a mailbox that only receives job alerts.
+`fetch-mail` reads job-alert emails, splits them into postings, and saves them to `<data>/jobs`. It reads **one Gmail label only**, never the whole mailbox.
 
 Try it on the fictional messages first. No mail account is needed:
 
 ```powershell
 python -m jobwatch_intake fetch-mail --eml examples/mail --data data/mail-demo
+python -m jobwatch_intake fetch-mail --eml examples/mail-digest --data data/mail-demo
+python -m jobwatch_intake mail-stats --data data/mail-demo
 ```
 
-For your own mailbox, create an app password at your mail provider and put these lines in a file named `.env` in the directory you run the command from (git ignores it), or set them as environment variables:
+### Your own Gmail
+
+1. In Gmail, create a label (the default name is `jobwatch`) and a filter that puts your job alerts under it. Keep "Show in IMAP" on for the label.
+2. Create an app password for your Google account (it needs 2-step verification).
+3. Set the variables yourself. `Read-Host` keeps the password out of your shell history. Windows stores user environment variables unencrypted.
+
+```powershell
+[Environment]::SetEnvironmentVariable('JOBWATCH_IMAP_USER', (Read-Host 'Gmail address'), 'User')
+[Environment]::SetEnvironmentVariable('JOBWATCH_IMAP_PASSWORD', (Read-Host 'App password'), 'User')
+```
+
+Open a new terminal afterwards. A `.env` file in the directory you run from (git ignores it) works too; environment variables win over it.
 
 | Name | Meaning |
 |---|---|
-| `JOBWATCH_IMAP_HOST` | IMAP server, for example `imap.example.com` |
 | `JOBWATCH_IMAP_USER` | Mail address |
 | `JOBWATCH_IMAP_PASSWORD` | App password |
+| `JOBWATCH_IMAP_FOLDER` | The label. Default `jobwatch`. Plain ASCII names only; `INBOX` and `[Gmail]/...` are refused |
+| `JOBWATCH_IMAP_HOST` | Optional, default `imap.gmail.com` |
 | `JOBWATCH_IMAP_PORT` | Optional, default `993` (TLS, certificate checked) |
-| `JOBWATCH_IMAP_FOLDER` | Optional, default `INBOX`. Plain ASCII names only |
+
+### Run by hand, and on a schedule
 
 ```powershell
-python -m jobwatch_intake fetch-mail --dry-run
+python -m jobwatch_intake fetch-mail --dry-run    # report only, writes and counts nothing
 python -m jobwatch_intake fetch-mail
+.\scripts\fetch-mail.ps1                           # same, and appends to data\mail_fetch.log
+.\scripts\register-mail-task.ps1 -EveryHours 6 -WhatIf   # preview
+.\scripts\register-mail-task.ps1 -EveryHours 6           # register the Windows task
+.\scripts\register-mail-task.ps1 -Remove
 ```
 
-Only `JOBWATCH_IMAP_*` lines are read from `.env`, and environment variables win over it. `--env-file` names another file, `--since-days` (default 14) and `--limit` (default 50) bound what is read.
+Nothing registers the task for you. It runs from the checkout you register it in, as your user, while you are signed in. If it does not see the variables, sign out and in once. `--since-days` (default 14) and `--limit` (default 50, the script uses 200) bound what is read.
 
-**Read-only.** The folder is opened with `EXAMINE` and messages are fetched with `BODY.PEEK`: nothing is marked as read, moved, or deleted, and nothing is sent. No link in an email is ever opened, so a site that blocks automated access is not scraped.
+**Read-only.** The label is opened with `EXAMINE` and messages are fetched with `BODY.PEEK`: nothing is marked as read, moved, or deleted, and nothing is sent. No link in an email is ever opened, so a site that blocks automated access is not scraped.
 
-**Nothing is invented.** A posting is saved only when the email gives a title, a company, a recognizable language, and at least 150 characters that describe the job. Otherwise a draft is written to `<data>/mail_incomplete/<job_id>.txt` that says what is missing; open the link yourself, complete it, and save it with the command written inside. Short teaser alerts will mostly end up there. A missing location, link, or deadline does not block saving, and the report names it. The publication date is left empty, because the email date is not it. The language is a guess from common words when the email does not state it.
+### What gets saved
 
-**Duplicates.** Tracking parameters are removed from links, so the same link gives the same `job_id` in the next email. A posting with the same company, title, and location as a saved one is skipped and reported; `--keep-look-alikes` saves it.
+**Nothing is invented.**
 
-Two layouts are recognized, and other text is not guessed at:
+- **Full posting:** a title, a company, a recognizable language, and at least 150 characters that describe the job.
+- **Summary posting** (`summary_only: true`): a title and a company, but no description. It keeps the location, salary, skills, and link the email shows. It is not enough to write a cover letter from. Paste the description to make it a full posting:
 
+  ```powershell
+  python -m jobwatch_intake complete-job job-0123456789ab description.txt
+  ```
+
+  The language is guessed from the pasted text; `--language fi|en|sv|vi` overrides it.
+- **Draft:** anything else goes to `<data>/mail_incomplete/<job_id>.txt`, which says what is missing and how to save it. A missing location, link, or deadline does not block saving.
+
+The publication date is left empty, because the email date is not it.
+
+**Duplicates.** Tracking parameters are removed from links, so the same link gives the same `job_id` in the next email. A posting with the same company, title, and location as a saved one is skipped and reported; `--keep-look-alikes` saves it. A later email does not change a posting that is already saved.
+
+**Counters.** `mail-stats` shows messages read, full postings saved, summary postings, drafts, and duplicates. Each message is counted once, however often a run reads it again; only a hash of it is kept, in `<data>/mail_stats.json`. A draft or summary you finish later stays in its first count. Two runs never overlap.
+
+### Layouts
+
+- **LinkedIn, ITviec, TopCV digests:** many jobs in one email, recognized by the address of each job link. All become summary postings. A link that goes through a tracking redirect is not recognized.
 - labelled lines (`Title:`, `Company:`, `Location:`, `Apply by:` or their Finnish forms), one block per `Title:`
 - one paragraph per job: the title, then `Company · Location`, then the description, with exactly one link
 
-The layouts have been tested on the fictional messages only, **not on real alerts from any job board**. Run `--dry-run` first and compare with the email. In the second layout a greeting written in the same paragraph as the first job would be taken as its title.
+The layouts have been tested on fictional messages only, **not on real alerts from any job board**. Run `--dry-run` first and compare with the email. In the last layout a greeting written in the same paragraph as the first job would be taken as its title.
+
+### Endpoints
+
+The review server (`review`, `demo`) also serves these. The two writes take a form with the screen's `csrf_token`.
+
+| Endpoint | Does |
+|---|---|
+| `GET /mail/stats` | Totals, last run, and the summary postings waiting for a description |
+| `POST /mail/fetch` | Run a fetch now (409 while another one runs) |
+| `POST /jobs/{job_id}/description` | Fields `description` and optional `language` |
 
 ## Text written by strangers
 

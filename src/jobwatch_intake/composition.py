@@ -15,6 +15,7 @@ from jobwatch_intake.adapters.inbound.chat_web import ChatScreen, add_chat_route
 from jobwatch_intake.adapters.inbound.eval_cli import RunTools
 from jobwatch_intake.adapters.inbound.frameworks_eval import FrameworkTools
 from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools
+from jobwatch_intake.adapters.inbound.mail_web import add_mail_routes
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
@@ -25,6 +26,7 @@ from jobwatch_intake.adapters.inbound.trajectory_cli import EvalTools
 from jobwatch_intake.adapters.inbound.web_common import Sessions, sessions_for_port
 from jobwatch_intake.adapters.outbound.alert_email import EmailAlertParser
 from jobwatch_intake.adapters.outbound.incomplete_drafts import IncompleteDrafts
+from jobwatch_intake.adapters.outbound.json_mail_stats import JsonMailStats
 from jobwatch_intake.adapters.outbound.mail_sources import (
     EmlDirectorySource,
     ImapMailSource,
@@ -104,7 +106,9 @@ from jobwatch_intake.application.usage import CostMeter, MeteredLlm, ReportCosts
 from jobwatch_intake.application.llm import LlmClient
 from jobwatch_intake.application.import_cv import ImportCv
 from jobwatch_intake.application.import_job_page import ImportJobPage
+from jobwatch_intake.application.complete_job import CompleteJob
 from jobwatch_intake.application.ingest_alerts import IngestAlerts, MailSource
+from jobwatch_intake.application.mail_fetch import FetchJobMail, ReportMail
 from jobwatch_intake.application.job_search import RankPostings
 from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.measure_matching import MeasureMatching
@@ -433,6 +437,18 @@ def make_ingest_alerts(data_dir: Path) -> IngestAlerts:
         make_save_job(jobs_dir),
         IncompleteDrafts(data_dir / "mail_incomplete", jobs_dir),
     )
+
+
+def make_fetch_job_mail(data_dir: Path) -> FetchJobMail:
+    return FetchJobMail(make_ingest_alerts(data_dir), JsonMailStats(data_dir), SystemClock())
+
+
+def make_report_mail(data_dir: Path) -> ReportMail:
+    return ReportMail(JsonMailStats(data_dir), JsonJobRepository(data_dir / "jobs"))
+
+
+def make_complete_job(data_dir: Path) -> CompleteJob:
+    return CompleteJob(JsonJobRepository(data_dir / "jobs"))
 
 
 def make_fake_predictions(kind: str, labels: Sequence[GoldLabel]) -> PredictionSource:
@@ -796,5 +812,14 @@ def make_web_app(
         agent=agent,
     )
     add_data_routes(app, sessions, _data_sources(data_dir, checkpoints), quiet)
+    add_mail_routes(
+        app,
+        sessions,
+        fetch=lambda: make_fetch_job_mail(data_dir).execute(
+            make_mail_source(None, None, 14, 200)
+        )[1],
+        report=make_report_mail(data_dir),
+        complete=make_complete_job(data_dir),
+    )
     mount_mcp(app, server, port)
     return app
