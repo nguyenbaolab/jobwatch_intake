@@ -128,7 +128,7 @@ The chat rows leave out the shared rules. The extraction rows are not a clean sa
 
 ## Speed of the app with the fake model
 
-The test suite has 1008 tests; the timings below are from v0.1 (2026-12-28).
+The test suite has 1101 tests; the timings below are from v0.1 (2026-12-28).
 
 Measured 2026-12-28 with `tools/measure_demo.py` and the **scripted fake model**, on Intel(R) Core(TM) i7-14650HX (24 logical processors), Windows 11, Python 3.13.17, mcp 2.4.1. Other load: the machine was running other work at the same time.
 
