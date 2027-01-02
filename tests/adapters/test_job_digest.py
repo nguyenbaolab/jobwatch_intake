@@ -62,7 +62,7 @@ def test_each_digest_job_becomes_a_summary_posting(tmp_path: Path, capsys):
         "Hồ Chí Minh",
     )
     # Only what the mail says.
-    assert linkedin["salary"] is None and linkedin["skills"] == []
+    assert linkedin.get("salary") is None and linkedin.get("skills") is None
 
 
 def test_a_message_is_counted_once(tmp_path: Path, capsys):
