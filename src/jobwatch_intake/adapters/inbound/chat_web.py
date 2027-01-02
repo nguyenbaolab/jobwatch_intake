@@ -76,7 +76,7 @@ class _State:
 
 
 def _json(value: Any) -> str:
-    return escape(json.dumps(value, indent=2, ensure_ascii=False))
+    return escape(visible(json.dumps(value, indent=2, ensure_ascii=False)))
 
 
 def _called(call: CalledTool) -> str:
@@ -88,7 +88,7 @@ def _called(call: CalledTool) -> str:
     result = (
         _json(outcome.structured)
         if outcome.structured is not None and not outcome.is_error
-        else escape(outcome.text)
+        else escape(visible(outcome.text))
     )
     return (
         f"<li><strong>{escape(outcome.name)}</strong>: {status}{confirmed}"
@@ -99,7 +99,7 @@ def _called(call: CalledTool) -> str:
 
 def _skipped(skipped: SkippedTool) -> str:
     return (
-        f"<li><strong>{escape(skipped.name)}</strong>: {escape(skipped.reason)}"
+        f"<li><strong>{escape(visible(skipped.name))}</strong>: {escape(visible(skipped.reason))}"
         f"<pre>{_json(skipped.arguments)}</pre></li>"
     )
 
@@ -119,15 +119,15 @@ def _turn(turn: Turn, latest: bool = False) -> str:
     reply = (
         "<h3>Model reply</h3>"
         "<p class='muted'>The model's words. Check them against the tool results.</p>"
-        f"<pre>{escape(turn.reply)}</pre>"
+        f"<pre>{escape(visible(turn.reply))}</pre>"
         if turn.reply
         else ""
     )
-    notice = f"<p class='warn'>{escape(turn.notice)}</p>" if turn.notice else ""
+    notice = f"<p class='warn'>{escape(visible(turn.notice))}</p>" if turn.notice else ""
     anchor = " id='end'" if latest else ""
     return (
         f"<section class='turn'{anchor}>"
-        f"<p><strong>You</strong></p><pre class='said'>{escape(turn.user_text)}</pre>"
+        f"<p><strong>You</strong></p><pre class='said'>{escape(visible(turn.user_text))}</pre>"
         "<h3>Tools called</h3>"
         "<p class='muted'>Listed by the app from what the MCP server returned, or that it gave "
         "no answer. Not by the model.</p>"

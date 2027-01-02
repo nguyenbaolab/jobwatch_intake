@@ -3,7 +3,7 @@ Role: Read one job-alert email and split it into postings.
 Depends on: the standard library, application, and domain.
 
 The email is untrusted data. It is only read as text: nothing in it is run, and no link is opened.
-Two layouts are recognized (see README, "Job alerts by email"); anything else is counted as not
+Two layouts are recognized (see docs/GUIDE.md, "Job alerts by email"); anything else is counted as not
 recognized instead of being guessed at.
 """
 

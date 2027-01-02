@@ -155,7 +155,8 @@ def _size(data: list) -> int:
         words = raw.replace(b"(", b" ").replace(b")", b" ").split() if raw else []
         if b"RFC822.SIZE" in words:
             return int(words[words.index(b"RFC822.SIZE") + 1])
-    return 0
+    # A size the server does not say is not a small size: do not download the message.
+    return MAX_MAIL_BYTES + 1
 
 
 class EmlDirectorySource:

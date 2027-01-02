@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobwatch-intake"
-version = "0.1.0"
-description = "Take in a raw job posting for Jobwatch."
+version = "0.7.0"
+description = "Local job-application assistant: fit score, cover-letter draft, chat over MCP tools, and human review."
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2",
@@ -14,6 +14,7 @@ dependencies = [
     "mcp>=2.4.1,<3",
     "httpx2>=2.10",
     "pypdf>=7.4.2",
+    "anyio>=4",
 ]
 
 [project.optional-dependencies]
@@ -24,11 +25,15 @@ dev = [
     "celery>=5.4,<6",
     "langgraph>=1.3,<2",
     "pydantic-ai-slim[openai]>=2.85,<3",
+    "langsmith>=0.3",
+    "openai>=1",
 ]
 # The LangGraph chat agent (--agent langgraph) and the Pydantic AI extraction port.
 agents = [
     "langgraph>=1.3,<2",
     "pydantic-ai-slim[openai]>=2.85,<3",
+    "langsmith>=0.3",
+    "openai>=1",
 ]
 # The queue commands: worker and enqueue. A Redis broker also needs the redis package.
 queue = [

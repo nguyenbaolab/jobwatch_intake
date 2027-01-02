@@ -10,7 +10,18 @@ dist/
 data/
 data/jobs/*.json
 data/labels/*.json
-/loi-*.txt
-/thieu-gach.txt
 .env
 .env.*
+# Files the README has you make in this directory: your CV, saved pages and mail, your own
+# postings, and the export of your data. This repository is public.
+*.pdf
+*.docx
+*.zip
+*.eml
+my-*
+saved-page.html
+profile.json
+fit_labels.csv
+cv.txt
+cv.md
+!examples/**

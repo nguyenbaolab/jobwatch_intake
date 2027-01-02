@@ -55,7 +55,8 @@ class LocalFiles:
                 directory = self._data / folder
                 if not directory.is_dir():
                     continue
-                name = re.compile(rf"{pattern}(\.tmp)?")
+                # "x.json.tmp", or "x.json.<8 random characters>.tmp".
+                name = re.compile(rf"{pattern}((\.[a-z0-9_]{{8}})?\.tmp)?")
                 found += [
                     (group, path)
                     for path in sorted(directory.iterdir())

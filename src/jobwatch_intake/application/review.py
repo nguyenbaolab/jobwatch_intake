@@ -192,7 +192,8 @@ class MarkReviewShown:
         if packet is None:
             raise ReviewNotFound(f"review {application_id} does not exist")
         updated = packet.mark_shown(self._clock.now())
-        self._reviews.save(updated)
+        if updated is not packet:
+            self._reviews.save(updated)
         return updated
 
 

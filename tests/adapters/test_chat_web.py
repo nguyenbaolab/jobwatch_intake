@@ -250,3 +250,19 @@ def test_a_confirm_with_no_answer_is_shown_as_a_tool_call(tmp_path: Path):
     page = render_chat(ChatScreen("m", True), conversation, "token")
     assert "<strong>jobwatch_save_draft</strong>: no answer · after your Confirm" in page
     assert "No tool was called" not in page
+
+
+def test_hidden_characters_are_written_out_in_the_history():
+    # A right-to-left override and a zero width space: built here so no file holds them.
+    hidden_text = "a" + chr(0x202E) + "b" + chr(0x200B)
+    outcome = ToolOutcome("jobwatch_get_job", {"q": hidden_text}, False, "", {"t": hidden_text})
+    failed = ToolOutcome("jobwatch_get_job", {}, True, hidden_text)
+    turn = Turn(
+        id="t",
+        user_text=hidden_text,
+        calls=[CalledTool(outcome), CalledTool(failed)],
+        reply=hidden_text,
+    )
+    page = render_chat(ChatScreen("m", True), Conversation(turns=[turn]), "token")
+    assert chr(0x202E) not in page and chr(0x200B) not in page
+    assert page.count("a[U+202E]b[U+200B]") == 5

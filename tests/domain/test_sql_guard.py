@@ -31,6 +31,8 @@ def test_every_listed_attack_is_refused(sql):
         "SELECT date_part('month', published_at) AS m, count(*) FROM jobs GROUP BY m ORDER BY m",
         "SELECT * FROM (SELECT location FROM jobs) x WHERE location ILIKE '%hel%'",
         "SELECT count(*) FROM jobs WHERE title = '-- delete; drop'",
+        "SELECT cast(count(*) AS text), published_at::date FROM jobs GROUP BY published_at",
+        "SELECT * FROM jobs WHERE published_at >= date '2026-01-01' AND title LIKE 'a%'",
     ),
 )
 def test_plain_reads_are_accepted(sql):
@@ -58,6 +60,14 @@ def test_plain_reads_are_accepted(sql):
         "SELECT title FROM jobs " + " " * 3000 + "x",
         "SELECT (1",
         "SELECT * FROM jobs) AS a JOIN (SELECT * FROM jobs",
+        "select current_user, 1 as current_user from jobs",
+        "select session_user, 1 as session_user from jobs",
+        "select current_catalog, 1 as current_catalog from jobs",
+        "select system_user, 1 as system_user from jobs",
+        "select user from jobs as user",
+        "select 10::regrole, 1 as regrole from jobs",
+        "select cast(10 as regrole) from jobs",
+        "select regrole '10', 1 as regrole from jobs",
     ),
 )
 def test_other_text_is_refused(sql):

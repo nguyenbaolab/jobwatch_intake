@@ -43,6 +43,16 @@ _FUNCTIONS = frozenset(
     rank row_number round string_agg sum trim upper
     """.split()
 )
+# PostgreSQL evaluates these without parentheses, so an alias of the same name must not make one
+# of them a known word.
+_SESSION_VALUES = frozenset(
+    """
+    current_catalog current_role current_schema current_time current_user localtime localtimestamp
+    session_user system_user user
+    """.split()
+)
+# The only types after "::" or in CAST. Others, such as regrole, turn a number into a name.
+_TYPES = frozenset("text integer numeric date timestamp".split())
 # Words that may stand before "(" without being a function.
 _BEFORE_PARENTHESIS = frozenset(
     """
@@ -130,6 +140,7 @@ def check_sql(sql: str) -> str:
         if before == "as" or before == ")" or before in relations:
             aliases.add(value)
 
+    _check_types(tokens)
     known = _KEYWORDS | _FUNCTIONS | columns | relations | aliases
     for index, (kind, value) in enumerate(tokens):
         if kind != "word":
@@ -137,6 +148,8 @@ def check_sql(sql: str) -> str:
         # Every system catalog starts with pg_, and they need no schema name to be reached.
         if value.startswith("pg_") or value == "information_schema":
             raise UnsafeSql(f"system objects are not allowed: {value}")
+        if value in _SESSION_VALUES:
+            raise UnsafeSql(f"session values are not allowed: {value}")
         if value not in known:
             raise UnsafeSql(f"not a known word, view, or column: {value}")
         following = words[index + 1] if index + 1 < len(words) else ""
@@ -145,6 +158,24 @@ def check_sql(sql: str) -> str:
         if value in ("from", "join"):
             _check_relation(tokens, index + 1, relations, words[index - 1])
     return text
+
+
+def _check_types(tokens: list[tuple[str, str]]) -> None:
+    """A type name is not an alias: refuse every type that is not listed, however it is written."""
+    openers: list[str] = []
+    for index, (kind, value) in enumerate(tokens):
+        previous = tokens[index - 1] if index else ("", "")
+        following = tokens[index + 1][1] if index + 1 < len(tokens) else ""
+        if value == "(":
+            openers.append(previous[1])
+        elif value == ")" and openers:
+            openers.pop()
+        elif kind == "cast" or (value == "as" and openers[-1:] == ["cast"]):
+            if following not in _TYPES:
+                raise UnsafeSql(f"type not allowed: {following}")
+        elif kind == "string" and previous[0] == "word" and previous[1] not in _KEYWORDS:
+            # "regrole '10'" is a cast too.
+            raise UnsafeSql(f"type not allowed: {previous[1]}")
 
 
 # Words that end a FROM list.

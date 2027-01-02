@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
 from jobwatch_intake.adapters.outbound.json_job_repository import JsonJobRepository
+from jobwatch_intake.adapters.outbound.json_review_repository import JsonReviewRepository
 from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.save_job import SaveJob, SaveJobCommand
 from jobwatch_intake.domain.application import ApplicationStatus
@@ -187,3 +188,64 @@ def test_text_draft_is_shown_apart_and_escaped(tmp_path: Path):
     damaged = client.get(f"/applications/{application_id}")
     assert damaged.status_code == 200
     assert "cannot be read" in damaged.text
+
+
+def test_hidden_characters_are_written_out_in_the_saved_draft(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    ok(
+        tmp_path,
+        "jobwatch_save_draft",
+        {
+            "job_id": next((tmp_path / "jobs").glob("job-*.json")).stem,
+            "draft_text": "Hello " + chr(0x202E) + "there.",
+            "idempotency_key": "hidden-1",
+        },
+    )
+    page = _client(tmp_path).get(f"/applications/{application_id}").text
+    assert "Hello [U+202E]there." in page
+    assert chr(0x202E) not in page
+
+
+def test_a_review_that_cannot_be_built_does_not_count_as_shown(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    profile = tmp_path / "profile.json"
+    saved = profile.read_bytes()
+    profile.write_text("not json", encoding="utf-8")
+    client = _client(tmp_path)
+    assert client.get(f"/applications/{application_id}").status_code == 409
+    reviews = JsonReviewRepository(tmp_path / "reviews")
+    assert not reviews.get(application_id).shown
+    profile.write_bytes(saved)
+    assert "Mark as submitted" in client.get(f"/applications/{application_id}").text
+    assert reviews.get(application_id).shown
+
+
+def test_a_second_view_does_not_rewrite_the_review(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    client = _client(tmp_path)
+    client.get(f"/applications/{application_id}")
+    path = tmp_path / "reviews" / f"{application_id}.json"
+    before = path.stat().st_mtime_ns
+    client.get(f"/applications/{application_id}")
+    assert path.stat().st_mtime_ns == before
+
+
+def test_the_submit_button_does_not_take_a_key_from_the_client(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    client = _client(tmp_path)
+    token = _csrf(client.get(f"/applications/{application_id}").text)
+    client.post(
+        f"/applications/{application_id}/submit",
+        data={"csrf_token": token, "idempotency_key": "mcp:chosen-by-client"},
+    )
+    stored = (tmp_path / "idempotency.json").read_text(encoding="utf-8")
+    assert f"submit-{application_id}" in stored
+    assert "chosen-by-client" not in stored
+
+
+def test_an_oversized_form_is_refused(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    client = _client(tmp_path)
+    url = f"/applications/{application_id}/submit"
+    assert client.post(url, data={"a": "x" * 100_001}).status_code == 413
+    assert client.post(url, data={f"f{n}": "1" for n in range(21)}).status_code == 413

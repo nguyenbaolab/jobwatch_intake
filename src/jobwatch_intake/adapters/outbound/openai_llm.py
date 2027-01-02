@@ -21,6 +21,7 @@ from jobwatch_intake.application.llm import (
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 DEFAULT_MODEL = "colibri/qwen4-35b-a3b-colibri"
+MAX_RESPONSE_BYTES = 10_000_000
 ENV_BASE_URL = "JOBWATCH_LLM_BASE_URL"
 ENV_MODEL = "JOBWATCH_LLM_MODEL"
 ENV_API_KEY = "JOBWATCH_LLM_API_KEY"
@@ -65,10 +66,16 @@ def token_count(usage: Any, key: str) -> int | None:
 
 
 def _urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
+    # urlopen also opens file: and ftp: addresses; a model server is neither.
+    if not url.lower().startswith(("http://", "https://")):
+        raise LlmError("LLM request failed: the base URL must start with http:// or https://")
     try:
         request = urllib.request.Request(url, data=body, headers=headers, method="POST")
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.read()
+            reply = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(reply) > MAX_RESPONSE_BYTES:
+            raise LlmError("LLM request failed: the response is too large")
+        return reply
     except urllib.error.HTTPError as exc:
         # A busy or broken server may answer later; any other refusal will be refused again.
         again = exc.code in (408, 429) or exc.code >= 500

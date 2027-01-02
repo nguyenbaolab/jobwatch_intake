@@ -8,7 +8,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from jobwatch_intake.adapters.outbound.atomic_json import read_json, write_json
-from jobwatch_intake.application.ports import IdempotencyRecord
+from jobwatch_intake.application.ports import (
+    IdempotencyRecord,
+    UnreadableIdempotencyRecords,
+)
 
 
 class JsonIdempotencyStore:
@@ -18,9 +21,12 @@ class JsonIdempotencyStore:
     def _load(self) -> dict[str, dict[str, object]]:
         if not self._path.exists():
             return {}
-        data = read_json(self._path)
+        try:
+            data = read_json(self._path)
+        except (ValueError, RecursionError) as exc:
+            raise UnreadableIdempotencyRecords() from exc
         if not isinstance(data, dict):
-            return {}
+            raise UnreadableIdempotencyRecords()
         return data
 
     def get(self, key: str) -> IdempotencyRecord | None:
