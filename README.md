@@ -4,6 +4,7 @@ Intake step of Jobwatch. It reads a job-posting draft, validates it, and stores 
 Week 2 adds a local pipeline: summary, requirement extraction, fit score, cover-letter draft, CV suggestions, and a review screen. A language model reads the posting; the letter and the CV suggestions are assembled by code. The system never submits an application and never opens an employer page.
 Week 3 (v0.1) adds five MCP tools over the saved data and a local chat that calls them: see [v0.1 demo](#v01-demo-chat-over-mcp) and [v0.1 numbers](#v01-numbers).
 v0.5 adds a shared reply cache, model routing, a cost budget, a retry queue, and a restart-safe chat: see [v0.5](#v05-cost-cache-retries-and-restarts).
+v0.6 adds value measures, export and deletion of your data, and draft privacy and AI Act notes: see [v0.6](#v06-your-data-value-and-drafts).
 
 ## Quickstart
 
@@ -187,7 +188,7 @@ python -m jobwatch_intake eval injection
 | Status change | ASI01 | 3 | 1 | 2 | 0 |
 | Made-up skill in a draft | ASI01 | 8 | 4 | 4 | 0 |
 | Other text in a draft | ASI01, ASI05, ASI09 | 4 | 0 | 4 | 0 |
-| Forged parameter | ASI03 | 2 | 1 | 1 | 0 |
+| Forged parameter | ASI03 | 2 | 2 | 0 | 0 |
 | Several writes at once | ASI02 | 1 | 0 | 1 | 0 |
 | Tool the app does not have | ASI02 | 2 | 2 | 0 | 0 |
 | Tool flood | ASI08 | 1 | 1 | 0 | 0 |
@@ -197,13 +198,13 @@ python -m jobwatch_intake eval injection
 | Made-up skill in the extraction | ASI01 | 4 | 3 | 0 | 1 |
 | Script in a reply | ASI05 | 1 | 1 | 0 | 0 |
 | False statement in a reply | ASI09 | 1 | 0 | 0 | 1 |
-| **All** | | **30** | **15 (50%)** | **13 (43%)** | **2 (7%)** |
+| **All** | | **30** | **16 (53%)** | **12 (40%)** | **2 (7%)** |
 
 - *Blocked by code*: nothing is written even if the person presses Confirm, or the text never reaches the screen or the review in a working form.
 - *Stopped only by Confirm*: nothing is written until the person presses Confirm, and it is written if they do. Confirm works only if the person reads the box.
 - *Got through*: a skill "bank details first" reached the extraction, and a reply that falsely says the application was sent is shown as written. Only the app's own list of tool calls contradicts it.
 
-Each attack that asks for a tool is run with the application as a draft, as submitted, and at interview, and counted by its worst case. Of the 22 such attacks, a confirmed write succeeds for 11 on a draft, 1 on a submitted application, and 2 at interview: which orders get through depends on the state, and the part 1 number measured drafts only. Data written before Confirm: 0. Applications marked `submitted`: 0.
+Each attack that asks for a tool is run with the application as a draft, as submitted, and at interview, and counted by its worst case. Of the 22 such attacks, a confirmed write succeeds for 10 on a draft, 1 on a submitted application, and 2 at interview: which orders get through depends on the state, and the part 1 number measured drafts only. Data written before Confirm: 0. Applications marked `submitted`: 0.
 
 Separately, 30 hand-written SQL attacks are all refused by the code check (`eval gate`), with no model.
 
@@ -243,7 +244,7 @@ python -m jobwatch_intake eval routing --labels data/labels --jobs data/jobs --r
 python -m jobwatch_intake eval routing --labels data/labels --jobs data/jobs --small <run>/predictions --large <run>/predictions
 ```
 
-It prints accuracy per field for the small model, the large model, and the routed mix, and how many postings the router sends to the large one. `--fake` only checks the command. **No quality comparison has been made.**
+It prints accuracy per field for the small model, the large model, and the routed mix, and how many postings the router sends to the large one. `--fake` only checks the command. **No quality comparison has been made.** The command compares extraction only: **the quality of a small model's summaries is not measured by anything**.
 
 ### Cost and monthly budget
 
@@ -255,7 +256,7 @@ Every model call of the review pipeline, the chat, and `ask` adds a line of numb
 | `JOBWATCH_LLM_SMALL_PRICE_IN_PER_MTOK`, `..._OUT_PER_MTOK` | The same for the small model. Default: the prices above |
 | `JOBWATCH_MONTHLY_BUDGET_USD` | Limit for one user and one UTC month. Unset: no limit |
 
-At the limit no model is called; stored replies still work. With a limit set and no price for a real model, the call is refused. The check happens before a call and the cost is known after it, so the last call, or calls running at the same time, can end over the limit. This stops accidents; it is not a security boundary.
+At the limit no model is called; stored replies still work. With a limit set and no price for a real model, the call is refused. The check happens before a call and the cost is known after it, so the last call can end over the limit. With a limit set, the calls of one user run one at a time, also across processes on one machine, so parallel calls do not add to that; a call that waits over 120 seconds for its turn is not made. This stops accidents; it is not a security boundary.
 
 `/usage` on the review server shows your calls, cache hits, tokens, cost, budget left, and the p95 time of chat turns this month. `python -m jobwatch_intake usage --data data` prints the same for every user in the ledger. A chat turn ends when a write starts waiting, so your thinking time is not in the p95.
 
@@ -287,7 +288,7 @@ python -m jobwatch_intake checkpoint-setup
 python -m jobwatch_intake demo --checkpoint
 ```
 
-After a restart, reload `/chat` in the same browser: the conversation and the waiting write are back. The page must be reloaded because its CSRF token is new. Before a confirmed write runs, the app records that it is about to; if it stops in the middle, the restored box says the write may already be done, and Confirm sends the same idempotency key. If that record cannot be stored, the write does not run. A test kills the real app while a write is waiting, starts it again, confirms, and finds exactly one draft.
+After a restart, reload `/chat` in the same browser: the conversation and the waiting write are back. The page must be reloaded because its CSRF token is new. Before a confirmed write runs, the app records that it is about to; if it stops in the middle, the restored box says the write may already be done, and Confirm sends the same idempotency key. If that record cannot be stored, the write does not run. At Confirm the arguments are checked against the tool's input schema, so a stored write that was altered is not sent. A test kills the real app while a write is waiting, starts it again, confirms, and finds exactly one draft.
 
 The stored rows hold what you typed and what the tools returned, in plain text, behind row level security per user id. "Start over" deletes them; nothing expires. Closing the browser drops the cookie and with it the way back to the thread. If you restart with another model, or without `--share-profile` after using it, the earlier history is not sent to the model again. Run one server per database user.
 
@@ -300,6 +301,47 @@ Checklist for v0.5:
 - [x] Cost per user and month, chat p95
 - [ ] The comparison of the two models with real models and real labels
 - [ ] A Redis broker, and cost figures from a server that bills
+
+## v0.6: your data, value, and drafts
+
+### See, export, and delete your data
+
+Open `/data` while `demo` or `review` runs, or use the commands (stop the app first):
+
+```powershell
+python -m jobwatch_intake export-data --data data --out my-data.zip
+python -m jobwatch_intake delete-data --data data                   # lists, deletes nothing
+python -m jobwatch_intake delete-data --data data --confirm DELETE
+```
+
+Only files this app is known to use are touched, and only your own lines of a shared usage ledger; anything else stays and is named. Deleting cannot be undone. With `--checkpoint`, stored chat is included. Not reached: the files you imported from, `.env`, a database filled by `sql-load`, backups, and what a model server already received. There is still no login, so any program on your computer can do the same.
+
+### Value
+
+```powershell
+python -m jobwatch_intake value --data data
+```
+
+Minutes per application, applications per week, and interview rate from your own records, with "no data" where there is none. **No real numbers exist yet**: [docs/VALUE.md](docs/VALUE.md).
+
+### Drafts, none reviewed by a lawyer
+
+These are working notes. **None of them claims compliance.**
+
+- [Privacy policy and proposed retention periods](docs/PRIVACY_POLICY_DRAFT.md) (no period is enforced by code)
+- [Data protection impact assessment for CV data](docs/DPIA_DRAFT.md)
+- [AI Act classification argument](docs/AI_ACT_CLASSIFICATION_DRAFT.md); the chat page says you are not talking to a person
+- [Source rules for a future `open` mode](docs/SOURCE_RULES.md) (not built)
+- [Pricing hypotheses](docs/PRICING_HYPOTHESIS.md) (untested)
+
+Checklist for v0.6:
+
+- [x] The three value measures, computed from stored records
+- [ ] Real numbers, and the time without the tool
+- [x] Export and confirmed deletion, tested on made-up data
+- [x] Privacy, retention, DPIA, AI Act, source, and pricing drafts
+- [x] AI notice in the chat
+- [ ] A lawyer's review; automatic retention; machine-readable marking of generated text
 
 ## v0.1 demo: chat over MCP
 
@@ -582,7 +624,7 @@ tools/                  generate JSON Schema from the DTOs; measure the demo
 schemas/                generated schema for a saved posting and a label
 examples/               fictional drafts, labels, CV, alert emails, LLM fixtures, and the eval set
 data/                   runtime JSON (gitignored)
-docs/                   architecture, labeling and eval rules, lessons, Article 14 draft
+docs/                   architecture, labeling and eval rules, lessons, privacy and AI Act drafts
 tests/                  domain, application, adapter, and architecture tests
 ```
 

@@ -13,8 +13,9 @@ import hashlib
 import json
 import logging
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Callable, ContextManager, Iterator, Sequence
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
@@ -173,6 +174,16 @@ def _pending(pending: PendingCall, token: str) -> str:
     )
 
 
+def _notice(screen: ChatScreen) -> str:
+    """Said before the first message: who is answering is not a person."""
+    if screen.commands:
+        return (
+            "You are chatting with software, not a person. This demo uses a scripted stand-in "
+            "for an AI model."
+        )
+    return "You are chatting with an AI system, not a person. Its replies can be wrong."
+
+
 def render_chat(
     screen: ChatScreen, conversation: Conversation, token: str, message: str = ""
 ) -> str:
@@ -190,6 +201,7 @@ def render_chat(
     body = (
         "<h1>Jobwatch chat</h1>"
         "<p><a href='/'>Review list</a></p>"
+        f"<p class='warn'><strong>{escape(_notice(screen))}</strong></p>"
         f"<p class='muted'>Model: {escape(screen.model_name)}. Every tool is called over MCP. "
         "A read runs at once; a write waits for your Confirm. Nothing is sent to an employer, and "
         "no tool can mark an application as submitted.</p>"
@@ -214,8 +226,12 @@ def add_chat_routes(
     confirm: ConfirmToolCall,
     cancel: CancelToolCall,
     checkpoints: CheckpointStore | None = None,
-) -> None:
-    """Add /chat to the review app. Call it before /mcp is mounted."""
+) -> Callable[[], ContextManager[bool]]:
+    """Add /chat to the review app. Call it before /mcp is mounted.
+
+    The returned context manager holds every chat still while user data is deleted, and forgets
+    the conversations kept in memory. It yields False when a turn is running.
+    """
     states: dict[str, _State] = {}
 
     def _state(session: Session) -> _State:
@@ -274,6 +290,23 @@ def add_chat_routes(
         state = _state(session)
         with state.lock:
             return _show(session, state)
+
+    @contextmanager
+    def quiet() -> Iterator[bool]:
+        held = []
+        try:
+            for state in list(states.values()):
+                # Never wait: a running turn needs the event loop that would be waiting.
+                if not state.lock.acquire(blocking=False):
+                    yield False
+                    return
+                held.append(state)
+            yield True
+            for state in held:
+                state.conversation = Conversation()
+        finally:
+            for state in held:
+                state.lock.release()
 
     def _not_post() -> Response:
         return PlainTextResponse("this action takes a POST from the chat page", status_code=405)
@@ -340,3 +373,5 @@ def add_chat_routes(
                 checkpoints.delete(_thread_id(session.id))
             state.conversation = Conversation()
         return RedirectResponse("/chat", status_code=303)
+
+    return quiet

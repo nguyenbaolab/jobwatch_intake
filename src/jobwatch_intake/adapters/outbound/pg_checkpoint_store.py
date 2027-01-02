@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from jobwatch_intake.adapters.outbound.pg_rls import (
     UnsafeDatabaseRole,
@@ -18,6 +18,7 @@ from jobwatch_intake.adapters.outbound.pg_rls import (
     require_rls,
 )
 from jobwatch_intake.application.chat_checkpoint import CheckpointError
+from jobwatch_intake.application.user_data import DataGroup, UserDataError
 from jobwatch_intake.domain.chunking import check_user_id
 
 TABLE = "chat_checkpoints"
@@ -100,3 +101,46 @@ class PgCheckpointStore:
             user_id=self._user_id,
             thread_id=thread_id,
         )
+
+    def describe(self) -> Sequence[DataGroup]:
+        count = len(self._own_rows())
+        return (DataGroup("your stored chat threads", count),) if count else ()
+
+    def export(self) -> Sequence[tuple[str, bytes]]:
+        return tuple(
+            (f"chat/{thread_id}.json", state.encode("utf-8"))
+            for thread_id, state in self._own_rows()
+        )
+
+    def delete_all(self) -> int:
+        try:
+            return len(
+                self._run(
+                    f"DELETE FROM {TABLE} WHERE user_id = :user_id RETURNING thread_id",
+                    user_id=self._user_id,
+                )
+            )
+        except CheckpointError as exc:
+            raise UserDataError(str(exc)) from exc
+
+    def left(self) -> Sequence[str]:
+        return ()
+
+    def _own_rows(self) -> list[Any]:
+        try:
+            return self._run(
+                f"SELECT thread_id, state FROM {TABLE} WHERE user_id = :user_id ORDER BY thread_id",
+                user_id=self._user_id,
+            )
+        except CheckpointError as exc:
+            raise UserDataError(str(exc)) from exc
+
+
+class OwnChatThreads:
+    """The stored chat of one user, as a place that holds user data."""
+
+    def __init__(self, store: PgCheckpointStore):
+        self.describe = store.describe
+        self.export = store.export
+        self.delete = store.delete_all
+        self.left = store.left

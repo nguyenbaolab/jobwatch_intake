@@ -18,6 +18,7 @@ from pg_cluster import OWNER, find_bin, temporary_cluster
 
 from jobwatch_intake.adapters.outbound.pg_checkpoint_store import (
     TABLE,
+    OwnChatThreads,
     PgCheckpointStore,
     create_checkpoint_schema,
 )
@@ -339,3 +340,32 @@ def test_the_app_is_killed_with_a_write_waiting(cluster, tmp_path: Path):
         assert "Done after your Confirm." in browser.confirm()
         browser.close()
     assert save_rows(data) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"arguments": ["not", "a", "mapping"]},
+        {"attempted": "yes"},
+        {"turn_id": "another-turn"},
+        {"name": "jobwatch_search_jobs"},
+    ],
+)
+def test_a_waiting_write_the_app_could_not_have_made_is_refused(change):
+    state = to_state(conversation_with_a_waiting_write(), "m", True)
+    state["pending"] = {**state["pending"], **change}
+    with pytest.raises(CheckpointError):
+        from_state(state, "m", True)
+
+
+def test_only_my_stored_chat_is_exported_and_deleted(cluster):
+    connect, _ = cluster
+    mine = PgCheckpointStore(connect, "user-mine")
+    theirs = PgCheckpointStore(connect, "user-theirs")
+    mine.save("t1", {"who": "me"})
+    theirs.save("t1", {"who": "them"})
+    own = OwnChatThreads(mine)
+    assert [name for name, _ in own.export()] == ["chat/t1.json"]
+    assert b"them" not in own.export()[0][1]
+    assert own.delete() == 1 and own.export() == ()
+    assert theirs.load("t1") == {"who": "them"}

@@ -90,6 +90,7 @@ def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, 
         f"{listing}"
         "<p><a href='/chat'>Chat over the Jobwatch tools</a></p>"
         "<p><a href='/usage'>Model use and cost</a></p>"
+        "<p><a href='/data'>Your data: export or delete</a></p>"
     )
     return page("Jobwatch review", body)
 
@@ -158,7 +159,10 @@ def _summary(packet: ReviewPacket) -> str:
             f"<p class='warn'>No summary was made: {escape(packet.summary_error)} "
             "Read the saved posting itself.</p>"
         )
-    return f"<p>{escape(packet.summary.text)}</p>"
+    return (
+        "<p class='muted'>Written by an AI model from the posting. It can be wrong.</p>"
+        f"<p>{escape(packet.summary.text)}</p>"
+    )
 
 
 def _out_of_date(view: ReviewView) -> str:

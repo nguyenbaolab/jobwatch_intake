@@ -24,6 +24,8 @@ from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
 from jobwatch_intake.adapters.inbound.routing_eval import run_routing_eval
 from jobwatch_intake.adapters.inbound.task_queue import run_queue
 from jobwatch_intake.adapters.inbound.usage_screen import run_usage
+from jobwatch_intake.adapters.inbound.user_data_screen import run_delete_data, run_export_data
+from jobwatch_intake.adapters.inbound.value_cli import run_value
 from jobwatch_intake.adapters.inbound.search_cli import run_find_jobs, run_search_eval
 from jobwatch_intake.adapters.inbound.sql_cli import run_ask, run_sql_eval, run_sql_load
 from jobwatch_intake.adapters.inbound.trajectory_cli import COMMANDS, run_trajectory_eval
@@ -54,6 +56,8 @@ from jobwatch_intake.composition import (
     make_queue_app,
     make_report_costs,
     make_routing_models,
+    make_measure_value,
+    make_user_data_sources,
     setup_checkpoints,
 )
 
@@ -152,6 +156,12 @@ def main(argv: list[str] | None = None) -> int:
         return _run_review(args[1:])
     if args[:1] == ["usage"]:
         return run_usage(args[1:], make_report=make_report_costs)
+    if args[:1] == ["value"]:
+        return run_value(args[1:], make_measure=make_measure_value)
+    if args[:1] == ["export-data"]:
+        return run_export_data(args[1:], make_sources=make_user_data_sources)
+    if args[:1] == ["delete-data"]:
+        return run_delete_data(args[1:], make_sources=make_user_data_sources)
     if args[:1] in (["worker"], ["enqueue"]):
         return run_queue(args[0], args[1:], make_app=make_queue_app)
     if args == ["checkpoint-setup"]:

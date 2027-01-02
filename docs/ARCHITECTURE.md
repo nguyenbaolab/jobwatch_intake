@@ -343,3 +343,9 @@ Postgres, for example, without editing the domain:
 - `adapters/inbound/task_queue.py` is the only module that imports Celery, and only when a queue command runs.
 - `application/chat_checkpoint.py` turns a conversation into plain data. `adapters/inbound/chat_web.py` stores it around each step; the turn logic in `application/chat.py` is unchanged. `adapters/outbound/pg_checkpoint_store.py` opens one connection per call. LangGraph is not used.
 
+## Your data and value (v0.6)
+
+- `application/user_data.py` has one port, `UserDataSource`: describe, export, delete, and what is left. Its sources are the known files of the data directory (`adapters/outbound/local_user_data.py`), the own lines of the usage ledger, and the stored chat threads. Deleting needs the typed word, checked in the use case.
+- `adapters/inbound/user_data_screen.py` serves `/data` and the two commands. While it deletes, the chat holds its conversations still and then forgets them.
+- `application/measure_value.py` reads applications, reviews, and the audit log; `adapters/inbound/value_cli.py` prints it.
+- `application/tool_arguments.py` checks a write's arguments against the tool's schema before `ConfirmToolCall` sends it.
