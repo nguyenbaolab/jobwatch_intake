@@ -667,6 +667,10 @@ Dependencies point inward. Domain holds the business rules and uses only the sta
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+![Architecture diagram: intake, review, chat, MCP tools, the data directory and the model server](docs/architecture/architecture.png)
+
+The diagram source is [docs/architecture/architecture.json](docs/architecture/architecture.json). The interactive version is [docs/architecture/architecture.html](docs/architecture/architecture.html).
+
 Label rules: [docs/LABELING.md](docs/LABELING.md). Eval rules: [docs/EVAL_RULES.md](docs/EVAL_RULES.md).
 
 Ideas taken from other projects, with their licences: [docs/LESSONS_FROM_OSS.md](docs/LESSONS_FROM_OSS.md). No code was copied.
