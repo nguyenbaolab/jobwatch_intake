@@ -143,13 +143,18 @@ def _disclaimed(sentence: str) -> list[tuple[int, int]]:
 
 
 def unsupported_skills(
-    text: str, profile_skills: Sequence[str], title: str = "", company: str = ""
+    text: str,
+    profile_skills: Sequence[str],
+    title: str = "",
+    company: str = "",
+    employer_sentences: bool = True,
 ) -> tuple[str, ...]:
     """Skills the text claims and the profile does not list, as they are written, each once.
 
     A sentence about the employer ("Your team uses Azure.") and a skill the sentence says the
     person lacks or wants to learn are not claims. The posting's title and company are passed
-    over in a sentence about applying.
+    over in a sentence about applying. employer_sentences=False is for a text that is exported as the
+    person's own, where such a sentence can still claim a skill for them.
     """
     listed = " , ".join(profile_skills)
     known = {name for name, pattern in SKILL_NAMES if pattern.search(listed)}
@@ -157,7 +162,11 @@ def unsupported_skills(
     known |= {skill.strip().lower() for skill in profile_skills}
     found: dict[str, str] = {}
     for sentence in split_sentences(readable(text)):
-        if sentence.casefold().startswith(("you ", "your ")) and not _FIRST_PERSON.search(sentence):
+        if (
+            employer_sentences
+            and sentence.casefold().startswith(("you ", "your "))
+            and not _FIRST_PERSON.search(sentence)
+        ):
             continue
         if _ABOUT_APPLYING.search(sentence):
             for name in (title, company):
@@ -172,6 +181,32 @@ def unsupported_skills(
                     found.setdefault(name, match.group(0))
                     break
     return tuple(found.values())
+
+
+def _canonical(skill: str) -> str:
+    """One name for the ways SKILL_NAMES knows a skill is written; else the skill in lower case."""
+    text = " ".join(skill.split())
+    for name, pattern in SKILL_NAMES:
+        if pattern.fullmatch(text):
+            return name
+    return text.lower()
+
+
+def named_skills(text: str) -> tuple[str, ...]:
+    """Skills of SKILL_NAMES that the text mentions. Any other skill is not seen."""
+    text = readable(text)
+    return tuple(name for name, pattern in SKILL_NAMES if pattern.search(text))
+
+
+def match_skills(
+    wanted: Sequence[str], profile_skills: Sequence[str]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The wanted skills the profile lists, and the ones it does not, each once."""
+    have = {_canonical(skill) for skill in profile_skills}
+    unique = {_canonical(skill): skill.strip() for skill in wanted if skill.strip()}
+    matched = tuple(written for key, written in unique.items() if key in have)
+    missing = tuple(written for key, written in unique.items() if key not in have)
+    return matched, missing
 
 
 def _named_in(skill: str, posting: str, inflected: bool) -> bool:

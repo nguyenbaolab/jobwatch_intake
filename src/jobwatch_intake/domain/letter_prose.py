@@ -31,11 +31,11 @@ CONNECTING_WORDS = """
 a an the and or but so also as at by for from in into of on to with about during while through after
 before i my me we our you your it its this that these those which who where when what how there here
 am is are was were be been being have has had do does did can could would will may might
-posting role position job team company work working worked experience use used using apply applying
+posting role position job team company work working worked use used using apply applying
 application ask asks asked need needs look looks looking require requires required requirement
 requirements mention mentions list lists seek seeks include includes match matches matching meet
 meets fit fits relate relates relevant align aligns show shows reflect reflects describe describes
-cover covers cv background skill contribute contribution join discuss discussion conversation chance
+cover covers cv background contribute contribution join discuss discussion conversation chance
 opportunity welcome glad happy interested interest keen like enjoy hope forward hear hearing bring
 thank thanks both each all some
 """
@@ -70,7 +70,7 @@ def clean(text: str) -> str:
     return " ".join(readable(text).split())
 
 
-def _numbers(text: str) -> set[str]:
+def numbers_in(text: str) -> set[str]:
     spelled = " ".join(NUMBER_WORDS.get(word.casefold(), word) for word in text.split())
     return {"".join(found.split()).casefold() for found in _NUMBER.findall(spelled)}
 
@@ -92,7 +92,7 @@ def _sentence_problems(
     unknown = sorted(vocabulary(text) - known)
     if unknown:
         found.append(f"words not in the cited CV lines: {', '.join(unknown[:6])}")
-    if _numbers(text) - _numbers(evidence):
+    if numbers_in(text) - numbers_in(evidence):
         found.append("a number is not in the cited CV lines")
     found += [f"claims {item}" for item in years_overclaimed(text, profile)]
     found += [f"claims {item}" for item in levels_overclaimed(text, profile)]

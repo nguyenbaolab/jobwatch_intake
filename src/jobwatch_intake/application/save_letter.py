@@ -22,7 +22,11 @@ from jobwatch_intake.application.ports import (
 )
 from jobwatch_intake.application.tracker import JobNotFound, OpenApplication
 from jobwatch_intake.domain.application import ApplicationStatus
-from jobwatch_intake.domain.job_posting import JOB_ID_PATTERN, JobPosting
+from jobwatch_intake.domain.job_posting import (
+    JOB_ID_PATTERN,
+    NOT_ENOUGH_FOR_DOCUMENTS,
+    JobPosting,
+)
 from jobwatch_intake.domain.letter import CoverLetter
 from jobwatch_intake.domain.profile import InvalidProfile
 from jobwatch_intake.domain.skill_guard import unsupported_skills
@@ -126,6 +130,8 @@ class SaveTextDraft:
                 raise JobNotFound(f"job {job_id} does not exist")
             job = self._jobs.get(job_id)
             if job is not None:
+                if job.summary_only:
+                    raise DraftRefused(NOT_ENOUGH_FOR_DOCUMENTS)
                 self._refuse_made_up_skills(job, text)
             opened = OpenApplication(
                 self._applications, self._jobs, self._clock, self._audit, self._actor

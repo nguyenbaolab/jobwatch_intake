@@ -24,9 +24,10 @@ class CvSectionDTO(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    kind: Literal["summary", "skill", "language", "experience", "education"]
+    kind: Literal["summary", "skill", "language", "experience", "project", "education"]
     title: str
     text: str
+    added_by_user: bool = False
 
 
 class StoredProfileDTO(BaseModel):
@@ -59,6 +60,7 @@ class StoredProfileDTO(BaseModel):
                     kind=item.kind.value,
                     title=item.title,
                     text=item.text,
+                    added_by_user=item.added_by_user,
                 )
                 for item in profile.sections
             ],
@@ -82,6 +84,7 @@ class StoredProfileDTO(BaseModel):
                     kind=SectionKind(item.kind),
                     title=item.title,
                     text=item.text,
+                    added_by_user=item.added_by_user,
                 )
                 for item in self.sections
             ),

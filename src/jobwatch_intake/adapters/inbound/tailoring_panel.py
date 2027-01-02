@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from jobwatch_intake.adapters.inbound.web_common import escape, visible
+from jobwatch_intake.application.export_cv import ExportCv
 from jobwatch_intake.application.tailor import SOURCE_API, TailoredView
 
 SENT = (
@@ -44,6 +45,10 @@ class Tailoring:
     spend: Callable[[], str] = lambda: ""
     # (application_id, letter text, contact line) to a PDF. None hides the editor.
     export: Callable[[str, str, str], bytes] | None = None
+    # The same letter as DOCX.
+    export_docx: Callable[[str, str, str], bytes] | None = None
+    # The CV arranged for the application. None hides it.
+    cv: ExportCv | None = None
 
 
 def describe(view: TailoredView) -> tuple[str, str]:
@@ -77,9 +82,15 @@ def _which_letter(view: TailoredView) -> str:
 
 
 def render_editor(
-    application_id: str, csrf_token: str, body: str, contact: str
+    application_id: str, csrf_token: str, body: str, contact: str, docx: bool = False
 ) -> str:
-    """The letter as editable text, and the button that turns exactly that text into a PDF."""
+    """The letter as editable text, and the buttons that turn exactly that text into a file."""
+    word = (
+        " <button type='submit' formaction='/applications/"
+        f"{escape(application_id)}/docx'>Download as DOCX</button>"
+        if docx
+        else ""
+    )
     return (
         f"<form class='primary' method='post' action='/applications/{escape(application_id)}/pdf'>"
         f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
@@ -88,8 +99,8 @@ def render_editor(
         "<p><label>Letter text (edit it here)<br>"
         # A browser drops one newline right after the tag, so one is written for it to drop.
         f"<textarea name='body' rows='22' maxlength='6000'>\n{escape(body)}</textarea></label></p>"
-        "<button type='submit'>Download as PDF</button>"
-        "<p class='muted'>The PDF holds this text as you leave it, with your name, the date, the "
+        f"<button type='submit'>Download as PDF</button>{word}"
+        "<p class='muted'>The file holds this text as you leave it, with your name, the date, the "
         "company and position, and your signature line. Edits are not saved: reloading the page "
         "brings back the version above. Nothing is sent to anyone.</p>"
         "</form>"
@@ -99,7 +110,30 @@ def render_editor(
 def render_letter(tailoring: Tailoring, view: TailoredView, csrf_token: str) -> str:
     """The letter section of a current review."""
     return _which_letter(view) + render_editor(
-        view.application_id, csrf_token, view.letter.body, view.profile.location
+        view.application_id,
+        csrf_token,
+        view.letter.body,
+        view.profile.location,
+        tailoring.export_docx is not None,
+    )
+
+
+def render_cv_editor(
+    application_id: str, csrf_token: str, body: str, contact: str
+) -> str:
+    """The arranged CV as editable text, with the PDF and DOCX buttons."""
+    return (
+        f"<form class='primary' method='post' action='/applications/{escape(application_id)}/cv'>"
+        f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
+        "<p><label>Contact line under your name (email, phone, city)<br>"
+        f"<input name='contact' size='60' maxlength='200' value='{escape(contact)}'></label></p>"
+        "<p><label>CV text (edit it here; a line starting with ## is a heading)<br>"
+        f"<textarea name='body' rows='28' maxlength='12000'>\n{escape(body)}</textarea></label></p>"
+        "<button type='submit' name='format' value='pdf'>Download as PDF</button> "
+        "<button type='submit' name='format' value='docx'>Download as DOCX</button>"
+        "<p class='muted'>The file holds your name, the contact line, and this text as you leave "
+        "it. Edits are not saved. Nothing is sent to anyone and the app never applies for you.</p>"
+        "</form>"
     )
 
 

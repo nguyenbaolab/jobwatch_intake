@@ -16,6 +16,7 @@ from jobwatch_intake.adapters.inbound.eval_cli import RunTools
 from jobwatch_intake.adapters.inbound.frameworks_eval import FrameworkTools
 from jobwatch_intake.adapters.inbound.injection_eval import InjectionTools
 from jobwatch_intake.adapters.inbound.mail_web import add_mail_routes
+from jobwatch_intake.adapters.inbound.profile_web import add_profile_routes
 from jobwatch_intake.adapters.inbound.mcp_server import create_mcp_server, mcp_lifespan, mount_mcp
 from jobwatch_intake.adapters.inbound.review_app import create_review_app
 from jobwatch_intake.adapters.inbound.sql_cli import SqlTools
@@ -34,6 +35,7 @@ from jobwatch_intake.adapters.outbound.mail_sources import (
     load_settings,
 )
 from jobwatch_intake.adapters.outbound.document_readers import FileDocumentReader
+from jobwatch_intake.adapters.outbound.docx_document import DocxCvRenderer, DocxLetterRenderer
 from jobwatch_intake.adapters.outbound.hash_embedder import HashEmbedder
 from jobwatch_intake.adapters.outbound.html_job_page import HtmlJobPageParser
 from jobwatch_intake.adapters.outbound.memory_chunk_store import MemoryChunkStore
@@ -42,7 +44,7 @@ from jobwatch_intake.adapters.outbound.json_reply_cache import JsonReplyCache
 from jobwatch_intake.adapters.outbound.json_usage_ledger import JsonUsageLedger
 from jobwatch_intake.adapters.outbound.claude_tailor import PRICES as API_PRICES, ClaudeTailor
 from jobwatch_intake.adapters.outbound.json_tailoring_repository import JsonTailoringRepository
-from jobwatch_intake.adapters.outbound.pdf_document import PdfLetterRenderer
+from jobwatch_intake.adapters.outbound.pdf_document import PdfCvRenderer, PdfLetterRenderer
 from jobwatch_intake.adapters.outbound.local_user_data import LocalFiles, OwnUsageRows
 from jobwatch_intake.adapters.outbound.metered_chat_model import MeteredChatModel
 from jobwatch_intake.adapters.outbound.pg_checkpoint_store import (
@@ -131,7 +133,10 @@ from jobwatch_intake.application.retrieval import IndexDocument, Retrieve
 from jobwatch_intake.application.save_job import SaveJob
 from jobwatch_intake.application.save_letter import SaveTextDraft
 from jobwatch_intake.application.search_jobs import SearchJobs
+from jobwatch_intake.application.edit_profile import EditProfile
+from jobwatch_intake.application.export_cv import ExportCv
 from jobwatch_intake.application.export_letter import ExportLetter
+from jobwatch_intake.application.match_profile import MatchJobs
 from jobwatch_intake.application.tailor import LoadTailored, TailorDocuments
 from jobwatch_intake.application.text_to_sql import QueryFailed
 from jobwatch_intake.application.tracker import ApproveSubmit, UpdateApplication
@@ -214,15 +219,20 @@ def make_tailoring(data_dir: Path) -> Tailoring:
     records = JsonTailoringRepository(data_dir / "tailored")
     load = LoadTailored(reviews, jobs, profiles, records).execute
     export = ExportLetter(load, PdfLetterRenderer(), SystemClock()).execute
+    documents = {
+        "export": export,
+        "export_docx": ExportLetter(load, DocxLetterRenderer(), SystemClock()).execute,
+        "cv": ExportCv(load, {"pdf": PdfCvRenderer(), "docx": DocxCvRenderer()}),
+    }
     mode = _env("JOBWATCH_API_MODE").lower()
     if mode in ("", "off"):
-        return Tailoring(load, None, export=export)
+        return Tailoring(load, None, **documents)
     if mode != "on":
         raise ValueError("JOBWATCH_API_MODE must be on or off")
     key = _env("JOBWATCH_ANTHROPIC_API_KEY")
     if not key:
         reason = "API mode is on, but JOBWATCH_ANTHROPIC_API_KEY is not set."
-        return Tailoring(load, None, reason, export=export)
+        return Tailoring(load, None, reason, **documents)
     cap = _amount("JOBWATCH_API_MONTHLY_BUDGET_USD")
     budget = ApiBudget(
         JsonUsageLedger(_shared_dir(data_dir) / "usage.jsonl"),
@@ -235,7 +245,7 @@ def make_tailoring(data_dir: Path) -> Tailoring:
         tailor = ClaudeTailor(key, budget)
     except ImportError:
         reason = 'API mode needs the extra: pip install -e ".[api]".'
-        return Tailoring(load, None, reason, export=export)
+        return Tailoring(load, None, reason, **documents)
     run = TailorDocuments(
         reviews,
         jobs,
@@ -252,7 +262,7 @@ def make_tailoring(data_dir: Path) -> Tailoring:
         except OSError:
             return "API spend cannot be read, so no call will be made."
 
-    return Tailoring(load, run, "", spend, export)
+    return Tailoring(load, run, "", spend, **documents)
 
 
 def make_measure_value(data_dir: Path) -> MeasureValue:
@@ -762,6 +772,7 @@ def make_review_app(
     clock = SystemClock()
     drafts = JsonDraftRepository(data_dir / "drafts")
     load_review = LoadReview(reviews, jobs, profiles, applications, drafts)
+    sessions = sessions or Sessions()
     app = create_review_app(
         load_review,
         MarkReviewShown(reviews, clock),
@@ -780,6 +791,14 @@ def make_review_app(
         tailoring=make_tailoring(data_dir),
     )
     add_usage_route(app, lambda: make_report_costs(data_dir).execute())
+    # The same Sessions object as the review screen, so one CSRF token serves every form.
+    add_profile_routes(
+        app,
+        sessions,
+        load=LoadProfile(profiles),
+        edit=EditProfile(profiles),
+        match=MatchJobs(jobs, reviews),
+    )
     return app
 
 

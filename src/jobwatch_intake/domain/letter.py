@@ -23,7 +23,7 @@ SECTION_BULLET = "- "
 CLOSING = "Thank you."
 
 # Used when no section mentions a skill the posting asks for.
-BACKGROUND_KINDS = (SectionKind.summary, SectionKind.experience)
+BACKGROUND_KINDS = (SectionKind.summary, SectionKind.experience, SectionKind.project)
 
 
 class InvalidLetter(Exception):

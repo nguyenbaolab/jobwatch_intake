@@ -24,7 +24,7 @@ from jobwatch_intake.application.ports import (
 from jobwatch_intake.application.review_packet import ReviewPacket
 from jobwatch_intake.domain import fingerprint
 from jobwatch_intake.domain.application import APPLICATION_ID_PATTERN, ApplicationStatus
-from jobwatch_intake.domain.job_posting import JobPosting
+from jobwatch_intake.domain.job_posting import NOT_ENOUGH_FOR_DOCUMENTS, JobPosting
 from jobwatch_intake.domain.letter import CoverLetter, declared_wanted_skills
 from jobwatch_intake.domain.profile import CvSection, Profile
 from jobwatch_intake.domain.scoring import Extraction
@@ -146,6 +146,8 @@ def _review(
     job = None if packet is None else jobs.get(packet.job_id)
     if packet is None or job is None:
         raise TailoringRefused("no review with a saved posting exists; prepare the review first")
+    if job.summary_only:
+        raise TailoringRefused(NOT_ENOUGH_FOR_DOCUMENTS)
     return packet, job
 
 

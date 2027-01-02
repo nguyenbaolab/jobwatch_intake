@@ -14,6 +14,7 @@ from jobwatch_intake.domain.gold_label import Level
 PROFILE_ID_PATTERN = re.compile(r"^profile-[a-z0-9-]{2,40}$")
 SECTION_ID_PATTERN = re.compile(r"^cv-[a-z0-9-]{2,40}$")
 MIN_CV_CHARS = 80
+MAX_TITLE_CHARS = 200
 
 
 class SectionKind(str, Enum):
@@ -21,6 +22,7 @@ class SectionKind(str, Enum):
     skill = "skill"
     language = "language"
     experience = "experience"
+    project = "project"
     education = "education"
 
 
@@ -62,6 +64,8 @@ class CvSection:
     kind: SectionKind
     title: str
     text: str
+    # True for a section the person added or rewrote: their own statement, not part of the CV.
+    added_by_user: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "title", _as_stripped(self.title) if isinstance(self.title, str) else self.title)
@@ -134,12 +138,20 @@ class Profile:
                 errors.append(("sections", "section id is duplicated"))
             seen_ids.add(section.id)
             if not isinstance(section.kind, SectionKind):
-                errors.append((f"sections[{index}].kind", "kind must be summary, skill, language, experience, or education"))
+                errors.append((f"sections[{index}].kind", "kind must be summary, skill, language, experience, project, or education"))
             if not isinstance(section.title, str) or len(section.title) < 2:
                 errors.append((f"sections[{index}].title", "title must be at least 2 characters"))
+            elif len(section.title) > MAX_TITLE_CHARS:
+                errors.append(
+                    (f"sections[{index}].title", f"title must be at most {MAX_TITLE_CHARS} characters")
+                )
             if not isinstance(section.text, str) or len(section.text) < 8:
                 errors.append((f"sections[{index}].text", "section text must be at least 8 characters"))
-            elif isinstance(cv_text, str) and section.text not in cv_text:
+            elif (
+                not section.added_by_user
+                and isinstance(cv_text, str)
+                and section.text not in cv_text
+            ):
                 errors.append((f"sections[{index}].text", "section text must be a verbatim substring of cv_text"))
         if errors:
             raise InvalidProfile(errors)

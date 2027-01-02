@@ -29,7 +29,7 @@ _HEADINGS: dict[str, SectionKind | None] = {
     "languages": SectionKind.language,
     "experience": SectionKind.experience,
     "work experience": SectionKind.experience,
-    "projects": SectionKind.experience,
+    "projects": SectionKind.project,
     "education": SectionKind.education,
     # Known headings that end the section before them and are not copied into a letter.
     "certificates": None,
@@ -43,7 +43,7 @@ _BULLET = re.compile(r"^\s*[-*•·‣▪]\s*")
 _LANGUAGE = re.compile(
     r"^([^\W\d_][^\W\d_ ]+)\s*(?:[-–:(]\s*|\s)(basic|good|fluent|native)\)?\.?$", re.IGNORECASE
 )
-_NUMBERED = (SectionKind.experience, SectionKind.education)
+_NUMBERED = (SectionKind.experience, SectionKind.project, SectionKind.education)
 
 
 def _slug(text: str) -> str:
