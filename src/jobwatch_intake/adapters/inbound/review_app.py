@@ -5,6 +5,7 @@ Depends on: the standard library, application, FastAPI, and web_common.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
@@ -24,6 +25,7 @@ from jobwatch_intake.adapters.inbound.web_common import (
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
 from jobwatch_intake.application.ports import (
     UnreadableApplication,
+    UnreadableIdempotencyRecords,
     UnreadableJob,
     UnreadableProfile,
 )
@@ -218,7 +220,7 @@ def _text_draft(view: ReviewView) -> str:
     )
 
 
-def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> str:
+def render_review(view: ReviewView, csrf_token: str) -> str:
     job = view.job
     packet = view.packet
     extraction = packet.extraction
@@ -272,7 +274,6 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
             "<form class='primary' method='post' action='/applications/"
             f"{escape(view.application.id)}/submit'>"
             f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
-            f"<input type='hidden' name='idempotency_key' value='{escape(idempotency_key)}'>"
             "<p>Apply yourself on the employer site first. This button only records that you marked "
             "the application as submitted. It does not send the letter.</p>"
             "<button type='submit'>Mark as submitted</button>"
@@ -418,8 +419,9 @@ def create_review_app(
                 session,
             )
         try:
-            mark_shown.execute(application_id)
+            # Load first: a review that cannot be built must not count as seen.
             view = load_review.execute(application_id)
+            view = replace(view, packet=mark_shown.execute(application_id))
         except ReviewNotFound:
             return sessions.with_cookie(
                 HTMLResponse(page("Not found", "<h1>Not found</h1><p>Review not found.</p>"), status_code=404),
@@ -436,8 +438,7 @@ def create_review_app(
                 HTMLResponse(page("Cannot show", f"<h1>Cannot show</h1><p class='warn'>{escape(exc)}</p>"), status_code=409),
                 session,
             )
-        key = f"submit-{application_id}"
-        html_page = render_review(view, session.csrf_token, key)
+        html_page = render_review(view, session.csrf_token)
         return sessions.with_cookie(HTMLResponse(html_page), session)
 
     @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
@@ -451,9 +452,9 @@ def create_review_app(
         form = await read_form(request)
         if not sessions.csrf_ok(request, form):
             return error_page("CSRF token missing or invalid", 403)
-        key = form.get("idempotency_key") or f"submit-{application_id}"
         try:
-            approve.execute(application_id, key)
+            # The server's own key: one button, one write for each application.
+            approve.execute(application_id, f"submit-{application_id}")
         except ReviewNotFound:
             return error_page("Review not found", 404)
         except (ReviewNotShown, ReviewOutdated, UnreadableReview) as exc:
@@ -468,7 +469,7 @@ def create_review_app(
             UnreadableProfile,
         ) as exc:
             return error_page(str(exc), 409)
-        except (MissingIdempotencyKey, IdempotencyConflict) as exc:
+        except (MissingIdempotencyKey, IdempotencyConflict, UnreadableIdempotencyRecords) as exc:
             return error_page(str(exc), 409)
         return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
 

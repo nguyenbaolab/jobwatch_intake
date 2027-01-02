@@ -110,3 +110,17 @@ def test_missing_settings_are_named(tmp_path: Path, monkeypatch):
 def test_a_missing_eml_directory_is_an_error(tmp_path: Path):
     with pytest.raises(MailError):
         list(EmlDirectorySource(tmp_path / "no").fetch())
+
+
+def test_a_message_of_unknown_size_is_not_downloaded():
+    class NoSize(FakeImap):
+        def uid(self, command, *args):
+            if command == "FETCH" and args[1] == "(RFC822.SIZE)":
+                self.commands.append((command, *args))
+                return "OK", [b"1 (UID 1)"]
+            return super().uid(command, *args)
+
+    fake = NoSize({"1": b"text"})
+    (mail,) = source(fake).fetch()
+    assert len(mail.data) == mail_sources.MAX_MAIL_BYTES + 1
+    assert ("FETCH", "1", "(BODY.PEEK[])") not in fake.commands

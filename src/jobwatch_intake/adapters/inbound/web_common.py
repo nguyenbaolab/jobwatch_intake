@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import parse_qs
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 COOKIE_NAME = "jobwatch_review"
@@ -24,6 +24,9 @@ CONTENT_SECURITY_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
     "frame-ancestors 'none'; base-uri 'none'"
 )
+# The largest real form is a chat message of 4000 characters, at most 36 kB when encoded.
+MAX_FORM_BYTES = 100_000
+MAX_FORM_FIELDS = 20
 # The shape of secrets.token_urlsafe(24).
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{32}$")
 # Letters and fillers that a browser draws as nothing or as a blank.
@@ -259,6 +262,15 @@ class Sessions:
 
 
 async def read_form(request: Request) -> dict[str, str]:
-    raw = (await request.body()).decode("utf-8", errors="replace")
-    parsed = parse_qs(raw, keep_blank_values=True)
+    """The fields of a posted form. A body too large for any of the forms is refused unread."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_FORM_BYTES:
+            raise HTTPException(413, "the form is too large")
+    raw = body.decode("utf-8", errors="replace")
+    try:
+        parsed = parse_qs(raw, keep_blank_values=True, max_num_fields=MAX_FORM_FIELDS)
+    except ValueError as exc:
+        raise HTTPException(413, "the form has too many fields") from exc
     return {key: values[0] if values else "" for key, values in parsed.items()}

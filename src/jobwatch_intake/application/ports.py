@@ -37,6 +37,7 @@ __all__ = [
     "TextDraft",
     "UnreadableApplication",
     "UnreadableDraft",
+    "UnreadableIdempotencyRecords",
     "UnreadableJob",
     "UnreadableProfile",
 ]
@@ -56,6 +57,16 @@ class UnreadableApplication(Exception):
 
 class UnreadableDraft(Exception):
     """A stored text draft exists but cannot be read back."""
+
+
+class UnreadableIdempotencyRecords(Exception):
+    """The stored idempotency keys cannot be read. Writing on would lose replay protection."""
+
+    def __init__(self):
+        super().__init__(
+            "The file of repeated-request keys (idempotency.json) is damaged. Nothing was written. "
+            "Move it aside to start an empty one."
+        )
 
 
 class JobRepository(Protocol):

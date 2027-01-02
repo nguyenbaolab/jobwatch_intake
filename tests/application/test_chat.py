@@ -343,3 +343,15 @@ def test_a_waiting_write_that_does_not_fit_the_schema_is_not_sent(arguments):
     assert gateway.calls == [] and conversation.pending is None
     assert turn.notice.startswith("Not run:") and "Nothing was written" in turn.notice
     assert conversation.history[-1][-1].content == f"[{turn.notice}]"
+
+
+def test_each_proposed_write_gets_its_own_idempotency_key():
+    model = ScriptedChatModel(asks(SAVE), asks(SAVE))
+    gateway = FakeGateway()
+    run, confirm, _log, conversation = chat(model, gateway)
+    keys = []
+    for _ in range(2):
+        run.execute(conversation, "save it")
+        keys.append(conversation.pending.arguments["idempotency_key"])
+        confirm.execute(conversation, conversation.pending.id)
+    assert keys[0] != keys[1]

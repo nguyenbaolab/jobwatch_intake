@@ -24,7 +24,11 @@ from typing_extensions import NotRequired, TypedDict
 from jobwatch_intake.application.get_job import GetJob, RequirementsState
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
 from jobwatch_intake.application.load_profile import LoadProfile
-from jobwatch_intake.application.ports import UnreadableJob, UnreadableProfile
+from jobwatch_intake.application.ports import (
+    UnreadableIdempotencyRecords,
+    UnreadableJob,
+    UnreadableProfile,
+)
 from jobwatch_intake.application.save_letter import (
     MAX_DRAFT_CHARS,
     DraftRefused,
@@ -46,7 +50,7 @@ from jobwatch_intake.domain.job_posting import JobPosting, Language
 from jobwatch_intake.domain.profile import InvalidProfile
 from jobwatch_intake.domain.scoring import Extraction
 
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.7.0"
 # Stored keys of tool calls get this prefix, so a tool call can never take the key of the
 # Mark as submitted button, which shares the same store.
 KEY_PREFIX = "mcp:"
@@ -239,6 +243,8 @@ def _explained() -> Iterator[None]:
         raise ToolError(
             "The stored posting cannot be read. Save it again with --force, or pick another job."
         ) from exc
+    except UnreadableIdempotencyRecords as exc:
+        raise ToolError(str(exc)) from exc
     except UnreadableProfile as exc:
         raise ToolError(
             "The profile is missing or cannot be read. Write profile.json in the data directory; "
