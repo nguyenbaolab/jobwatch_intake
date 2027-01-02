@@ -1,0 +1,13 @@
+From: alerts@example.invalid
+To: jobs@example.invalid
+Subject: 3 new IT jobs
+Date: Fri, 01 Jan 2027 08:00:00 +0200
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body><p>Your new jobs. Everything in this message is fictional.</p>
+<table><tr><td><a href="https://itviec.com/it-jobs/made-up-job-1111?utm_source=alert"><img src="logo.png"></a><h3><a href="https://itviec.com/it-jobs/made-up-job-1111?utm_source=alert">Senior Java Developer</a></h3><div>Blue Heron Software</div><div>Up to $2,500</div><div>Ho Chi Minh</div><div><span>Java</span> <span>Spring</span> <span>Oracle</span> </div><a href="https://itviec.com/it-jobs/made-up-job-1111?utm_source=alert">View job</a></td></tr></table>
+<table><tr><td><a href="https://itviec.com/it-jobs/made-up-job-2222?utm_source=alert"><img src="logo.png"></a><h3><a href="https://itviec.com/it-jobs/made-up-job-2222?utm_source=alert">Data Analyst</a></h3><div>Paper Lantern Co</div><div>You'll love it</div><div>Ha Noi</div><div><span>SQL</span> <span>Power BI</span> </div><a href="https://itviec.com/it-jobs/made-up-job-2222?utm_source=alert">View job</a></td></tr></table>
+<table><tr><td><a href="https://itviec.com/it-jobs/made-up-job-3333?utm_source=alert"><img src="logo.png"></a><h3><a href="https://itviec.com/it-jobs/made-up-job-3333?utm_source=alert">DevOps Engineer</a></h3><div>Copper Fox Ltd</div><div>Sign in to view salary</div><div>Da Nang</div><div><span>Docker</span> <span>Kubernetes</span> <span>AWS</span> </div><a href="https://itviec.com/it-jobs/made-up-job-3333?utm_source=alert">View job</a></td></tr></table>
+<p><a href="https://itviec.com/it-jobs">View all jobs</a></p><p>Unsubscribe</p></body></html>

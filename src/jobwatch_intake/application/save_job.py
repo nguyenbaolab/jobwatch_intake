@@ -28,6 +28,9 @@ class SaveJobCommand:
     deadline: Optional[date]
     text: str
     force: bool = False
+    summary_only: bool = False
+    salary: Optional[str] = None
+    skills: tuple[str, ...] = ()
 
 
 @dataclass
@@ -55,6 +58,9 @@ class SaveJob:
             deadline=command.deadline,
             text=command.text,
             captured_at=self._clock.now(),
+            summary_only=command.summary_only,
+            salary=command.salary,
+            skills=command.skills,
         )
         log.debug("valid: id=%s language=%s", job.id, job.language.value)
         if not command.force and self._repository.exists(job.id):

@@ -1,6 +1,7 @@
 """Layer: application.
-Role: Turn job-alert emails into saved postings. Complete ones go through SaveJob; the rest become
-draft files that say what is missing, for the person to finish. Nothing is filled in by guessing.
+Role: Turn job-alert emails into saved postings. Complete ones go through SaveJob. One with a title
+and a company but no description is saved as a summary posting. The rest become draft files that say
+what is missing, for the person to finish. Nothing is filled in by guessing.
 Depends on: the standard library, domain, and application.
 """
 
@@ -8,13 +9,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Iterable, Literal, Optional, Protocol, Sequence
+from typing import Callable, Iterable, Literal, Optional, Protocol, Sequence
 
 from jobwatch_intake.application.ports import JobRepository
 from jobwatch_intake.application.save_job import SaveJob, SaveJobCommand
 from jobwatch_intake.domain.job_posting import (
     MIN_TEXT_CHARS,
     InvalidJobPosting,
+    Language,
     make_job_id,
 )
 
@@ -29,6 +31,8 @@ class MailError(Exception):
 class RawMail:
     label: str
     data: bytes
+    # Names the message for counting when data is not its content. Empty means data does.
+    key: str = ""
 
 
 @dataclass(frozen=True)
@@ -45,6 +49,8 @@ class AlertPosting:
     text: str
     # Characters that describe the job, not counting the title, company, and link lines.
     description_chars: int
+    salary: Optional[str] = None
+    skills: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,7 +78,9 @@ class IncompleteStore(Protocol):
         """
 
 
-Status = Literal["saved", "already_saved", "look_alike", "incomplete", "incomplete_kept"]
+Status = Literal[
+    "saved", "summary", "already_saved", "look_alike", "incomplete", "incomplete_kept"
+]
 
 
 @dataclass(frozen=True)
@@ -95,32 +103,26 @@ class MailOutcome:
     error: str = ""
 
 
-def _missing(posting: AlertPosting) -> tuple[list[str], list[str]]:
-    """(what stops saving, what is only noted)."""
-    blocking = [
-        name
-        for name, value in (
-            ("title", posting.title),
-            ("company", posting.company),
-            ("language", posting.language),
-        )
-        if not value
+def _missing(posting: AlertPosting) -> tuple[list[str], list[str], bool]:
+    """(what stops saving, what is only noted, whether it can only be a summary posting)."""
+    summary = posting.description_chars < MIN_TEXT_CHARS
+    required = [("title", posting.title), ("company", posting.company)]
+    if not summary:
+        required.append(("language", posting.language))
+    blocking = [name for name, value in required if not value]
+    optional = [
+        ("location", posting.location),
+        ("link", posting.url),
+        ("deadline", posting.deadline),
     ]
-    if posting.description_chars < MIN_TEXT_CHARS:
-        blocking.append(
+    noted = [name for name, value in optional if not value]
+    if summary:
+        noted.insert(
+            0,
             f"posting text (the email describes it in {posting.description_chars} characters, "
-            f"{MIN_TEXT_CHARS} are needed)"
+            f"{MIN_TEXT_CHARS} are needed)",
         )
-    noted = [
-        name
-        for name, value in (
-            ("location", posting.location),
-            ("link", posting.url),
-            ("deadline", posting.deadline),
-        )
-        if not value
-    ]
-    return blocking, noted
+    return blocking, noted, summary
 
 
 def _look_alike_key(title: str, company: str, location: Optional[str]) -> tuple[str, str, str]:
@@ -141,9 +143,14 @@ class IngestAlerts:
         self._incomplete = incomplete
 
     def execute(
-        self, source: MailSource, *, dry_run: bool = False, keep_look_alikes: bool = False
+        self,
+        source: MailSource,
+        *,
+        dry_run: bool = False,
+        keep_look_alikes: bool = False,
+        on_message: Callable[[RawMail, MailOutcome], None] | None = None,
     ) -> tuple[MailOutcome, ...]:
-        """One outcome per message. A dry run writes nothing."""
+        """One outcome per message, also given to on_message at once. A dry run writes nothing."""
         seen_ids: set[str] = set()
         alike = {
             _look_alike_key(job.title, job.company, job.location): job.id
@@ -154,13 +161,16 @@ class IngestAlerts:
             try:
                 parsed = self._parser.parse(mail)
             except MailError as exc:
-                results.append(MailOutcome(mail.label, error=str(exc)))
-                continue
-            outcomes = tuple(
-                self._one(posting, seen_ids, alike, dry_run, keep_look_alikes)
-                for posting in parsed.postings
-            )
-            results.append(MailOutcome(mail.label, outcomes, parsed.unrecognized))
+                result = MailOutcome(mail.label, error=str(exc))
+            else:
+                outcomes = tuple(
+                    self._one(posting, seen_ids, alike, dry_run, keep_look_alikes)
+                    for posting in parsed.postings
+                )
+                result = MailOutcome(mail.label, outcomes, parsed.unrecognized)
+            results.append(result)
+            if on_message is not None:
+                on_message(mail, result)
         return tuple(results)
 
     def _one(
@@ -174,7 +184,7 @@ class IngestAlerts:
         job_id = make_job_id(
             posting.url, posting.company or "", posting.title or "", posting.text
         )
-        blocking, noted = _missing(posting)
+        blocking, noted, summary = _missing(posting)
 
         def outcome(status: Status, missing: Sequence[str], detail: str = "") -> PostingOutcome:
             return PostingOutcome(
@@ -195,7 +205,7 @@ class IngestAlerts:
             command = SaveJobCommand(
                 source=SOURCE,
                 url=posting.url,
-                language=posting.language,
+                language=posting.language or Language.unknown.value,
                 title=posting.title,
                 company=posting.company,
                 location=posting.location,
@@ -203,6 +213,9 @@ class IngestAlerts:
                 published_at=None,
                 deadline=posting.deadline,
                 text=posting.text,
+                summary_only=summary,
+                salary=posting.salary,
+                skills=posting.skills,
             )
             try:
                 if not dry_run:
@@ -211,7 +224,7 @@ class IngestAlerts:
                 blocking = [f"{field} ({reason})" for field, reason in exc.errors]
             else:
                 alike[key] = job_id
-                return outcome("saved", noted)
+                return outcome("summary" if summary else "saved", noted)
 
         missing = blocking + noted
         if dry_run:

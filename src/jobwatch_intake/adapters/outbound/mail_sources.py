@@ -25,6 +25,9 @@ PORT = PREFIX + "PORT"
 USER = PREFIX + "USER"
 PASSWORD = PREFIX + "PASSWORD"
 FOLDER = PREFIX + "FOLDER"
+DEFAULT_HOST = "imap.gmail.com"
+# The Gmail label that holds the job alerts. IMAP shows a label as a folder.
+DEFAULT_FOLDER = "jobwatch"
 TIMEOUT_SECONDS = 30.0
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
@@ -36,7 +39,7 @@ class ImapSettings:
     # Never printed, also not by repr.
     password: str = field(repr=False)
     port: int = 993
-    folder: str = "INBOX"
+    folder: str = DEFAULT_FOLDER
 
 
 def _env_file_values(path: Path) -> dict[str, str]:
@@ -68,19 +71,23 @@ def load_settings(
     else:
         values = _env_file_values(env_file)
     values.update({key: value for key, value in environ.items() if key.startswith(PREFIX)})
-    missing = [name for name in (HOST, USER, PASSWORD) if not values.get(name, "").strip()]
+    missing = [name for name in (USER, PASSWORD) if not values.get(name, "").strip()]
     if missing:
         raise MailError(f"set {', '.join(missing)} in .env or in the environment")
     try:
         port = int(values.get(PORT) or 993)
     except ValueError as exc:
         raise MailError(f"{PORT} must be a number") from exc
+    folder = values.get(FOLDER, "").strip() or DEFAULT_FOLDER
+    # One label for job alerts, never the whole mailbox.
+    if folder.casefold() == "inbox" or folder.casefold().startswith(("[gmail]", "[google mail]")):
+        raise MailError(f"{FOLDER} must name a label for job alerts only, not {folder}")
     return ImapSettings(
-        host=values[HOST].strip(),
+        host=values.get(HOST, "").strip() or DEFAULT_HOST,
         user=values[USER].strip(),
         password=values[PASSWORD],
         port=port,
-        folder=values.get(FOLDER, "").strip() or "INBOX",
+        folder=folder,
     )
 
 
@@ -132,7 +139,8 @@ class ImapMailSource:
 
     def _read(self, connection: imaplib.IMAP4) -> Iterator[RawMail]:
         folder = self._settings.folder.replace("\\", "\\\\").replace('"', '\\"')
-        _ok(connection.select(f'"{folder}"', readonly=True), "opening the folder")
+        opened = connection.select(f'"{folder}"', readonly=True)
+        _ok(opened, f"opening the label {self._settings.folder} (create it in Gmail first)")
         since = f"{self._since.day:02d}-{_MONTHS[self._since.month - 1]}-{self._since.year}"
         found = _ok(connection.uid("SEARCH", None, "SINCE", since), "the search")
         uids = found[0].split()[-self._limit :] if found and found[0] else []
@@ -141,7 +149,11 @@ class ImapMailSource:
             size = _ok(connection.uid("FETCH", name, "(RFC822.SIZE)"), "a size request")
             if _size(size) > MAX_MAIL_BYTES:
                 # Reported by the parser as too large, without downloading it.
-                yield RawMail(f"message {name}", b"\0" * (MAX_MAIL_BYTES + 1))
+                yield RawMail(
+                    f"message {name}",
+                    b"\0" * (MAX_MAIL_BYTES + 1),
+                    key=f"too large: {self._settings.folder} {name}",
+                )
                 continue
             data = _ok(connection.uid("FETCH", name, "(BODY.PEEK[])"), "a message request")
             body = next((item[1] for item in data if isinstance(item, tuple)), None)

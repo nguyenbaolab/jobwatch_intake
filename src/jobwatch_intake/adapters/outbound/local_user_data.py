@@ -26,6 +26,7 @@ _FILES: tuple[tuple[str, str, str], ...] = (
     ("your notes", "notes", r".+\.txt"),
     ("unfinished mail postings", "mail_incomplete", r"job-[0-9a-f]{12}\.txt"),
     ("your fit answers", "", r"fit_labels\.csv"),
+    ("mail counters and fetch log", "", r"mail_stats\.json|mail_fetch\.(log|lock)"),
     ("matching results", "eval_runs", r".+\.match\.json"),
     ("repeated-request keys", "", r"idempotency\.json"),
     ("audit log", "", r"audit\.jsonl"),
@@ -57,7 +58,7 @@ class LocalFiles:
                 if not directory.is_dir():
                     continue
                 # "x.json.tmp", or "x.json.<8 random characters>.tmp".
-                name = re.compile(rf"{pattern}((\.[a-z0-9_]{{8}})?\.tmp)?")
+                name = re.compile(rf"(?:{pattern})((\.[a-z0-9_]{{8}})?\.tmp)?")
                 found += [
                     (group, path)
                     for path in sorted(directory.iterdir())

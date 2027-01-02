@@ -21,7 +21,11 @@ from jobwatch_intake.adapters.inbound.eval_cli import (
     run_match,
 )
 from jobwatch_intake.adapters.inbound.frameworks_eval import run_frameworks_eval
-from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
+from jobwatch_intake.adapters.inbound.mail_cli import (
+    run_complete_job,
+    run_fetch_mail,
+    run_mail_stats,
+)
 from jobwatch_intake.adapters.inbound.routing_eval import run_routing_eval
 from jobwatch_intake.adapters.inbound.tailor_cli import run_tailor
 from jobwatch_intake.adapters.inbound.task_queue import run_queue
@@ -47,7 +51,9 @@ from jobwatch_intake.composition import (
     make_run_tools,
     make_fake_predictions,
     make_file_predictions,
-    make_ingest_alerts,
+    make_complete_job,
+    make_fetch_job_mail,
+    make_report_mail,
     make_llm_predictions,
     make_mail_source,
     make_own_prepare,
@@ -135,8 +141,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args[:1] == ["fetch-mail"]:
         return run_fetch_mail(
-            args[1:], make_source=make_mail_source, make_ingest=make_ingest_alerts
+            args[1:], make_source=make_mail_source, make_fetch=make_fetch_job_mail
         )
+    if args[:1] == ["mail-stats"]:
+        return run_mail_stats(args[1:], make_report=make_report_mail)
+    if args[:1] == ["complete-job"]:
+        return run_complete_job(args[1:], make_complete=make_complete_job)
     if args[:1] == ["labels"]:
         return run_labels(args[1:], make_job_repository)
     if args[:1] == ["demo"]:

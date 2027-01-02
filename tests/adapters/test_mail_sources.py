@@ -94,14 +94,14 @@ def test_settings_come_from_the_file_and_the_environment_wins(tmp_path: Path):
         "imap.example.invalid",
         "env@example.invalid",
         993,
-        "INBOX",
+        "jobwatch",
     )
     assert loaded.password == "abcd efgh #1"
 
 
 def test_missing_settings_are_named(tmp_path: Path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # no settings file here
-    with pytest.raises(MailError, match="JOBWATCH_IMAP_HOST, JOBWATCH_IMAP_USER"):
+    with pytest.raises(MailError, match="JOBWATCH_IMAP_USER, JOBWATCH_IMAP_PASSWORD"):
         load_settings(None, {})
     with pytest.raises(MailError):
         load_settings(tmp_path / "absent.txt", {})
@@ -124,3 +124,18 @@ def test_a_message_of_unknown_size_is_not_downloaded():
     (mail,) = source(fake).fetch()
     assert len(mail.data) == mail_sources.MAX_MAIL_BYTES + 1
     assert ("FETCH", "1", "(BODY.PEEK[])") not in fake.commands
+
+
+@pytest.mark.parametrize("folder", ("INBOX", "inbox", "[Gmail]/All Mail", "[Google Mail]/Spam"))
+def test_the_whole_mailbox_is_refused(tmp_path: Path, monkeypatch, folder):
+    monkeypatch.chdir(tmp_path)
+    environ = {
+        "JOBWATCH_IMAP_USER": "jobs@example.invalid",
+        "JOBWATCH_IMAP_PASSWORD": "made-up-pass",
+        "JOBWATCH_IMAP_FOLDER": folder,
+    }
+    with pytest.raises(MailError, match="job alerts only"):
+        load_settings(None, environ)
+    del environ["JOBWATCH_IMAP_FOLDER"]
+    loaded = load_settings(None, environ)
+    assert (loaded.host, loaded.folder) == ("imap.gmail.com", "jobwatch")

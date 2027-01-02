@@ -20,6 +20,9 @@ class Language(str, Enum):
     fi = "fi"
     en = "en"
     sv = "sv"
+    vi = "vi"
+    # Only for a summary posting: too little text to say.
+    unknown = "unknown"
 
 
 class InvalidJobPosting(Exception):
@@ -66,6 +69,11 @@ class JobPosting:
     deadline: Optional[date]
     text: str
     captured_at: datetime
+    # True when only a short listing is known (title, company, and what an alert digest shows), not
+    # the description. Such a posting is not enough to write a cover letter from.
+    summary_only: bool = False
+    salary: Optional[str] = None
+    skills: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         source = _as_stripped(self.source)
@@ -78,6 +86,7 @@ class JobPosting:
         object.__setattr__(self, "company", company)
         object.__setattr__(self, "location", location)
         object.__setattr__(self, "text", text)
+        object.__setattr__(self, "skills", tuple(self.skills))
 
         errors: list[tuple[str, str]] = []
         if not isinstance(self.id, str) or JOB_ID_PATTERN.fullmatch(self.id) is None:
@@ -89,12 +98,16 @@ class JobPosting:
         ):
             errors.append(("url", "url must start with http:// or https://"))
         if not isinstance(self.language, Language):
-            errors.append(("language", "language must be fi, en, or sv"))
+            errors.append(("language", "language must be fi, en, sv, or vi"))
+        elif self.language is Language.unknown and not self.summary_only:
+            errors.append(("language", "only a summary posting may have no known language"))
         if not isinstance(title, str) or len(title) < 3:
             errors.append(("title", "title must be at least 3 characters"))
         if not isinstance(company, str) or len(company) < 2:
             errors.append(("company", "company must be at least 2 characters"))
-        if not isinstance(text, str) or len(text) < MIN_TEXT_CHARS:
+        if not isinstance(text, str) or not text:
+            errors.append(("text", "text must not be empty"))
+        elif len(text) < MIN_TEXT_CHARS and not self.summary_only:
             errors.append(("text", "text must be at least 150 characters"))
         if (
             _is_calendar_date(self.published_at)

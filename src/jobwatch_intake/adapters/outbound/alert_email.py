@@ -3,8 +3,9 @@ Role: Read one job-alert email and split it into postings.
 Depends on: the standard library, application, and domain.
 
 The email is untrusted data. It is only read as text: nothing in it is run, and no link is opened.
-Two layouts are recognized (see docs/GUIDE.md, "Job alerts by email"); anything else is counted as not
-recognized instead of being guessed at.
+LinkedIn, ITviec, and TopCV digests are read by job_digest. Two other layouts are recognized (see
+docs/GUIDE.md, "Job alerts by email"); anything else is counted as not recognized instead of being
+guessed at.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from email.message import EmailMessage
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from jobwatch_intake.adapters.outbound.job_digest import split_html_digest, split_text_digest
 from jobwatch_intake.application.ingest_alerts import AlertPosting, MailError, ParsedMail, RawMail
 from jobwatch_intake.domain.language_guess import guess_language
 
@@ -276,6 +278,13 @@ def split_postings(text: str) -> ParsedMail:
     return _card_postings(lines)
 
 
+def _digest(plain: str, html: str) -> ParsedMail | None:
+    """The part that yields the most jobs with a company; plain text on a tie. None: not a digest."""
+    found = [split_text_digest(_clean(plain)), split_html_digest(html)]
+    best = max(found, key=lambda p: (sum(bool(j.company) for j in p.postings), len(p.postings)))
+    return best if best.postings else None
+
+
 class EmailAlertParser:
     def parse(self, mail: RawMail) -> ParsedMail:
         if len(mail.data) > MAX_MAIL_BYTES:
@@ -283,6 +292,9 @@ class EmailAlertParser:
         try:
             message = message_from_bytes(mail.data, policy=policy.default)
             plain = _part_text(message, "plain")
+            digest = _digest(plain, _part_text(message, "html"))
+            if digest is not None:
+                return digest
             parsed = split_postings(plain) if plain else ParsedMail(())
             if parsed.postings:
                 return parsed
