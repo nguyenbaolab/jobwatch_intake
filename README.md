@@ -4,7 +4,11 @@ A local job-application assistant, built as a portfolio project (version 0.7). I
 
 A language model reads the posting. Code writes the score, the letter, and the CV suggestions. The demo uses a scripted fake model, and **no real model has been measured**.
 
+## Architecture
 
+![Architecture diagram: intake, review, chat, MCP tools, the data directory and the model server](docs/architecture/architecture.png)
+
+The diagram source is [docs/architecture/architecture.json](docs/architecture/architecture.json). The interactive version is [docs/architecture/architecture.html](docs/architecture/architecture.html).
 
 ## Try it
 
