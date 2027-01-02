@@ -74,16 +74,22 @@ def _summary(report: CostReport) -> list[str]:
 def render_usage(report: CostReport) -> str:
     head = "".join(f"<th>{escape(name)}</th>" for name in _HEADINGS)
     rows = "".join(
-        "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in cells) + "</tr>"
+        "<tr>"
+        + "".join(
+            f"<td data-label='{escape(name)}'>{escape(cell)}</td>"
+            for name, cell in zip(_HEADINGS, cells)
+        )
+        + "</tr>"
         for cells in _cells(report)
     ) or f"<tr><td colspan={len(_HEADINGS)}>No model use recorded.</td></tr>"
     body = (
         "<h1>Model use and cost</h1>"
+        + "<div class='card'>"
         + "".join(f"<p>{escape(line)}</p>" for line in _summary(report))
-        + f"<table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>"
+        + f"</div><table class='stack'><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>"
         f"<p class='muted'>{escape(NOTE)}</p><p><a href='/'>Back to the list</a></p>"
     )
-    return page("Jobwatch usage", body)
+    return page("Jobwatch usage", body, current="/usage")
 
 
 def format_usage(report: CostReport) -> str:
@@ -99,7 +105,7 @@ def add_usage_route(app: FastAPI, report: Callable[[], CostReport]) -> None:
             return HTMLResponse(render_usage(report()))
         except OSError as exc:
             return HTMLResponse(
-                page("Cannot show", f"<p>The usage files cannot be read: {escape(exc)}</p>"),
+                page("Cannot show", f"<h1>Cannot show</h1><p class='warn'>The usage files cannot be read: {escape(exc)}</p>"),
                 status_code=503,
             )
 

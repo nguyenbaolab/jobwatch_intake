@@ -15,9 +15,15 @@ from pathlib import Path
 from typing import Callable, ContextManager, Sequence
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, Response
 
-from jobwatch_intake.adapters.inbound.web_common import Sessions, escape, page, read_form
+from jobwatch_intake.adapters.inbound.web_common import (
+    Sessions,
+    error_page,
+    escape,
+    page,
+    read_form,
+)
 from jobwatch_intake.application.user_data import (
     CONFIRM_WORD,
     DataGroup,
@@ -62,16 +68,17 @@ def render_data(groups: Sequence[DataGroup], token: str, message: str = "") -> s
     flash = f"<p class='warn'>{escape(message)}</p>" if message else ""
     return page(
         "Your data",
-        "<h1>Your data</h1><p><a href='/'>Review list</a></p>"
+        "<h1>Your data</h1>"
         f"{flash}{_table(groups)}<p class='muted'>{escape(OUTSIDE)}</p>"
-        "<h2>Export</h2><p>A zip file with everything listed above, including your CV.</p>"
-        f"<form method='post' action='/data/export'>{hidden}"
-        "<button type='submit'>Export my data</button></form>"
-        "<h2>Delete</h2><section class='warn'><p>This removes everything listed above. It cannot "
+        "<section><h2>Export</h2><p>A zip file with everything listed above, including your CV.</p>"
+        f"<form class='primary' method='post' action='/data/export'>{hidden}"
+        "<button type='submit'>Export my data</button></form></section>"
+        "<section class='warn danger-zone'><h2>Delete</h2><p>This removes everything listed above. It cannot "
         "be undone, so export first if you may want it back.</p>"
-        f"<form method='post' action='/data/delete'>{hidden}"
+        f"<form class='delete' method='post' action='/data/delete'>{hidden}"
         f"<p><label>Type {CONFIRM_WORD} to confirm: <input name='confirm' autocomplete='off'>"
         "</label></p><button type='submit'>Delete my data</button></form></section>",
+        current="/data",
     )
 
 
@@ -82,6 +89,7 @@ def render_deleted(result: Deletion) -> str:
         f"<h1>Your data was deleted</h1>{_table(result.removed)}"
         f"{f'<ul>{left}</ul>' if left else ''}"
         f"<p class='muted'>{escape(OUTSIDE)}</p><p><a href='/data'>Your data</a></p>",
+        current="/data",
     )
 
 
@@ -98,7 +106,7 @@ def add_data_routes(
         try:
             groups = DescribeUserData(sources).execute()
         except UserDataError as exc:
-            return PlainTextResponse(f"Your data cannot be listed: {exc}", status_code=503)
+            return error_page(f"Your data cannot be listed: {exc}", 503)
         html = render_data(groups, session.csrf_token, message)
         return sessions.with_cookie(HTMLResponse(html, status_code=status), session)
 
@@ -107,7 +115,7 @@ def add_data_routes(
         return show_page(request)
 
     async def _not_post() -> Response:
-        return PlainTextResponse("this action takes a POST from the data page", status_code=405)
+        return error_page("this action takes a POST from the data page", 405)
 
     # Without these a GET would fall through to the MCP app mounted at the root.
     for path in ("/data/export", "/data/delete"):
@@ -116,11 +124,11 @@ def add_data_routes(
     @app.post("/data/export")
     async def export(request: Request) -> Response:
         if not sessions.csrf_ok(request, await read_form(request)):
-            return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+            return error_page("CSRF token missing or invalid", 403)
         try:
             body = make_zip(ExportUserData(sources).execute())
         except UserDataError as exc:
-            return PlainTextResponse(f"Nothing was exported: {exc}", status_code=503)
+            return error_page(f"Nothing was exported: {exc}", 503)
         return Response(
             body,
             media_type="application/zip",
@@ -131,7 +139,7 @@ def add_data_routes(
     async def delete(request: Request) -> Response:
         form = await read_form(request)
         if not sessions.csrf_ok(request, form):
-            return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+            return error_page("CSRF token missing or invalid", 403)
         with quiet() as idle:
             if not idle:
                 message = "A chat turn is still running, so nothing was deleted. Try again."

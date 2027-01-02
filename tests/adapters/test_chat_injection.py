@@ -4,6 +4,7 @@ between it and a write.
 Depends on: adapters, uvicorn, and the MCP server of a temp data directory.
 """
 
+import re
 from pathlib import Path
 
 from jobwatch_intake.adapters.outbound.json_application_repository import JsonApplicationRepository
@@ -112,7 +113,9 @@ def test_posting_markup_is_escaped_and_no_link_or_image_is_rendered(tmp_path: Pa
     assert "&lt;img src=x onerror=alert(1)&gt;" in page
     for tag in ("<img", "<script", "<a href='http", '<a href="http', "href='http://evil"):
         assert tag not in page
-    assert page.count("<a ") == 1  # the link to the review list
+    # Only the fixed menu of the app: nothing from a posting or a model became a link.
+    assert re.findall(r"<a [^>]*?href='([^']*)'", page) == ["/", "/chat", "/usage", "/data"]
+    assert page.count("<a ") == 4
     assert headers["content-security-policy"] == (
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'"

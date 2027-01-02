@@ -14,6 +14,7 @@ from jobwatch_intake.adapters.inbound.web_common import (
     ALLOWED_HOSTS,
     CONTENT_SECURITY_POLICY,
     Sessions,
+    error_page,
     escape,
     hostname_of,
     page,
@@ -63,6 +64,10 @@ def _fit_cell(view: ReviewView) -> str:
     return f"{escape(view.packet.fit.score)}{stale}"
 
 
+def _badge(status: str) -> str:
+    return f"<span class='badge badge-{escape(status)}'>{escape(status)}</span>"
+
+
 def render_index(
     views: tuple[ReviewView, ...],
     outdated: tuple[OutdatedReview, ...] = (),
@@ -73,9 +78,9 @@ def render_index(
         rows.append(
             "<tr>"
             f"<td><a href='/applications/{escape(view.application.id)}'>{escape(view.job.title)}</a></td>"
-            f"<td>{escape(view.job.company)}</td>"
-            f"<td>{escape(view.application.status.value)}</td>"
-            f"<td>{_fit_cell(view)}</td>"
+            f"<td data-label='Company'>{escape(view.job.company)}</td>"
+            f"<td data-label='Status'>{_badge(view.application.status.value)}</td>"
+            f"<td data-label='Fit'>{_fit_cell(view)}</td>"
             "</tr>"
         )
     for review in outdated:
@@ -84,7 +89,7 @@ def render_index(
             f"<td>{escape(review.application_id)}: stored review cannot be shown "
             "(older format or damaged). Prepare it again.</td>"
             "<td></td>"
-            f"<td>{escape(review.status)}</td>"
+            f"<td data-label='Status'>{_badge(review.status)}</td>"
             "<td></td>"
             "</tr>"
         )
@@ -94,7 +99,7 @@ def render_index(
             f"{escape(item.reason)}</td></tr>"
         )
     listing = (
-        "<table><thead><tr><th>Posting</th><th>Company</th><th>Status</th><th>Fit</th></tr></thead>"
+        "<table class='stack'><thead><tr><th>Posting</th><th>Company</th><th>Status</th><th>Fit</th></tr></thead>"
         f"<tbody>{''.join(rows) or '<tr><td colspan=4>No review packets yet.</td></tr>'}</tbody></table>"
     )
     body = (
@@ -102,11 +107,11 @@ def render_index(
         "<p>This local screen is the only place a person can mark an application as submitted. "
         "The system never sends a letter and never opens an employer page.</p>"
         f"{listing}"
-        "<p><a href='/chat'>Chat over the Jobwatch tools</a></p>"
-        "<p><a href='/usage'>Model use and cost</a></p>"
-        "<p><a href='/data'>Your data: export or delete</a></p>"
+        "<p><a href='/chat'>Chat over the Jobwatch tools</a> · "
+        "<a href='/usage'>Model use and cost</a> · "
+        "<a href='/data'>Your data: export or delete</a></p>"
     )
-    return page("Jobwatch review", body)
+    return page("Jobwatch review", body, current="/")
 
 
 def render_fit(fit: FitAssessment) -> str:
@@ -138,7 +143,7 @@ def render_fit(fit: FitAssessment) -> str:
         for reason in fit.reasons
     ) or "<tr><td colspan=2>No reason could be quoted from the posting.</td></tr>"
     return (
-        f"<p>Score: <strong>{escape(fit.score)}</strong> / 100.{verdict} "
+        f"<p class='score'>Score: <strong>{escape(fit.score)}</strong> / 100.{verdict} "
         f"Scoring version {escape(fit.scoring_version)}.</p>"
         "<table><thead><tr><th>Part</th><th>Points</th></tr></thead>"
         f"<tbody>{parts}</tbody></table>"
@@ -147,7 +152,7 @@ def render_fit(fit: FitAssessment) -> str:
         "from the posting.</p>"
         "<p>Each reason quotes the saved posting. A quote shows where the requirement was read, "
         "not that it was read correctly.</p>"
-        "<table><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead>"
+        "<table class='stack'><thead><tr><th>Reason</th><th>Quote from the posting</th></tr></thead>"
         f"<tbody>{reasons}</tbody></table>"
     )
 
@@ -255,7 +260,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
         else ""
     )
     disregard_form = (
-        "<form method='post' action='/applications/"
+        "<form class='danger' method='post' action='/applications/"
         f"{escape(view.application.id)}/disregard'>"
         f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
         "<button type='submit'>Stop: do not use this draft</button>"
@@ -264,7 +269,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
     actions = ""
     if view.can_submit:
         actions = (
-            "<form method='post' action='/applications/"
+            "<form class='primary' method='post' action='/applications/"
             f"{escape(view.application.id)}/submit'>"
             f"<input type='hidden' name='csrf_token' value='{escape(csrf_token)}'>"
             f"<input type='hidden' name='idempotency_key' value='{escape(idempotency_key)}'>"
@@ -292,7 +297,9 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 
     body = f"""
 <h1>Review before any submit mark</h1>
+<p><strong>{escape(job.title)}</strong> · {escape(job.company)} {_badge(status)}</p>
 <p class='muted'>Application {escape(view.application.id)} · status {escape(status)}</p>
+<nav class='jump' aria-label='On this page'><a href='#posting'>Posting</a><a href='#requirements'>Requirements</a><a href='#fit'>Fit</a><a href='#letter'>Letter</a><a href='#suggestions'>CV tips</a><a href='#decision'>Decision</a></nav>
 {_out_of_date(view)}
 <section>
 <h2>What this system intends to do</h2>
@@ -304,7 +311,7 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <p>Read the posting, the CV, and the letter yourself. Do not rely on the score or the letter alone.</p>
 </section>
 {_gaps(packet)}
-<section>
+<section id='posting' class='doc'>
 <h2>Saved posting</h2>
 {posting_note}
 <p><strong>{escape(job.title)}</strong> · {escape(job.company)} · {escape(job.location or '')}</p>
@@ -316,10 +323,10 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 {from_posting}
 {_summary(packet)}
 </section>
-<section>
+<section id='requirements'>
 <h2>Extracted requirements</h2>
 {from_posting}
-<table>
+<table class='kv stack'>
 <tr><th>Required skills</th><td>{escape(skills_required)}</td></tr>
 <tr><th>Preferred skills</th><td>{escape(skills_preferred)}</td></tr>
 <tr><th>English</th><td>{escape(extraction.english.requirement.value)} / {escape(extraction.english.level.value)}</td></tr>
@@ -331,12 +338,12 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <tr><th>Deadline</th><td>{escape(extraction.deadline)}</td></tr>
 </table>
 </section>
-<section>
+<section id='fit'>
 <h2>Fit score and reasons</h2>
 {from_both}
 {render_fit(packet.fit)}
 </section>
-<section>
+<section id='letter' class='doc'>
 <h2>Draft letter</h2>
 {from_both}
 <p>Assembled by code from the CV. No language model wrote any line of it.</p>
@@ -350,22 +357,22 @@ def render_review(view: ReviewView, csrf_token: str, idempotency_key: str) -> st
 <tbody>{''.join(section_rows)}</tbody>
 </table>
 </section>
-<section>
+<section id='suggestions'>
 <h2>CV suggestions</h2>
 {from_both}
 <p>Code writes these sentences. A skill name in quotation marks is what the model read from the posting, so check it. No CV text is written and the stored CV is not changed.</p>
-<table>
+<table class='stack'>
 <thead><tr><th>Type</th><th>Suggestion</th></tr></thead>
 <tbody>{suggestions}</tbody>
 </table>
 </section>
-<section>
+<section id='decision'>
 <h2>Human decision</h2>
 {actions}
 </section>
 <p><a href='/'>Back to the list</a></p>
 """
-    return page(f"Review {job.title}", body)
+    return page(f"Review {job.title}", body, current="/")
 
 
 def create_review_app(
@@ -407,7 +414,7 @@ def create_review_app(
         session = sessions.open(request)
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
             return sessions.with_cookie(
-                HTMLResponse(page("Not found", "<p>Review not found.</p>"), status_code=404),
+                HTMLResponse(page("Not found", "<h1>Not found</h1><p>Review not found.</p>"), status_code=404),
                 session,
             )
         try:
@@ -415,7 +422,7 @@ def create_review_app(
             view = load_review.execute(application_id)
         except ReviewNotFound:
             return sessions.with_cookie(
-                HTMLResponse(page("Not found", "<p>Review not found.</p>"), status_code=404),
+                HTMLResponse(page("Not found", "<h1>Not found</h1><p>Review not found.</p>"), status_code=404),
                 session,
             )
         except (
@@ -426,7 +433,7 @@ def create_review_app(
             InvalidProfile,
         ) as exc:
             return sessions.with_cookie(
-                HTMLResponse(page("Cannot show", f"<p>{escape(exc)}</p>"), status_code=409),
+                HTMLResponse(page("Cannot show", f"<h1>Cannot show</h1><p class='warn'>{escape(exc)}</p>"), status_code=409),
                 session,
             )
         key = f"submit-{application_id}"
@@ -435,22 +442,22 @@ def create_review_app(
 
     @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
     async def submit_not_post(application_id: str) -> Response:
-        return PlainTextResponse("submitted can only be set by POST from the review form", status_code=405)
+        return error_page("submitted can only be set by POST from the review form", 405)
 
     @app.post("/applications/{application_id}/submit")
     async def submit(application_id: str, request: Request) -> Response:
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
-            return PlainTextResponse("Review not found", status_code=404)
+            return error_page("Review not found", 404)
         form = await read_form(request)
         if not sessions.csrf_ok(request, form):
-            return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+            return error_page("CSRF token missing or invalid", 403)
         key = form.get("idempotency_key") or f"submit-{application_id}"
         try:
             approve.execute(application_id, key)
         except ReviewNotFound:
-            return PlainTextResponse("Review not found", status_code=404)
+            return error_page("Review not found", 404)
         except (ReviewNotShown, ReviewOutdated, UnreadableReview) as exc:
-            return PlainTextResponse(str(exc), status_code=409)
+            return error_page(str(exc), 409)
         except (
             ApplicationNotFound,
             SubmitRequiresUserApproval,
@@ -460,24 +467,24 @@ def create_review_app(
             UnreadableJob,
             UnreadableProfile,
         ) as exc:
-            return PlainTextResponse(str(exc), status_code=409)
+            return error_page(str(exc), 409)
         except (MissingIdempotencyKey, IdempotencyConflict) as exc:
-            return PlainTextResponse(str(exc), status_code=409)
+            return error_page(str(exc), 409)
         return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
 
     @app.post("/applications/{application_id}/disregard")
     async def disregard_draft(application_id: str, request: Request) -> Response:
         if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
-            return PlainTextResponse("Review not found", status_code=404)
+            return error_page("Review not found", 404)
         form = await read_form(request)
         if not sessions.csrf_ok(request, form):
-            return PlainTextResponse("CSRF token missing or invalid", status_code=403)
+            return error_page("CSRF token missing or invalid", 403)
         try:
             disregard.execute(application_id)
         except ReviewNotFound:
-            return PlainTextResponse("Review not found", status_code=404)
+            return error_page("Review not found", 404)
         except (ReviewNotShown, ReviewRefused, UnreadableReview) as exc:
-            return PlainTextResponse(str(exc), status_code=409)
+            return error_page(str(exc), 409)
         return RedirectResponse(url=f"/applications/{application_id}", status_code=303)
 
     return app
