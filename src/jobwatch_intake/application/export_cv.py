@@ -76,7 +76,6 @@ class ExportCv:
             view.profile,
             title=view.job.title,
             company=view.job.company,
-            employer_sentences=False,
             own_lines=(
                 name,
                 "" if contact_skills or contact_numbers else contact,

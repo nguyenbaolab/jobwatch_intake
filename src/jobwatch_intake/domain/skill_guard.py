@@ -153,8 +153,8 @@ def unsupported_skills(
 
     A sentence about the employer ("Your team uses Azure.") and a skill the sentence says the
     person lacks or wants to learn are not claims. The posting's title and company are passed
-    over in a sentence about applying. employer_sentences=False is for a text such as a CV, where no
-    sentence is about the employer.
+    over in a sentence about applying. employer_sentences=False is for a text that is exported as the
+    person's own, where such a sentence can still claim a skill for them.
     """
     listed = " , ".join(profile_skills)
     known = {name for name, pattern in SKILL_NAMES if pattern.search(listed)}

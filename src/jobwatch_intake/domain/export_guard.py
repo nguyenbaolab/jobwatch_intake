@@ -39,7 +39,6 @@ def unsupported_claims(
     company: str = "",
     own_lines: Sequence[str] = (),
     own_phrases: Sequence[str] = (),
-    employer_sentences: bool = True,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The skills not on the profile and the numbers not in the CV, as found in body.
 
@@ -53,7 +52,8 @@ def unsupported_claims(
     copied += [unit.text for section in profile.sections for unit in section_units(section)]
     for phrase in sorted((*copied, *own_phrases), key=len, reverse=True):
         body = _without(body, readable(phrase))
-    skills = unsupported_skills(body, profile.skills, title, company, employer_sentences)
+    # A sentence starting "You" can still be a claim about the sender, so none is passed over.
+    skills = unsupported_skills(body, profile.skills, title, company, employer_sentences=False)
     known = numbers_in(
         "\n".join(
             [profile.cv_text, str(profile.years_experience)]
@@ -68,7 +68,7 @@ def unsupported_contact(contact: str, profile: Profile) -> tuple[tuple[str, ...]
     """The same for the contact line, where only skills and claimed years or shares are looked at."""
     text = _ADDRESS.sub(" ", readable(contact))
     claims = tuple(found for found in _CONTACT_CLAIM.findall(text) if found not in profile.cv_text)
-    return unsupported_skills(text, profile.skills), claims
+    return unsupported_skills(text, profile.skills, employer_sentences=False), claims
 
 
 def refusal(skills: Sequence[str], numbers: Sequence[str]) -> str:

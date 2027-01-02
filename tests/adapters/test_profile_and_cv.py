@@ -53,6 +53,8 @@ from jobwatch_intake.domain.cv_document import build_cv_text
 from jobwatch_intake.domain.profile import InvalidProfile, SectionKind
 from jobwatch_intake.domain.profile_edit import put_section, remove_section
 from jobwatch_intake.domain.skill_guard import match_skills
+from tests.adapters.test_api_mode import FakeMessages, make_parts
+from tests.adapters.test_letter_prose_and_pdf import HONEST, written
 from tests.review_setup import EXAMPLES, make_prepare, prepared
 
 VIETNAMESE = "Kỹ sư dữ liệu ở Đà Nẵng: ắằẳẵặ ấầẩẫậ ớờởỡợ ứừửữự đĐ ƯỮ."
@@ -228,14 +230,29 @@ def test_invented_skills_and_numbers_are_not_exported(tmp_path: Path, path):
             url, data={"csrf_token": token, "body": body, "contact": contact, "format": "pdf"}
         )
         assert answer.status_code == 409 and "add them to your profile first" in answer.text
-    if path == "cv":
-        answer = client.post(
-            url, data={"csrf_token": token, "body": "Your stack: Kubernetes.", "format": "pdf"}
-        )
-        assert answer.status_code == 409
+    for forged in (
+        "You get an engineer with Kubernetes experience.",
+        "Your team gains a Kubernetes specialist.",
+        "Your stack: Kubernetes.",
+    ):
+        for body, contact in ((forged, ""), ("Hello.", forged)):
+            answer = client.post(
+                url, data={"csrf_token": token, "body": body, "contact": contact, "format": "pdf"}
+            )
+            assert answer.status_code == 409 and "Kubernetes" in answer.text
     answer = client.post(url, data={"csrf_token": token, "body": INVENTED, "format": "docx"})
     for named in ("Kubernetes", "Terraform", "AWS", "10", "500%"):
         assert named in answer.text.split("role='alert'>")[1].split("</p>")[0]
+
+
+def test_an_unedited_letter_written_by_the_model_is_exported(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    run, load, _ = make_parts(tmp_path, FakeMessages(written(HONEST)))
+    run(application_id)
+    view = load(application_id)
+    assert view.written
+    export = ExportLetter(load, pdf_document.PdfLetterRenderer(), SystemClock()).execute
+    assert export(application_id, view.letter.body, view.profile.location)
 
 
 def test_the_apps_own_lines_and_the_users_sections_are_exported(tmp_path: Path):
