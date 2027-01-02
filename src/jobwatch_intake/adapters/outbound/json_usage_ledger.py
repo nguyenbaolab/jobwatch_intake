@@ -141,6 +141,11 @@ class JsonUsageLedger:
             # The model has already answered; its result is not thrown away.
             _log.warning("the usage ledger could not be written", exc_info=True)
 
+    def check_writable(self) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._path.open("a", encoding="utf-8"):
+            pass
+
     def entries(self) -> Sequence[UsageEntry]:
         try:
             lines = self._path.read_text(encoding="utf-8").splitlines()

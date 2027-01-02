@@ -149,7 +149,7 @@ What this does not catch: a quote can be real and still not say what the model c
 
 ## Letter and CV suggestions
 
-Code writes every sentence of the letter and of the suggestions; no language model writes a sentence about you. The letter names only skills that are on your profile. The suggestions and the score reasons also show, in quotation marks, skill names (and, in the reasons, the city) that the model read from the posting. Those names are the model's words, so check them against the posting.
+Code writes every sentence of the letter and of the suggestions; no language model writes a sentence about you (also in [API mode](#api-mode-optional-paid), where a model only chooses). The letter names only skills that are on your profile. The suggestions and the score reasons also show, in quotation marks, skill names (and, in the reasons, the city) that the model read from the posting. Those names are the model's words, so check them against the posting.
 
 The letter is built from:
 
@@ -183,6 +183,36 @@ python -m jobwatch_intake demo --real-llm
 `JOBWATCH_LLM_BASE_URL` is an OpenAI-style server. The adapter posts to `/v1/chat/completions`. In the pipeline the model is used only to summarize the posting and to extract its requirements. It does not write the letter or the CV suggestions.
 
 In the chat the model receives what you type, the tool descriptions, and the tool results, which include posting text. It is **not** offered `jobwatch_get_profile` unless you also pass `--share-profile`; with that flag it can read your skills, languages, and CV sections. If the server is on another machine, all of this leaves your computer. The chat needs a server that supports OpenAI-style tool calls. It has been tested against a fake and a stub server only, not against a real model.
+
+## API mode (optional, paid)
+
+Off by default. With it on, you can ask Claude Haiku 5.5 (`claude-haiku-5-5`) to tailor the letter and the CV order to one posting. Summaries and requirement extraction still use the model of "Real model".
+
+```powershell
+pip install -e ".[api]"
+$env:JOBWATCH_API_MODE = "on"
+$env:JOBWATCH_ANTHROPIC_API_KEY = "<your key>"   # from the Claude Console
+$env:JOBWATCH_API_MONTHLY_BUDGET_USD = "1"       # optional, default 1
+python -m jobwatch_intake review --data data     # button on the review page
+python -m jobwatch_intake tailor app-0123456789ab --data data
+```
+
+Set the key in your own shell or system settings. The app reads it from the environment only, not from `.env`, and does not write it to a file or a log. `JOBWATCH_ANTHROPIC_API_KEY` has its own name so that a key set for another tool is not used by accident.
+
+**What is sent**, only when you press the button or run `tailor`: the posting (title, company, full text, and the skills read from it), the skills on your profile that the posting names, and the titles and text of your CV sections. Emails, phone numbers, and id numbers that match a pattern are masked first; **a name or address written inside a CV section is sent as it is**. The profile's name, location, languages, and years fields, your applications, your chat, and other files are not sent. Your CV is personal data, and once it leaves your computer Anthropic's terms apply to it.
+
+**What comes back** is a list of ids and skill names, not text. Code looks each one up in your CV and builds:
+
+- a letter from the fixed sentences and whole CV sentences or list items, word for word
+- a suggested order of your CV sections (none is dropped or rewritten) and the lines to lead with
+
+A reply that names a line or section your CV does not have, or a skill that is not both on your profile and in the posting, is refused whole. The review page shows the result apart from the letter that code assembles; **Mark as submitted** still checks that code-made letter. The stored result (`<data>/tailored/`, ids only) is not used after the posting or CV changes.
+
+**Cost.** Price used: $0.10 per million input tokens and $0.50 per million output tokens (prompts up to 100,000 tokens; [pricing](https://platform.claude.com/docs/en/about-claude/pricing), read 2027-01-02). A request is limited to 80,000 bytes and 8,000 output tokens, so one call costs at most about $0.013. Before a call, the most it could cost is added to this month's API spend (UTC); if that passes the cap, nothing is sent. `JOBWATCH_MONTHLY_BUDGET_USD`, when set, applies too. A call that gets no answer is counted at its maximum. The figures are estimates from token counts, not an invoice; set a spend limit in the Claude Console as well.
+
+**Limits.** No real call has been made: tests use a fake model. Choosing lines can still mislead by leaving context out, so read the letter before you use it.
+
+For an export step, `application/tailor.py` has `LoadTailored.execute(application_id)`, which returns the letter and the ordered CV sections with or without API mode.
 
 ## Your own posting and CV
 

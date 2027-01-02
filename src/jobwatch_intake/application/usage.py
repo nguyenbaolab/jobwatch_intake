@@ -34,6 +34,9 @@ class UsageLedger(Protocol):
     def entries(self) -> Sequence[UsageEntry]:
         """Every readable entry. Raise OSError when the ledger exists and cannot be read."""
 
+    def check_writable(self) -> None:
+        """Raise OSError when a new entry could not be kept."""
+
     def exclusive(self, user_id: str) -> ContextManager[None]:
         """Let one holder at a time, also in another process, spend for this user.
 

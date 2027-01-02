@@ -16,6 +16,7 @@ Today one person runs Jobwatch on their own computer for their own job search. T
 | Your fit answers and matching results | `<data>/fit_labels.csv`, `eval_runs` | Measure the score |
 | Chat timing and model usage | `<data>/chat_log.jsonl`, `usage.jsonl` | Cost and speed. Numbers and names, no message text |
 | Chat text, with `--checkpoint` | PostgreSQL `chat_checkpoints` | Keep a conversation across a restart |
+| Choices made in API mode (ids and skill names) | `<data>/tailored` | Show the tailored letter again |
 | Cached model replies about postings | `llm_cache/` | Not ask twice. Made without anyone's profile |
 
 Files are plain text on the disk. There is no encryption of ours and no login.
@@ -23,6 +24,7 @@ Files are plain text on the disk. There is no encryption of ours and no login.
 ## Who else receives it
 
 - **A model server**, only with a real model configured. It gets posting text, and in the chat what you type and the tool results. Your profile is not offered to the chat model unless you pass `--share-profile`. If the server is on another machine, that data leaves your computer under that provider's terms.
+- **Anthropic**, only with API mode on, and only when you ask for one application: the posting (title, company, text, skills), the skills on your profile that the posting names, and the titles and text of your CV sections. Emails, phone numbers, and id numbers matching a pattern are masked; a name or address inside a section is sent. The data leaves your computer under Anthropic's terms. The provider bills your own key.
 - **Your mail provider**, which the app reads in read-only mode when you run `fetch-mail`.
 - **A PostgreSQL server you configure**, for `--checkpoint` and `sql-load`.
 
@@ -34,7 +36,7 @@ Nothing is sent to employers. Nothing is sold. There is no analytics or advertis
 - **Delete:** the `/data` page, or `delete-data --data <dir> --confirm DELETE`. It needs the typed word, removes only the files listed above and your own lines in a shared usage ledger, and names what it left.
 - **Correct:** edit `profile.json`, or import the CV again with `--force`.
 
-Export and delete do not reach: the CV file or pages you imported from, `.env`, a database filled by `sql-load`, stored chat when the app runs without `--checkpoint`, eval folders other than matching results, backups, and whatever a model server already received.
+Export and delete do not reach: the CV file or pages you imported from, `.env`, a database filled by `sql-load`, stored chat when the app runs without `--checkpoint`, eval folders other than matching results, backups, and whatever a model server or Anthropic already received.
 
 ## How long it is kept (proposed, not enforced)
 

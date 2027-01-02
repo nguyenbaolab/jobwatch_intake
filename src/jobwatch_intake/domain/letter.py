@@ -94,7 +94,7 @@ def declared_wanted_skills(profile: Profile, extraction: Extraction) -> tuple[st
     return tuple(skill for skill in wanted_skills(extraction) if skill in declared)
 
 
-def _skills_as_written(profile: Profile, skills: tuple[str, ...]) -> tuple[str, ...]:
+def skills_as_written(profile: Profile, skills: tuple[str, ...]) -> tuple[str, ...]:
     """The wording of each skill in the first CV section that mentions it."""
     found: list[str] = []
     for skill in skills:
@@ -137,7 +137,7 @@ def compose_letter(job: JobPosting, profile: Profile, extraction: Extraction) ->
         INTRO.format(title=_one_line(job.title), company=_one_line(job.company)),
         "",
     ]
-    written = _skills_as_written(profile, skills)
+    written = skills_as_written(profile, skills)
     if written:
         lines += [SKILLS_LINE.format(skills=", ".join(written)), ""]
     lines.append(SECTIONS_HEADING)
