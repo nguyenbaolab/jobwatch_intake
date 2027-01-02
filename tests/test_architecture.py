@@ -35,8 +35,15 @@ IO_MODULES = frozenset(
         "webbrowser",
         "sqlite3",
         "subprocess",
+        "os",
+        "asyncio",
+        # Loads any module by name, which would pass every rule here.
+        "importlib",
     }
 )
+IO_SUBMODULES = ("logging.handlers",)
+# Builtins that import or run code by name.
+FORBIDDEN_CALLS = frozenset({"__import__", "exec", "eval", "compile"})
 
 INNER_LAYERS: dict[str, tuple[str, ...]] = {
     "domain": ("jobwatch_intake.domain",),
@@ -97,12 +104,25 @@ def _refused(modules: list[str], layer: str) -> list[str]:
                 refused.append(module)
         elif top not in STDLIB or top in IO_MODULES:
             refused.append(module)
+        elif any(_within(module, banned) for banned in IO_SUBMODULES):
+            refused.append(module)
     return refused
 
 
 def refused_imports(source: str, layer: str) -> list[str]:
     """Imports an inner layer may not have, for a module that sits directly inside that layer."""
     return _refused(_imports_in(source, ["jobwatch_intake", layer]), layer)
+
+
+def forbidden_calls(source: str) -> list[str]:
+    """Bare names only, so a method such as re.compile is not refused."""
+    return [
+        node.func.id
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in FORBIDDEN_CALLS
+    ]
 
 
 def approval_uses(source: str) -> tuple[bool, bool]:
@@ -163,11 +183,29 @@ def test_import_check_refuses_an_outward_import(layer, source, refused):
         "from urllib import parse",
         "from http import client",
         "import subprocess",
+        "import os",
+        "import asyncio",
+        "import importlib",
+        "from importlib import import_module",
+        "import logging.handlers",
+        "from logging import handlers",
     ),
 )
 def test_import_check_refuses_io_modules(source):
     assert refused_imports(source, "domain")
     assert refused_imports(source, "application")
+
+
+@pytest.mark.parametrize("layer", ("domain", "application"))
+def test_inner_layers_do_not_import_or_run_code_by_name(layer):
+    for path in _python_files(PACKAGE / layer):
+        assert forbidden_calls(path.read_text(encoding="utf-8")) == [], path
+
+
+@pytest.mark.parametrize("source", ("__import__('os')", "exec('x = 1')", "eval('1')"))
+def test_call_check_refuses_code_by_name(source):
+    assert forbidden_calls(source)
+    assert forbidden_calls("re.compile('a')") == []
 
 
 def test_import_check_refuses_a_lookalike_package_and_application_from_domain():

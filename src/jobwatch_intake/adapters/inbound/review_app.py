@@ -21,9 +21,14 @@ from jobwatch_intake.adapters.inbound.web_common import (
     visible,
 )
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
-from jobwatch_intake.application.ports import UnreadableJob, UnreadableProfile
+from jobwatch_intake.application.ports import (
+    UnreadableApplication,
+    UnreadableJob,
+    UnreadableProfile,
+)
 from jobwatch_intake.application.review import (
     ApproveFromReview,
+    BrokenReview,
     DisregardReview,
     LoadReview,
     MarkReviewShown,
@@ -58,7 +63,11 @@ def _fit_cell(view: ReviewView) -> str:
     return f"{escape(view.packet.fit.score)}{stale}"
 
 
-def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, ...] = ()) -> str:
+def render_index(
+    views: tuple[ReviewView, ...],
+    outdated: tuple[OutdatedReview, ...] = (),
+    broken: tuple[BrokenReview, ...] = (),
+) -> str:
     rows = []
     for view in views:
         rows.append(
@@ -78,6 +87,11 @@ def render_index(views: tuple[ReviewView, ...], outdated: tuple[OutdatedReview, 
             f"<td>{escape(review.status)}</td>"
             "<td></td>"
             "</tr>"
+        )
+    for item in broken:
+        rows.append(
+            f"<tr><td colspan=4>{escape(item.application_id)}: this review cannot be shown. "
+            f"{escape(item.reason)}</td></tr>"
         )
     listing = (
         "<table><thead><tr><th>Posting</th><th>Company</th><th>Status</th><th>Fit</th></tr></thead>"
@@ -383,7 +397,9 @@ def create_review_app(
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> Response:
         session = sessions.open(request)
-        html_page = render_index(load_review.list_all(), load_review.list_outdated())
+        html_page = render_index(
+            load_review.list_all(), load_review.list_outdated(), load_review.list_broken()
+        )
         return sessions.with_cookie(HTMLResponse(html_page), session)
 
     @app.get("/applications/{application_id}", response_class=HTMLResponse)
@@ -402,7 +418,13 @@ def create_review_app(
                 HTMLResponse(page("Not found", "<p>Review not found.</p>"), status_code=404),
                 session,
             )
-        except (UnreadableReview, UnreadableJob, UnreadableProfile, InvalidProfile) as exc:
+        except (
+            UnreadableReview,
+            UnreadableApplication,
+            UnreadableJob,
+            UnreadableProfile,
+            InvalidProfile,
+        ) as exc:
             return sessions.with_cookie(
                 HTMLResponse(page("Cannot show", f"<p>{escape(exc)}</p>"), status_code=409),
                 session,

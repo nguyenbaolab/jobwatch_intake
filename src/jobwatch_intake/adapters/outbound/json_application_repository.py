@@ -9,6 +9,7 @@ from pathlib import Path
 
 from jobwatch_intake.adapters.outbound.atomic_json import read_json, write_json
 from jobwatch_intake.adapters.outbound.stored_application_dto import StoredApplicationDTO
+from jobwatch_intake.application.ports import UnreadableApplication
 from jobwatch_intake.domain.application import Application
 
 
@@ -23,7 +24,7 @@ class JsonApplicationRepository:
         target = self._target(application_id)
         if not target.exists():
             return None
-        return StoredApplicationDTO.model_validate(read_json(target)).to_application()
+        return self._read(target)
 
     def get_by_job(self, job_id: str) -> Application | None:
         for application in self.list_all():
@@ -40,5 +41,13 @@ class JsonApplicationRepository:
             return ()
         found: list[Application] = []
         for path in sorted(self._directory.glob("app-*.json")):
-            found.append(StoredApplicationDTO.model_validate(read_json(path)).to_application())
+            found.append(self._read(path))
         return tuple(found)
+
+    def _read(self, path: Path) -> Application:
+        # ValueError covers bad UTF-8, bad JSON, and a wrong shape.
+        try:
+            return StoredApplicationDTO.model_validate(read_json(path)).to_application()
+        except (OSError, ValueError, RecursionError) as exc:
+            # The file name only: a message with the values would show them on a page.
+            raise UnreadableApplication(f"stored application {path.name} cannot be read") from exc

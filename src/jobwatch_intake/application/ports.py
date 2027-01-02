@@ -35,6 +35,7 @@ __all__ = [
     "ReviewPacket",
     "ReviewRepository",
     "TextDraft",
+    "UnreadableApplication",
     "UnreadableDraft",
     "UnreadableJob",
     "UnreadableProfile",
@@ -47,6 +48,10 @@ class UnreadableJob(Exception):
 
 class UnreadableProfile(Exception):
     """The profile is missing or its file cannot be parsed. A broken rule raises InvalidProfile."""
+
+
+class UnreadableApplication(Exception):
+    """A stored application exists but cannot be read back."""
 
 
 class UnreadableDraft(Exception):
