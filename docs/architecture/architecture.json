@@ -8,86 +8,604 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/nguyenbaolab/jobwatch_intake.git",
-      "revision": "0434d78c5d5b6e6da8af74078badc26db18c6a42"
+      "revision": "607a8d33eac6bb24c4b60a90a5f38040df6e095c"
     }
   },
   "components": [
-    {"id": "sources", "type": "external", "label": "Untrusted postings", "sublabel": "drafts, saved pages, alerts", "pos": [40, 40], "size": [220, 64],
-     "sources": [{"path": "docs/THREAT_MODEL.md", "line": 21, "end_line": 27, "label": "ways in"}]},
-    {"id": "person", "type": "external", "label": "Person", "sublabel": "CLI and browser", "pos": [40, 200], "size": [220, 224],
-     "sources": [{"path": "docs/THREAT_MODEL.md", "line": 49, "end_line": 49, "label": "Confirm, Submit"}]},
-    {"id": "programs", "type": "external", "label": "Local programs", "sublabel": "any caller, no login", "pos": [40, 520], "size": [220, 64],
-     "sources": [{"path": "docs/THREAT_MODEL.md", "line": 50, "end_line": 50, "label": "B5"}]},
-    {"id": "intake", "type": "backend", "label": "Intake", "sublabel": "parse, validate, save once", "pos": [360, 40], "size": [220, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/application/save_job.py", "line": 40, "end_line": 65, "label": "SaveJob"},
-       {"path": "src/jobwatch_intake/application/ingest_alerts.py", "line": 130, "end_line": 150, "label": "alert emails"}]},
-    {"id": "review", "type": "security", "label": "Review screen", "sublabel": "only path to submitted", "pos": [360, 200], "size": [220, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/adapters/inbound/review_app.py", "line": 447, "end_line": 474, "label": "submit"},
-       {"path": "src/jobwatch_intake/domain/application.py", "line": 133, "end_line": 153, "label": "approval"}]},
-    {"id": "chatpage", "type": "frontend", "label": "Chat page", "sublabel": "message, Confirm, Cancel", "pos": [360, 360], "size": [220, 64],
-     "sources": [{"path": "src/jobwatch_intake/adapters/inbound/chat_web.py", "line": 331, "end_line": 376, "label": "POST routes"}]},
-    {"id": "mcp", "type": "security", "label": "MCP server /mcp", "sublabel": "5 tools, cannot submit", "pos": [360, 520], "size": [220, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/adapters/inbound/mcp_server.py", "line": 326, "end_line": 345, "label": "server"},
-       {"path": "src/jobwatch_intake/adapters/inbound/mcp_server.py", "line": 463, "end_line": 486, "label": "update"},
-       {"path": "src/jobwatch_intake/adapters/inbound/mcp_server.py", "line": 499, "end_line": 517, "label": "Host, Origin"}]},
-    {"id": "prepare", "type": "backend", "label": "Prepare review", "sublabel": "code scores, writes letter", "pos": [680, 40], "size": [220, 64],
-     "sources": [{"path": "src/jobwatch_intake/application/prepare_review.py", "line": 105, "end_line": 144, "label": "pipeline"}]},
-    {"id": "data", "type": "database", "label": "Data directory", "sublabel": "JSON files on this machine", "pos": [680, 200], "size": [220, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/adapters/outbound/json_job_repository.py", "line": 20, "end_line": 40, "label": "postings"},
-       {"path": "src/jobwatch_intake/adapters/outbound/json_application_repository.py", "line": 16, "end_line": 40, "label": "status"}]},
-    {"id": "chat", "type": "security", "label": "Chat turn", "sublabel": "plain loop; writes wait", "pos": [680, 360], "size": [220, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/application/chat.py", "line": 330, "end_line": 336, "label": "loop"},
-       {"path": "src/jobwatch_intake/application/chat.py", "line": 447, "end_line": 468, "label": "write held"},
-       {"path": "src/jobwatch_intake/application/chat.py", "line": 524, "end_line": 556, "label": "Confirm"}]},
-    {"id": "graph", "type": "backend", "label": "LangGraph runner", "sublabel": "optional, --agent langgraph", "pos": [680, 520], "size": [220, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/adapters/outbound/langgraph_chat.py", "line": 136, "end_line": 145, "label": "interrupt"},
-       {"path": "src/jobwatch_intake/composition.py", "line": 764, "end_line": 771, "label": "wiring"}]},
-    {"id": "model", "type": "external", "label": "Model server", "sublabel": "OpenAI-style; or a fake", "pos": [1000, 200], "size": [200, 64],
-     "sources": [
-       {"path": "src/jobwatch_intake/adapters/outbound/openai_llm.py", "line": 89, "end_line": 110, "label": "client"},
-       {"path": "src/jobwatch_intake/composition.py", "line": 749, "end_line": 756, "label": "fake or real"}]}
+    {
+      "id": "gmail",
+      "type": "external",
+      "label": "Gmail label",
+      "sublabel": "one label, IMAP",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/outbound/mail_sources.py",
+          "line": 111,
+          "end_line": 150,
+          "label": "IMAP source"
+        }
+      ]
+    },
+    {
+      "id": "sources",
+      "type": "external",
+      "label": "Saved postings",
+      "sublabel": "drafts and saved pages",
+      "pos": [
+        40,
+        160
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "docs/THREAT_MODEL.md",
+          "line": 21,
+          "end_line": 27,
+          "label": "ways in"
+        }
+      ]
+    },
+    {
+      "id": "person",
+      "type": "external",
+      "label": "Person",
+      "sublabel": "browser and CLI",
+      "pos": [
+        40,
+        280
+      ],
+      "size": [
+        220,
+        304
+      ],
+      "sources": [
+        {
+          "path": "docs/THREAT_MODEL.md",
+          "line": 49,
+          "end_line": 49,
+          "label": "Confirm, Submit"
+        }
+      ]
+    },
+    {
+      "id": "programs",
+      "type": "external",
+      "label": "Local programs",
+      "sublabel": "any caller, no login",
+      "pos": [
+        40,
+        640
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "docs/THREAT_MODEL.md",
+          "line": 50,
+          "end_line": 50,
+          "label": "B5"
+        }
+      ]
+    },
+    {
+      "id": "mail",
+      "type": "backend",
+      "label": "Mail fetch",
+      "sublabel": "read-only, counted",
+      "pos": [
+        360,
+        40
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/application/mail_fetch.py",
+          "line": 91,
+          "end_line": 124,
+          "label": "counters"
+        },
+        {
+          "path": "src/jobwatch_intake/application/ingest_alerts.py",
+          "line": 145,
+          "end_line": 174,
+          "label": "ingest"
+        }
+      ]
+    },
+    {
+      "id": "intake",
+      "type": "backend",
+      "label": "Intake",
+      "sublabel": "parse, validate, save once",
+      "pos": [
+        360,
+        160
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/application/save_job.py",
+          "line": 43,
+          "end_line": 65,
+          "label": "SaveJob"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "type": "security",
+      "label": "Review screen",
+      "sublabel": "only path to submitted",
+      "pos": [
+        360,
+        280
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/inbound/review_app.py",
+          "line": 645,
+          "end_line": 672,
+          "label": "submit"
+        },
+        {
+          "path": "src/jobwatch_intake/domain/application.py",
+          "line": 133,
+          "end_line": 153,
+          "label": "approval"
+        }
+      ]
+    },
+    {
+      "id": "profile",
+      "type": "frontend",
+      "label": "Profile page",
+      "sublabel": "skills and CV sections",
+      "pos": [
+        360,
+        400
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/inbound/profile_web.py",
+          "line": 214,
+          "end_line": 247,
+          "label": "POST routes"
+        },
+        {
+          "path": "src/jobwatch_intake/application/edit_profile.py",
+          "line": 15,
+          "end_line": 46,
+          "label": "EditProfile"
+        }
+      ]
+    },
+    {
+      "id": "chatpage",
+      "type": "frontend",
+      "label": "Chat page",
+      "sublabel": "message, Confirm, Cancel",
+      "pos": [
+        360,
+        520
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/inbound/chat_web.py",
+          "line": 331,
+          "end_line": 376,
+          "label": "POST routes"
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "security",
+      "label": "MCP server /mcp",
+      "sublabel": "5 tools, cannot submit",
+      "pos": [
+        360,
+        640
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/inbound/mcp_server.py",
+          "line": 332,
+          "end_line": 345,
+          "label": "server"
+        },
+        {
+          "path": "src/jobwatch_intake/adapters/inbound/mcp_server.py",
+          "line": 469,
+          "end_line": 492,
+          "label": "update"
+        },
+        {
+          "path": "src/jobwatch_intake/adapters/inbound/mcp_server.py",
+          "line": 505,
+          "end_line": 523,
+          "label": "Host, Origin"
+        }
+      ]
+    },
+    {
+      "id": "prepare",
+      "type": "backend",
+      "label": "Prepare review",
+      "sublabel": "code scores, writes letter",
+      "pos": [
+        680,
+        160
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/application/prepare_review.py",
+          "line": 77,
+          "end_line": 144,
+          "label": "pipeline"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "type": "database",
+      "label": "Data directory",
+      "sublabel": "JSON files on this machine",
+      "pos": [
+        680,
+        280
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/outbound/json_job_repository.py",
+          "line": 20,
+          "end_line": 70,
+          "label": "postings"
+        },
+        {
+          "path": "src/jobwatch_intake/adapters/outbound/json_application_repository.py",
+          "line": 16,
+          "end_line": 40,
+          "label": "status"
+        }
+      ]
+    },
+    {
+      "id": "export",
+      "type": "security",
+      "label": "Letter and CV export",
+      "sublabel": "PDF or DOCX, claims checked",
+      "pos": [
+        680,
+        400
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/application/export_letter.py",
+          "line": 89,
+          "end_line": 105,
+          "label": "letter"
+        },
+        {
+          "path": "src/jobwatch_intake/application/export_cv.py",
+          "line": 60,
+          "end_line": 88,
+          "label": "CV check"
+        },
+        {
+          "path": "src/jobwatch_intake/application/tailor.py",
+          "line": 175,
+          "end_line": 206,
+          "label": "API mode step"
+        }
+      ]
+    },
+    {
+      "id": "chat",
+      "type": "security",
+      "label": "Chat turn",
+      "sublabel": "tool loop; writes wait",
+      "pos": [
+        680,
+        520
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/application/chat.py",
+          "line": 330,
+          "end_line": 336,
+          "label": "loop"
+        },
+        {
+          "path": "src/jobwatch_intake/application/chat.py",
+          "line": 447,
+          "end_line": 468,
+          "label": "write held"
+        },
+        {
+          "path": "src/jobwatch_intake/application/chat.py",
+          "line": 524,
+          "end_line": 556,
+          "label": "Confirm"
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Model server",
+      "sublabel": "OpenAI-style; or a fake",
+      "pos": [
+        1000,
+        160
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/outbound/openai_llm.py",
+          "line": 96,
+          "end_line": 130,
+          "label": "client"
+        }
+      ]
+    },
+    {
+      "id": "claude",
+      "type": "external",
+      "label": "Claude API",
+      "sublabel": "optional, off by default",
+      "pos": [
+        1000,
+        400
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/jobwatch_intake/adapters/outbound/claude_tailor.py",
+          "line": 138,
+          "end_line": 175,
+          "label": "client"
+        },
+        {
+          "path": "src/jobwatch_intake/composition.py",
+          "line": 227,
+          "end_line": 245,
+          "label": "off unless on"
+        }
+      ]
+    }
   ],
   "boundaries": [
-    {"kind": "region", "label": "Jobwatch · local, web on 127.0.0.1", "wraps": ["intake", "review", "chatpage", "mcp", "prepare", "data", "chat", "graph"], "pad": 28}
+    {
+      "kind": "region",
+      "label": "Jobwatch · local, web on 127.0.0.1",
+      "wraps": [
+        "mail",
+        "intake",
+        "review",
+        "profile",
+        "chatpage",
+        "mcp",
+        "prepare",
+        "data",
+        "export",
+        "chat"
+      ],
+      "pad": 28
+    }
   ],
   "connections": [
-    {"id": "in", "from": "sources", "to": "intake", "label": "parsed"},
-    {"id": "save", "from": "intake", "to": "data", "label": "save"},
-    {"id": "prep", "from": "prepare", "to": "data", "label": "review"},
-    {"id": "look", "from": "person", "to": "review", "label": "mark", "variant": "security"},
-    {"id": "mark", "from": "review", "to": "data", "label": "status"},
-    {"id": "ask", "from": "person", "to": "chatpage", "label": "Confirm", "variant": "security"},
-    {"id": "turn", "from": "chatpage", "to": "chat", "label": "turn"},
-    {"id": "tools", "from": "chat", "to": "mcp", "label": "tool calls"},
-    {"id": "outside", "from": "programs", "to": "mcp", "label": "no login"},
-    {"id": "files", "from": "mcp", "to": "data", "label": "use cases"},
-    {"id": "same", "from": "graph", "to": "chat", "label": "same steps", "variant": "dashed"},
-    {"id": "llm1", "from": "prepare", "to": "model", "label": "posting only"},
-    {"id": "llm2", "from": "chat", "to": "model", "label": "chat"}
+    {
+      "id": "fetch",
+      "from": "gmail",
+      "to": "mail",
+      "label": "read"
+    },
+    {
+      "id": "alerts",
+      "from": "mail",
+      "to": "intake",
+      "label": "postings"
+    },
+    {
+      "id": "in",
+      "from": "sources",
+      "to": "intake",
+      "label": "parsed"
+    },
+    {
+      "id": "save",
+      "from": "intake",
+      "to": "data",
+      "label": "save"
+    },
+    {
+      "id": "prep",
+      "from": "prepare",
+      "to": "data",
+      "label": "review"
+    },
+    {
+      "id": "mark",
+      "from": "person",
+      "to": "review",
+      "label": "mark",
+      "variant": "security"
+    },
+    {
+      "id": "status",
+      "from": "review",
+      "to": "data",
+      "label": "status"
+    },
+    {
+      "id": "edit",
+      "from": "person",
+      "to": "profile",
+      "label": "edit"
+    },
+    {
+      "id": "prof",
+      "from": "profile",
+      "to": "data",
+      "label": "profile"
+    },
+    {
+      "id": "dl",
+      "from": "review",
+      "to": "export",
+      "label": "download"
+    },
+    {
+      "id": "read",
+      "from": "export",
+      "to": "data",
+      "label": "checks"
+    },
+    {
+      "id": "api",
+      "from": "export",
+      "to": "claude",
+      "label": "if API on",
+      "variant": "dashed"
+    },
+    {
+      "id": "ask",
+      "from": "person",
+      "to": "chatpage",
+      "label": "Confirm",
+      "variant": "security"
+    },
+    {
+      "id": "turn",
+      "from": "chatpage",
+      "to": "chat",
+      "label": "turn"
+    },
+    {
+      "id": "tools",
+      "from": "chat",
+      "to": "mcp",
+      "label": "tool calls"
+    },
+    {
+      "id": "outside",
+      "from": "programs",
+      "to": "mcp",
+      "label": "no login"
+    },
+    {
+      "id": "files",
+      "from": "mcp",
+      "to": "data",
+      "label": "use cases"
+    },
+    {
+      "id": "llm1",
+      "from": "prepare",
+      "to": "model",
+      "label": "posting only"
+    },
+    {
+      "id": "llm2",
+      "from": "chat",
+      "to": "model",
+      "label": "chat"
+    }
   ],
   "cards": [
-    {"dot": "rose", "title": "Trust boundaries", "items": [
-      "Text from outside is parsed, never executed; no link in it is opened.",
-      "A model reply is data until code checks it.",
-      "No login: any local program can call /mcp or post the page buttons."]},
-    {"dot": "emerald", "title": "Who may write", "items": [
-      "Chat reads run at once; any other tool waits for Confirm.",
-      "Only the review button records submitted; nothing is sent to an employer.",
-      "Intake and Prepare review are started from the command line.",
-      "The extraction and summary model never sees the CV."]},
-    {"dot": "amber", "title": "Chat runner", "items": [
-      "The hand-written loop is the default.",
-      "LangGraph only orders the same steps; safety rules are shared.",
-      "The profile is withheld from a real model unless --share-profile."]},
-    {"dot": "slate", "title": "Left out of the picture", "items": [
-      "Text-to-SQL, search and retrieval, and eval commands.",
-      "Optional Celery queue, reply cache, and budget meter.",
-      "Optional PostgreSQL chat checkpoint (--checkpoint)."]}
+    {
+      "dot": "rose",
+      "title": "Trust boundaries",
+      "items": [
+        "Text from outside is parsed, never executed; no link in it is opened.",
+        "A model reply is data until code checks it.",
+        "No login: any local program can call /mcp or post the page buttons.",
+        "The extraction and summary model never sees the CV."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Who may write",
+      "items": [
+        "Chat reads run at once; any other tool waits for Confirm.",
+        "Only the review button records submitted; nothing is sent to an employer.",
+        "Intake and Prepare review run from the command line; mail fetch by command, button, or a task you register."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Optional API mode",
+      "items": [
+        "Off by default. On request, the job description and CV sections go to Anthropic.",
+        "Code checks the reply and falls back to copied CV lines.",
+        "A monthly cost cap applies."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Left out of the picture",
+      "items": [
+        "Text-to-SQL, search and retrieval, and eval commands.",
+        "LangGraph chat runner, Celery queue, reply cache, budget meter.",
+        "Optional PostgreSQL chat checkpoint."
+      ]
+    }
   ]
 }
