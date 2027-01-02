@@ -591,12 +591,20 @@ def create_review_app(
             view, text = await run_in_threadpool(tailoring.cv.draft, application_id)
         except (ExportRefused, *_CANNOT_EXPORT) as exc:
             return error_page(str(exc), 409)
+        mine = [item.title for item in view.profile.sections if item.added_by_user]
+        added = (
+            f"<p class='muted'>Sections added or rewritten by you: {escape(', '.join(mine))}</p>"
+            if mine
+            else ""
+        )
         body = (
             "<h1>Your CV for this posting</h1>"
             f"<p><strong>{escape(view.job.title)}</strong> · {escape(view.job.company)}</p>"
             "<p>Code arranged the sections of your profile for this posting and named the skills it "
             "asks for that a CV section mentions. No skill, number, or sentence was added. Text of "
-            "your CV outside the profile's sections is not here; add it if you need it.</p>"
+            "your CV outside the profile's sections is not here; add it if you need it. A download "
+            "is refused if the text names a skill or a number your profile and CV do not have.</p>"
+            f"{added}"
             + render_cv_editor(application_id, session.csrf_token, text, view.profile.location)
             + f"<p><a href='/applications/{application_id}'>Back to the review</a></p>"
         )

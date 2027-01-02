@@ -28,7 +28,7 @@ from jobwatch_intake.adapters.outbound.system_clock import SystemClock
 from jobwatch_intake.application.complete_job import CompleteJob
 from jobwatch_intake.application.edit_profile import EditProfile
 from jobwatch_intake.application.export_cv import ExportCv
-from jobwatch_intake.application.export_letter import ExportLetter
+from jobwatch_intake.application.export_letter import ExportLetter, written_date
 from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.mail_fetch import ReportMail
 from jobwatch_intake.application.match_profile import MatchJobs
@@ -190,20 +190,82 @@ def test_docx_drops_what_xml_cannot_hold(tmp_path: Path):
     assert docx_text(data, tmp_path).split("\n") == ["A <B> & C", "one two"]
 
 
-def test_section_edits_keep_cv_text_in_step(tmp_path: Path):
+def test_section_edits_leave_the_original_cv_and_are_marked(tmp_path: Path):
     prepared(tmp_path)
-    profile = JsonProfileRepository(tmp_path / "profile.json").load()
-    old = profile.section("cv-experience-1").text
+    repository = JsonProfileRepository(tmp_path / "profile.json")
+    profile = repository.load()
+    same = profile.section("cv-experience-1")
+    untouched = put_section(profile, same.id, same.kind, same.title, same.text)
+    assert not untouched.section(same.id).added_by_user
     changed = put_section(
-        profile, "cv-experience-1", SectionKind.experience, "Example Labs Oy", "Built reports there."
+        profile, same.id, SectionKind.experience, "Example Labs Oy", "Built reports there."
     )
-    assert "Built reports there." in changed.cv_text and old not in changed.cv_text
     added = put_section(changed, "", SectionKind.project, "Weather app", "A small weather app.")
-    assert added.section("cv-project-1").text in added.cv_text
-    removed = remove_section(added, "cv-project-1")
-    assert "weather app" not in removed.cv_text
+    assert added.cv_text == profile.cv_text
+    assert added.section(same.id).added_by_user and added.section("cv-project-1").added_by_user
+    repository.save(added)
+    assert repository.load().section("cv-project-1").added_by_user
+    stored = (tmp_path / "profile.json").read_text(encoding="utf-8")
+    assert stored.count("added_by_user") == 2
+    assert remove_section(added, "cv-project-1").cv_text == profile.cv_text
     with pytest.raises(InvalidProfile):
         put_section(profile, "cv-nothing", SectionKind.project, "X y", "Long enough text.")
+    with pytest.raises(InvalidProfile, match="at most 200"):
+        put_section(profile, "", SectionKind.project, "x" * 201, "Long enough text.")
+
+
+INVENTED = "Kubernetes, Terraform, AWS, 10 years, cut costs by 500%"
+
+
+@pytest.mark.parametrize("path", ("cv", "pdf", "docx"))
+def test_invented_skills_and_numbers_are_not_exported(tmp_path: Path, path):
+    application_id = prepared(tmp_path)
+    client = client_for(tmp_path)
+    token = token_of(client.get(f"/applications/{application_id}").text)
+    url = f"/applications/{application_id}/{path}"
+    for body, contact in ((INVENTED, ""), ("Hello.", "Kubernetes, 10 years"), ("I have ten years.", "")):
+        answer = client.post(
+            url, data={"csrf_token": token, "body": body, "contact": contact, "format": "pdf"}
+        )
+        assert answer.status_code == 409 and "add them to your profile first" in answer.text
+    if path == "cv":
+        answer = client.post(
+            url, data={"csrf_token": token, "body": "Your stack: Kubernetes.", "format": "pdf"}
+        )
+        assert answer.status_code == 409
+    answer = client.post(url, data={"csrf_token": token, "body": INVENTED, "format": "docx"})
+    for named in ("Kubernetes", "Terraform", "AWS", "10", "500%"):
+        assert named in answer.text.split("role='alert'>")[1].split("</p>")[0]
+
+
+def test_the_apps_own_lines_and_the_users_sections_are_exported(tmp_path: Path):
+    application_id = prepared(tmp_path)
+    tailoring = make_tailoring(tmp_path)
+    view = tailoring.load(application_id)
+    today = written_date(SystemClock().now().astimezone().date())
+    contact = "ada99@example.com · +358 40 123 4567 · 00100 Helsinki"
+    body = "\n".join(
+        [
+            view.profile.display_name, contact, today, view.job.company, view.job.title,
+            view.letter.body, f"Helsinki, {today}",
+        ]
+    )
+    assert tailoring.export(application_id, body, contact)
+    _, text = tailoring.cv.draft(application_id)
+    assert tailoring.cv.execute(application_id, text, contact, "docx")
+
+    # What the person states on the profile page is usable once the review is prepared again.
+    EditProfile(JsonProfileRepository(tmp_path / "profile.json")).section(
+        "", SectionKind.project, "Cost work", "Cut costs by 500% on Kubernetes."
+    )
+    job_id = JsonReviewRepository(tmp_path / "reviews").get(application_id).job_id
+    application_id = make_prepare(tmp_path).execute(job_id).application_id
+    tailoring = make_tailoring(tmp_path)
+    _, text = tailoring.cv.draft(application_id)
+    assert "500%" in text and tailoring.cv.execute(application_id, text, "", "pdf")
+    assert tailoring.export(application_id, "Cut costs by 500% on Kubernetes.", "")
+    page_ = client_for(tmp_path).get("/profile").text
+    assert "added by you" in page_
 
 
 def test_profile_screen_edits_and_shows_match_and_missing(tmp_path: Path):

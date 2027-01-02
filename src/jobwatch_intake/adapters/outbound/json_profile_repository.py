@@ -41,4 +41,8 @@ class JsonProfileRepository:
 
     def save(self, profile: Profile) -> str:
         payload = StoredProfileDTO.from_profile(profile).model_dump(mode="json")
+        # Written only when true, so a profile nobody edited keeps its old shape.
+        for section in payload["sections"]:
+            if not section["added_by_user"]:
+                del section["added_by_user"]
         return write_json(self._path, payload)

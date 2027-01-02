@@ -139,6 +139,7 @@ def check_sentence(sentence: str, profile: Profile, job: JobPosting | None) -> S
         return None
     known = vocabulary(
         profile.cv_text,
+        *(section.text for section in profile.sections),
         profile.display_name,
         profile.location,
         str(profile.years_experience),

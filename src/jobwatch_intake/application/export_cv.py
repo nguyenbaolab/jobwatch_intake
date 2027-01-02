@@ -2,8 +2,8 @@
 Role: Arrange the CV for one application, and turn the text the person left into a document.
 Depends on: the standard library, domain, and application. Nothing is sent anywhere.
 
-The draft is built by code from the profile. The submitted text is exported as it is, because it is
-the person's own.
+The draft is built by code from the profile. The submitted text is never rewritten; it is refused
+when it names a skill the profile does not list or a number the CV does not hold.
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from typing import Callable, Mapping, Protocol
 
 from jobwatch_intake.application.export_letter import MAX_CONTACT_CHARS, ExportRefused
 from jobwatch_intake.application.tailor import SOURCE_API, TailoredView
-from jobwatch_intake.domain.cv_document import build_cv_text
+from jobwatch_intake.domain.cv_document import HEADING, SKILLS_HEADING, build_cv_text
+from jobwatch_intake.domain.export_guard import refusal, unsupported_claims, unsupported_contact
 from jobwatch_intake.domain.profile import SectionKind
 
 MAX_CV_CHARS = 12_000
@@ -67,4 +68,22 @@ class ExportCv:
             raise ExportRefused("the CV is empty")
         if len(body) > MAX_CV_CHARS or len(contact) > MAX_CONTACT_CHARS:
             raise ExportRefused("the CV or the contact line is too long")
-        return renderer.render(CvDocument(view.profile.display_name, contact, body))
+        name = view.profile.display_name
+        contact_skills, contact_numbers = unsupported_contact(contact, view.profile)
+        titles = [section.title for section in view.profile.sections]
+        skills, numbers = unsupported_claims(
+            body,
+            view.profile,
+            title=view.job.title,
+            company=view.job.company,
+            employer_sentences=False,
+            own_lines=(
+                name,
+                "" if contact_skills or contact_numbers else contact,
+                *(HEADING + title for title in (SKILLS_HEADING, *titles)),
+            ),
+        )
+        message = refusal((*skills, *contact_skills), (*numbers, *contact_numbers))
+        if message:
+            raise ExportRefused(message)
+        return renderer.render(CvDocument(name, contact, body))

@@ -26,7 +26,14 @@ from jobwatch_intake.application.load_profile import LoadProfile
 from jobwatch_intake.application.match_profile import JobMatch, MatchJobs
 from jobwatch_intake.application.ports import UnreadableJob, UnreadableProfile
 from jobwatch_intake.domain.gold_label import Level
-from jobwatch_intake.domain.profile import InvalidProfile, Profile, SectionKind, SpokenLanguage
+from jobwatch_intake.domain.letter import find_skill
+from jobwatch_intake.domain.profile import (
+    MAX_TITLE_CHARS,
+    InvalidProfile,
+    Profile,
+    SectionKind,
+    SpokenLanguage,
+)
 
 _LEVELS = (Level.basic, Level.good, Level.fluent, Level.native)
 
@@ -73,7 +80,7 @@ def _section_form(token: str, section_id: str, kind: str, title: str, text: str)
         f"{_token(token)}<input type='hidden' name='section_id' value='{escape(section_id)}'>"
         f"<p><label>Kind <select name='kind'>{options}</select></label></p>"
         "<p><label>Title<br>"
-        f"<input name='title' size='60' maxlength='200' value='{escape(title)}' required></label></p>"
+        f"<input name='title' size='60' maxlength='{MAX_TITLE_CHARS}' value='{escape(title)}' required></label></p>"
         "<p><label>Text<br>"
         f"<textarea name='text' rows='5' maxlength='8000' required>\n{escape(text)}</textarea>"
         "</label></p>"
@@ -106,10 +113,23 @@ def _matches(matches: tuple[JobMatch, ...]) -> str:
     )
 
 
+_MINE = " <span class='badge'>added by you</span>"
+
+
+def _added_outside_cv(profile: Profile) -> str:
+    """Skills and languages the person listed that the original CV does not mention."""
+    names = [*profile.skills, *(item.name for item in profile.languages)]
+    added = [name for name in names if find_skill(name, profile.cv_text) is None]
+    if not added:
+        return ""
+    return f"<p>Not in your original CV:{_MINE} {escape(', '.join(added))}</p>"
+
+
 def render_profile(profile: Profile, matches: tuple[JobMatch, ...], token: str) -> str:
     languages = "\n".join(f"{item.name}: {item.level.value}" for item in profile.languages)
     sections = "".join(
-        f"<section><h3>{escape(section.title)} <span class='muted'>({section.kind.value})</span></h3>"
+        f"<section><h3>{escape(section.title)} <span class='muted'>({section.kind.value})</span>"
+        f"{_MINE if section.added_by_user else ''}</h3>"
         f"{_section_form(token, section.id, section.kind.value, section.title, section.text)}</section>"
         for section in profile.sections
     )
@@ -117,11 +137,12 @@ def render_profile(profile: Profile, matches: tuple[JobMatch, ...], token: str) 
         "<h1>Your profile</h1>"
         f"<p>{escape(profile.display_name)}</p>"
         "<p class='warn'>Write only what is true. Letters and CVs are arranged from the sections "
-        "below, so a skill that no section mentions is never put in them. Saving a change makes "
+        "below, so a skill that no section mentions is never put in them. Your original CV is kept unchanged. Saving a change makes "
         "earlier reviews out of date: prepare them again.</p>"
         "<h2>Match with saved postings</h2>"
         f"{_matches(matches)}"
         "<h2>Skills and languages</h2>"
+        f"{_added_outside_cv(profile)}"
         "<form class='primary' method='post' action='/profile/basics'>"
         f"{_token(token)}"
         "<p><label>Skills, one per line or separated by commas<br>"

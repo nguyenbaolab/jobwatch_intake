@@ -143,13 +143,18 @@ def _disclaimed(sentence: str) -> list[tuple[int, int]]:
 
 
 def unsupported_skills(
-    text: str, profile_skills: Sequence[str], title: str = "", company: str = ""
+    text: str,
+    profile_skills: Sequence[str],
+    title: str = "",
+    company: str = "",
+    employer_sentences: bool = True,
 ) -> tuple[str, ...]:
     """Skills the text claims and the profile does not list, as they are written, each once.
 
     A sentence about the employer ("Your team uses Azure.") and a skill the sentence says the
     person lacks or wants to learn are not claims. The posting's title and company are passed
-    over in a sentence about applying.
+    over in a sentence about applying. employer_sentences=False is for a text such as a CV, where no
+    sentence is about the employer.
     """
     listed = " , ".join(profile_skills)
     known = {name for name, pattern in SKILL_NAMES if pattern.search(listed)}
@@ -157,7 +162,11 @@ def unsupported_skills(
     known |= {skill.strip().lower() for skill in profile_skills}
     found: dict[str, str] = {}
     for sentence in split_sentences(readable(text)):
-        if sentence.casefold().startswith(("you ", "your ")) and not _FIRST_PERSON.search(sentence):
+        if (
+            employer_sentences
+            and sentence.casefold().startswith(("you ", "your "))
+            and not _FIRST_PERSON.search(sentence)
+        ):
             continue
         if _ABOUT_APPLYING.search(sentence):
             for name in (title, company):

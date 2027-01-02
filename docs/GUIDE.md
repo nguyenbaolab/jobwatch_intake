@@ -182,6 +182,8 @@ The web app (`review` or `demo`) has two more pages.
 
 **CV for one posting.** On a current review, "Arrange your CV for this posting" shows your CV sections in the order for that posting, plus the skills it asks for that a section mentions. Code adds no skill, number, or sentence, and moves no line from one section to another. Edit the text, then download PDF (up to three A4 pages) or DOCX. Text of your CV outside the profile's sections is not included. The letter can be downloaded as DOCX too; the DOCX uses the fonts of the program that opens it. Downloads are not saved, and nothing is sent or submitted.
 
+**What a download refuses.** The edited letter or CV is refused when it names a skill that is not on your profile (from the same fixed list of skill names as above, so another skill passes) or a number that neither your CV nor a profile section holds. Text copied word for word from a section passes. To use a true one, add it to the profile first. Your original CV text is never changed by the profile page; a section you add or rewrite is stored beside it and marked "added by you".
+
 **Job alerts** (`/mail`). The mail counters, a "Fetch mail now" button, and the short listings that still need a description, each with a box to paste it. A short listing is not enough to write from: no review, letter, CV, or text draft is made for it until it has a description.
 
 ## Real model

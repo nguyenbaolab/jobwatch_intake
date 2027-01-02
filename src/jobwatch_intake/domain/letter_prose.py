@@ -70,7 +70,7 @@ def clean(text: str) -> str:
     return " ".join(readable(text).split())
 
 
-def _numbers(text: str) -> set[str]:
+def numbers_in(text: str) -> set[str]:
     spelled = " ".join(NUMBER_WORDS.get(word.casefold(), word) for word in text.split())
     return {"".join(found.split()).casefold() for found in _NUMBER.findall(spelled)}
 
@@ -92,7 +92,7 @@ def _sentence_problems(
     unknown = sorted(vocabulary(text) - known)
     if unknown:
         found.append(f"words not in the cited CV lines: {', '.join(unknown[:6])}")
-    if _numbers(text) - _numbers(evidence):
+    if numbers_in(text) - numbers_in(evidence):
         found.append("a number is not in the cited CV lines")
     found += [f"claims {item}" for item in years_overclaimed(text, profile)]
     found += [f"claims {item}" for item in levels_overclaimed(text, profile)]
