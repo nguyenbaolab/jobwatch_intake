@@ -20,10 +20,11 @@ from jobwatch_intake.domain.summary import JobSummary
 
 
 LETTER_LIMITATION = (
-    "Code assembles the letter from fixed sentences, the posting title and company, and whole CV "
-    "sections copied word for word; no language model writes it. It trusts the CV and the profile "
-    "skill list: it does not check that a section is current or relevant, and a skill is matched "
-    "by name only, not by what the sentence around it says. Read every line."
+    "Code assembles the stored draft from fixed sentences, the posting title and company, and whole "
+    "CV sections copied word for word. In API mode Claude may write the paragraphs instead; the "
+    "Letter part says which version you see, and the check on it is on words, not meaning. Both "
+    "trust the CV and the profile skill list: neither checks that a CV line is current or relevant, "
+    "and a skill is matched by name only. Read every line."
 )
 
 INTENDED_ACTION = (

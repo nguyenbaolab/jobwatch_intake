@@ -149,7 +149,7 @@ What this does not catch: a quote can be real and still not say what the model c
 
 ## Letter and CV suggestions
 
-Code writes every sentence of the letter and of the suggestions; no language model writes a sentence about you (also in [API mode](#api-mode-optional-paid), where a model only chooses). The letter names only skills that are on your profile. The suggestions and the score reasons also show, in quotation marks, skill names (and, in the reasons, the city) that the model read from the posting. Those names are the model's words, so check them against the posting.
+Without API mode, code writes every sentence of the letter and of the suggestions; no language model writes a sentence about you. In [API mode](#api-mode-optional-paid) Claude writes the letter's paragraphs and code checks them. The letter names only skills that are on your profile. The suggestions and the score reasons also show, in quotation marks, skill names (and, in the reasons, the city) that the model read from the posting. Those names are the model's words, so check them against the posting.
 
 The letter is built from:
 
@@ -167,6 +167,12 @@ What this does not catch:
 - The posting title and company are copied as they are written.
 - The extractor refuses a skill or city name longer than 50 characters or 6 words, or with a line break, double quotation mark, colon, or a sentence in it, and asks the model once more. A short false claim can still pass, and then appears in quotation marks.
 - The letter is always in English and reads like a list of CV entries.
+
+## Edit the letter and download a PDF
+
+The **Letter** part of a review is a text box holding the current version, with a line above it that says which version it is. Edit it, fill in the contact line (your profile has no email or phone field, so it starts with your location), and press **Download as PDF**.
+
+The PDF is one A4 page: your name and contact line, the date, the company and position, the text exactly as you left it (greeting, body, closing), then "Sincerely," and your name. The type shrinks from 11 to 9 points to fit; a longer letter is refused, as is a character the font cannot draw (for example Chinese). Vietnamese and Finnish letters are covered by the embedded DejaVu Sans. Edits are not saved, the file is not stored by the app, and nothing is sent to anyone. It works with API mode off. A review that is out of date has no export.
 
 ## Real model
 
@@ -186,7 +192,7 @@ In the chat the model receives what you type, the tool descriptions, and the too
 
 ## API mode (optional, paid)
 
-Off by default. With it on, you can ask Claude Haiku 5.5 (`claude-haiku-5-5`) to tailor the letter and the CV order to one posting. Summaries and requirement extraction still use the model of "Real model".
+Off by default. With it on, you can ask Claude Haiku 5.5 (`claude-haiku-5-5`) to write the letter for one posting from its job description and your CV, and to suggest a CV order. Summaries and requirement extraction still use the model of "Real model".
 
 ```powershell
 pip install -e ".[api]"
@@ -199,20 +205,26 @@ python -m jobwatch_intake tailor app-0123456789ab --data data
 
 Set the key in your own shell or system settings. The app reads it from the environment only, not from `.env`, and does not write it to a file or a log. `JOBWATCH_ANTHROPIC_API_KEY` has its own name so that a key set for another tool is not used by accident.
 
-**What is sent**, only when you press the button or run `tailor`: the posting (title, company, full text, and the skills read from it), the skills on your profile that the posting names, and the titles and text of your CV sections. Emails, phone numbers, and id numbers that match a pattern are masked first; **a name or address written inside a CV section is sent as it is**. The profile's name, location, languages, and years fields, your applications, your chat, and other files are not sent. Your CV is personal data, and once it leaves your computer Anthropic's terms apply to it.
+**What is sent**, only when you press the button or run `tailor`: the job description (title, company, full text, and the skills read from it), the skills on your profile that the posting names, and the titles and text of your CV sections. Emails, phone numbers, and id numbers that match a pattern are masked first; **a name or address written inside a CV section is sent as it is**. The profile's name, location, languages, and years fields, your applications, your chat, and other files are not sent. Your CV is personal data, and once it leaves your computer Anthropic's terms apply to it.
 
-**What comes back** is a list of ids and skill names, not text. Code looks each one up in your CV and builds:
+**What comes back** is two or three paragraphs of prose, each sentence naming the CV lines it rests on, plus lists of line ids, section ids, and skill names. Code adds the greeting, the opening line with the title and company, and the closing. The paragraphs are used only if every sentence passes:
 
-- a letter from the fixed sentences and whole CV sentences or list items, word for word
-- a suggested order of your CV sections (none is dropped or rewritten) and the lines to lead with
+- each word is in the CV lines the sentence cites (or their section titles), or on a fixed list of connecting words that name no skill, duty, result, amount, or level
+- each number is in those lines, and no years or language level is above your profile
+- no known skill is named that is not on your profile
+- no cited line says you lack something or want to learn it
 
-A reply that names a line or section your CV does not have, or a skill that is not both on your profile and in the posting, is refused whole. The review page shows the result apart from the letter that code assembles; **Mark as submitted** still checks that code-made letter. The stored result (`<data>/tailored/`, ids only) is not used after the posting or CV changes.
+If one sentence fails, none of the paragraphs is used. The letter then falls back to CV sentences and list items the model chose, copied word for word; the review page says which version you have and why. With no key or API mode off, the letter is the one code assembles. A reply that names a line or section your CV does not have, or a skill that is not both on your profile and in the posting, is refused whole.
+
+The check is on words, not meaning: words from your CV can still be put together into something untrue ("I built" from a line about studying), so read every sentence. The check is also strict, so an honest sentence with another word than your CV's is rejected too.
+
+**Mark as submitted** still checks the code-made letter, not your edited text. The stored result (`<data>/tailored/`: ids, skill names, and the paragraphs) is not used after the posting or CV changes.
 
 **Cost.** Price used: $0.10 per million input tokens and $0.50 per million output tokens (prompts up to 100,000 tokens; [pricing](https://platform.claude.com/docs/en/about-claude/pricing), read 2027-01-02). A request is limited to 80,000 bytes and 8,000 output tokens, so one call costs at most about $0.013. Before a call, the most it could cost is added to this month's API spend (UTC); if that passes the cap, nothing is sent. `JOBWATCH_MONTHLY_BUDGET_USD`, when set, applies too. A call that gets no answer is counted at its maximum. The figures are estimates from token counts, not an invoice; set a spend limit in the Claude Console as well.
 
-**Limits.** No real call has been made: tests use a fake model. Choosing lines can still mislead by leaving context out, so read the letter before you use it.
+**Limits.** No real call has been made: tests use a fake model, so how often a real model passes the check is not known. Choosing lines can also mislead by leaving context out.
 
-For an export step, `application/tailor.py` has `LoadTailored.execute(application_id)`, which returns the letter and the ordered CV sections with or without API mode.
+For another export (for example the CV), `application/tailor.py` has `LoadTailored.execute(application_id)`, which returns the letter and the ordered CV sections with or without API mode, and `adapters/outbound/pdf_document.py` has `render_one_page`.
 
 ## Your own posting and CV
 

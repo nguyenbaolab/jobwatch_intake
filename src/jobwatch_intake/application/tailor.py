@@ -3,8 +3,9 @@ Role: Make, store, and load the letter and CV advice for one application. Also t
 export step uses (LoadTailored), which works with or without the API.
 Depends on: domain and the ports.
 
-The stored record holds the plan (ids and skill names), not text. The letter is rebuilt from the CV
-every time, and a record made from an older CV or posting is not used.
+The stored record holds the plan: ids, skill names, and the paragraphs the model wrote. The letter is
+rebuilt and checked against the CV every time, and a record made from an older CV or posting is not
+used.
 """
 
 from __future__ import annotations
@@ -100,7 +101,7 @@ class TailoredSection:
 
 @dataclass(frozen=True)
 class TailoredView:
-    """What an export step renders. source is "code" or "claude"."""
+    """What the screen shows and an export step starts from. source is "code" or "claude"."""
 
     application_id: str
     job: JobPosting
@@ -115,6 +116,10 @@ class TailoredView:
     # A record from the API exists but was made from an older CV or posting, or cannot be read.
     api_result_ignored: bool = False
     model: str = ""
+    # True when the letter is Claude's paragraphs; False when it is CV lines copied by code.
+    written: bool = False
+    # With source "claude": why Claude's paragraphs were not used.
+    rejected: tuple[str, ...] = ()
 
 
 def _sections(
@@ -247,6 +252,8 @@ class LoadTailored:
                     sections=_sections(profile, built.section_order, built),
                     skills=built.skills,
                     model=record.model,
+                    written=built.written,
+                    rejected=built.rejected,
                 )
         ignored = ignored or record is not None
         present = {section.id for section in profile.sections}

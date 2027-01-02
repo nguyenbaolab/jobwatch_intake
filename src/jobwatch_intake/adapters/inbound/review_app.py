@@ -12,7 +12,12 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from jobwatch_intake.adapters.inbound.tailoring_panel import Tailoring, render_panel
+from jobwatch_intake.adapters.inbound.tailoring_panel import (
+    Tailoring,
+    render_editor,
+    render_letter,
+    render_panel,
+)
 from jobwatch_intake.adapters.inbound.web_common import (
     ALLOWED_HOSTS,
     CONTENT_SECURITY_POLICY,
@@ -24,6 +29,7 @@ from jobwatch_intake.adapters.inbound.web_common import (
     read_form,
     visible,
 )
+from jobwatch_intake.application.export_letter import ExportRefused
 from jobwatch_intake.application.idempotency import IdempotencyConflict, MissingIdempotencyKey
 from jobwatch_intake.application.llm import LlmError
 from jobwatch_intake.application.ports import (
@@ -225,7 +231,17 @@ def _text_draft(view: ReviewView) -> str:
     )
 
 
-def render_review(view: ReviewView, csrf_token: str, api_panel: str = "") -> str:
+def _stored_letter(packet: ReviewPacket) -> str:
+    return (
+        "<p>Assembled by code from the CV. No language model wrote any line of it.</p>"
+        f"<pre>{escape(packet.letter.body)}</pre>"
+    )
+
+
+def render_review(
+    view: ReviewView, csrf_token: str, api_panel: str = "", letter: str = ""
+) -> str:
+    """letter, when given, is the letter section with its editor; else the stored draft is shown."""
     job = view.job
     packet = view.packet
     extraction = packet.extraction
@@ -352,8 +368,7 @@ def render_review(view: ReviewView, csrf_token: str, api_panel: str = "") -> str
 <section id='letter' class='doc'>
 <h2>Draft letter</h2>
 {from_both}
-<p>Assembled by code from the CV. No language model wrote any line of it.</p>
-<pre>{escape(packet.letter.body)}</pre>
+{letter or _stored_letter(packet)}
 </section>
 {_text_draft(view)}
 {api_panel}
@@ -445,18 +460,22 @@ def create_review_app(
                 HTMLResponse(page("Cannot show", f"<h1>Cannot show</h1><p class='warn'>{escape(exc)}</p>"), status_code=409),
                 session,
             )
-        panel = ""
+        panel = letter = ""
         if tailoring is not None:
             try:
+                tailored = tailoring.load(application_id)
                 panel = render_panel(
                     tailoring,
-                    tailoring.load(application_id),
+                    tailored,
                     session.csrf_token,
                     can_run=view.application.status.value == "draft" and not view.changed,
                 )
+                # An out-of-date letter is shown as stored, with no way to export it.
+                if tailoring.export is not None and not tailored.outdated:
+                    letter = render_letter(tailoring, tailored, session.csrf_token)
             except (TailoringRefused, InvalidProfile, UnreadableProfile, OSError) as exc:
                 panel = f"<section class='warn'><p>API mode: {escape(exc)}</p></section>"
-        html_page = render_review(view, session.csrf_token, panel)
+        html_page = render_review(view, session.csrf_token, panel, letter)
         return sessions.with_cookie(HTMLResponse(html_page), session)
 
     @app.post("/applications/{application_id}/tailor")
@@ -482,7 +501,45 @@ def create_review_app(
             OSError,
         ) as exc:
             return error_page(str(exc), 409)
-        return RedirectResponse(f"/applications/{application_id}#claude", status_code=303)
+        return RedirectResponse(f"/applications/{application_id}#letter", status_code=303)
+
+    @app.post("/applications/{application_id}/pdf")
+    async def pdf(application_id: str, request: Request) -> Response:
+        if APPLICATION_ID_PATTERN.fullmatch(application_id) is None:
+            return error_page("Review not found", 404)
+        form = await read_form(request)
+        if not sessions.csrf_ok(request, form):
+            return error_page("CSRF token missing or invalid", 403)
+        if tailoring is None or tailoring.export is None:
+            return error_page("PDF export is not available", 409)
+        body, contact = form.get("body", ""), form.get("contact", "")
+        try:
+            document = await run_in_threadpool(tailoring.export, application_id, body, contact)
+        except ExportRefused as exc:
+            # The edited text comes back with the reason, so nothing the person typed is lost.
+            content = (
+                "<h1>No PDF was made</h1>"
+                f"<p class='warn' role='alert'>{escape(exc)}</p>"
+                + render_editor(application_id, form["csrf_token"], body, contact)
+                + f"<p><a href='/applications/{application_id}'>Back to the review</a></p>"
+            )
+            return HTMLResponse(page("No PDF was made", content), status_code=409)
+        except (
+            TailoringRefused,
+            InvalidProfile,
+            UnreadableProfile,
+            UnreadableJob,
+            UnreadableReview,
+            OSError,
+        ) as exc:
+            return error_page(str(exc), 409)
+        return Response(
+            document,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="cover-letter-{application_id}.pdf"'
+            },
+        )
 
     @app.api_route("/applications/{application_id}/submit", methods=["GET", "PUT", "PATCH", "DELETE"])
     async def submit_not_post(application_id: str) -> Response:
