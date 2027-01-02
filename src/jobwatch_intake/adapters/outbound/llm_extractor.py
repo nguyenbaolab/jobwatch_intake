@@ -97,7 +97,7 @@ def _as_object(value: object, field: str) -> dict[str, Any]:
     return value
 
 
-def _is_short_name(value: str, abbreviations: frozenset[str] = frozenset()) -> bool:
+def is_short_name(value: str, abbreviations: frozenset[str] = frozenset()) -> bool:
     if len(value) > MAX_NAME_CHARS or len(value.split()) > MAX_NAME_WORDS:
         return False
     if len(value.splitlines()) > 1 or _NOT_IN_A_NAME.intersection(value):
@@ -114,7 +114,7 @@ def _parse_skills(value: object, field: str) -> tuple[str, ...]:
         if not isinstance(item, str) or item.strip() == "":
             _fail(f"{field} contains an empty skill")
         # The message does not repeat the value: it goes back to the model on the retry.
-        if not _is_short_name(item.strip()):
+        if not is_short_name(item.strip()):
             _fail(f"{field} has a skill that is not a short name ({NAME_RULE})")
         cleaned.append(item.strip().lower())
     if len(set(cleaned)) != len(cleaned):
@@ -156,7 +156,7 @@ def _parse_city(value: object) -> str | None:
         return None
     if not isinstance(value, str) or value.strip() == "":
         _fail("city must be a non-empty string, or null")
-    if not _is_short_name(value.strip(), CITY_ABBREVIATIONS):
+    if not is_short_name(value.strip(), CITY_ABBREVIATIONS):
         _fail(f"city is not a short name ({NAME_RULE})")
     return value.strip()
 
@@ -181,7 +181,7 @@ def _parse_deadline(value: object) -> date | None:
         raise
 
 
-def _parse_evidence(value: object) -> tuple[Evidence, ...]:
+def parse_evidence(value: object) -> tuple[Evidence, ...]:
     """Evidence is optional: a missing or misshapen entry is left out and never fails a posting."""
     if not isinstance(value, dict):
         return ()
@@ -191,7 +191,7 @@ def _parse_evidence(value: object) -> tuple[Evidence, ...]:
         found.extend(
             (skill_requirement(name), quote)
             for name, quote in skills.items()
-            if _is_short_name(name.strip())
+            if is_short_name(name.strip())
         )
     found.extend((key, value.get(key)) for key in EVIDENCE_KEYS)
     return tuple(
@@ -225,7 +225,7 @@ def parse_extraction(job_id: str, text: str) -> Extraction:
         city=_parse_city(data["city"]),
         work_mode=_parse_work_mode(data["work_mode"]),
         deadline=_parse_deadline(data["deadline"]),
-        evidence=_parse_evidence(data.get("evidence")),
+        evidence=parse_evidence(data.get("evidence")),
     )
 
 

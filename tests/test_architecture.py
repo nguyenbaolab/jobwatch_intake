@@ -317,6 +317,22 @@ def test_only_main_imports_composition():
     assert offenders == []
 
 
+AGENT_FRAMEWORKS = {"langgraph", "langchain_core", "pydantic_ai", "openai"}
+
+
+def test_only_their_adapters_import_the_agent_frameworks():
+    importers = {
+        path.relative_to(PACKAGE).as_posix()
+        for path in _python_files(PACKAGE)
+        for module in _imported(path)
+        if module.split(".", 1)[0] in AGENT_FRAMEWORKS
+    }
+    assert importers == {
+        "adapters/outbound/langgraph_chat.py",
+        "adapters/outbound/pydantic_ai_extractor.py",
+    }
+
+
 MCP_SDK = ("mcp", "mcp_types")
 
 
@@ -344,6 +360,7 @@ CHAT_MODULES = (
     "application/chat_checkpoint.py",
     "adapters/outbound/metered_chat_model.py",
     "adapters/outbound/chat_turn_times.py",
+    "adapters/outbound/langgraph_chat.py",
 )
 CHAT_MAY_IMPORT = (
     "jobwatch_intake.application.chat",

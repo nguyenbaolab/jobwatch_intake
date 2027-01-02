@@ -20,6 +20,7 @@ from jobwatch_intake.adapters.inbound.eval_cli import (
     run_fit_labels,
     run_match,
 )
+from jobwatch_intake.adapters.inbound.frameworks_eval import run_frameworks_eval
 from jobwatch_intake.adapters.inbound.mail_cli import run_fetch_mail
 from jobwatch_intake.adapters.inbound.routing_eval import run_routing_eval
 from jobwatch_intake.adapters.inbound.task_queue import run_queue
@@ -38,6 +39,7 @@ from jobwatch_intake.composition import (
     make_profile_repository,
     make_retrieval,
     make_eval_tools,
+    make_framework_tools,
     make_job_repository,
     make_label_predictions,
     make_matching,
@@ -69,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_eval_report(args[1:], tools=make_run_tools(), make_jobs=make_job_repository)
     if args[:1] == ["eval"] and args[1:2] and args[1] in COMMANDS:
         return run_trajectory_eval(args[1:], tools=make_eval_tools())
+    if args[:2] == ["eval", "frameworks"]:
+        return run_frameworks_eval(args[2:], tools=make_framework_tools())
     if args[:2] == ["eval", "routing"]:
         return run_routing_eval(
             args[2:],
@@ -192,6 +196,12 @@ def _run_review(argv: list[str]) -> int:
         action="store_true",
         help="keep the chat in the PostgreSQL database of JOBWATCH_CHECKPOINT_*",
     )
+    parser.add_argument(
+        "--agent",
+        choices=("loop", "langgraph"),
+        default="loop",
+        help="what runs the chat turn; langgraph needs the agents extra",
+    )
     parsed = parser.parse_args(argv)
     if parsed.host != "127.0.0.1":
         print("The review screen binds only to 127.0.0.1.", file=sys.stderr)
@@ -203,6 +213,7 @@ def _run_review(argv: list[str]) -> int:
             real_llm=parsed.real_llm,
             share_profile=parsed.share_profile,
             checkpoint=parsed.checkpoint,
+            agent=parsed.agent,
         )
     except Exception as exc:
         print(f"Could not start: {exc}", file=sys.stderr)
